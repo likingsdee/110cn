@@ -6,7 +6,12 @@
       "class_or_module": "Dungeon selector tooltip",
       "domain": "dungeon_combat",
       "summary_cn": "选图条件提示先按传入副本ID查selector row并读取row+0x10作为名望查询难度，不直接使用C16请求中的难度。0x16a8488经0x46ca5a0调用静态名望查询0x3f17d50；仅DGN+0x1900为真时再查N2407映射。",
-      "related_opcodes": [5, 15, 16, 2407],
+      "related_opcodes": [
+        5,
+        15,
+        16,
+        2407
+      ],
       "key_offsets": "0x16a60aa..0x16a60bf: dungeonId -> 0x58de5d0(row index) -> 0x58de220(row+0x10); 0x16a8488 static fame; 0x16a8505 checks DGN+0x1900; 0x16a8521 variable fame",
       "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B, ImageBase0x140000000, Capstone5.0.7+pefile2024.8.26只读原始字节反汇编；未使用REA/Ghidra，未作客户端运行验证。"
     },
@@ -16,7 +21,11 @@
       "class_or_module": "Dungeon selector row",
       "domain": "dungeon_combat",
       "summary_cn": "构造0x98字节selector row，row+0为副本ID、+8为DGN数据指针、+0x10为当前难度、+0x14为最大权限。0x58d1bb0先将+0x10/+0x14清零，调用方0x58ccf80取得GetDungeonPermission结果传入r8，构造器将其写到+0x14。+0x10由DGN条件分支覆盖，不能把N5权限值当作当前难度同步字段。",
-      "related_opcodes": [5, 15, 16],
+      "related_opcodes": [
+        5,
+        15,
+        16
+      ],
       "key_offsets": "0x58d1bd3: qword[row+0x10]=0; 0x58cd32a:GetDungeonPermission; 0x58cd4eb:r8=r14; 0x58c66d8:row+0x14=ecx; 0x58c66f7..0x58c66fd: DGN+0xad4 -> row+0x10 when !=5; 0x58cd685..0x58cd693: max(row+0x10,DGN+0xfac). N5 setter0x3f1b730写独立权限map，不写row+0x10。",
       "verified_source": "同SHA256客户端原始字节，Capstone5.0.7/pefile2024.8.26；DGN+0xad4与[designate dungeon difficulty]标签的解析映射尚未直接证实，不把标签候选登记为已证实字段。"
     },
@@ -26,9 +35,217 @@
       "class_or_module": "N2407 variable fame",
       "domain": "dungeon_combat",
       "summary_cn": "N2407查询先读取目标DGN+0xa04，只有类型0x90或0x97继续查可变名望map，其余类型或缺失行返回999999。不能假定N2407任意副本行都能覆盖静态antievilinfo名望。",
-      "related_opcodes": [2407],
+      "related_opcodes": [
+        2407
+      ],
       "key_offsets": "0x37d9144..0x37d9156: DGN+0xa04 == 0x90 || 0x97; 0x37d91ab: fame[difficulty]; 0x37d91c3:999999",
       "verified_source": "同SHA256客户端原始字节：8b80040a00003d9000000074073d970000007566；Capstone5.0.7/pefile2024.8.26只读静态分析，非动态运行。"
+    },
+    {
+      "rva": "0x3438490",
+      "name": "WorldmapDungeonConditionPanel_StaticFame",
+      "class_or_module": "Worldmap lower-left condition panel",
+      "domain": "dungeon_combat",
+      "summary_cn": "实际世界地图左下条件面板。读取全局0x0AFFFD94的提示副本ID，精确查selector row后以该row当前难度查静态名望；未命中row时难度回退0。该静态名望分支未查询N2407。不能用另一提示函数0x16a5f80替代此面板依据。",
+      "related_opcodes": [
+        5,
+        15,
+        16,
+        27
+      ],
+      "key_offsets": "0x3438AED读取提示ID；0x3438AF3 call058DE5D0精确ID查row；0x3438B11 call058DE220取当前难度，保存ebx；0x3438B22/0x3438B34 call046CA5A0(selectedDgn,ebx)；并非literal0。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析，无REA/Ghidra或修复后运行验证。"
+    },
+    {
+      "rva": "0x58f5380",
+      "name": "DungeonSelectorSetSelection_CurrentDifficultyWriteAndPermissionClamp",
+      "class_or_module": "Dungeon selector selection",
+      "domain": "dungeon_combat",
+      "summary_cn": "选图切档最终写当前选中row+0x10，未直接把父row的副本ID改成子图ID。最大权限row+0x14在非固定难度且请求不为5等条件成立时限制请求难度，因此N5对切档可有间接影响，不能只因权限和当前字段不同就排除服务端链。",
+      "related_opcodes": [
+        5,
+        15,
+        16
+      ],
+      "key_offsets": "0x58f5b20..0x58f5b36: compare row+0x14 vs requested; requested!=5 and bl==0 then clamp；0x58f6b16..0x58f6b29: vector+0x630[currentIndex+0x650].current= r14d；0x58f6b45通知UI0x880。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析，无REA/Ghidra或修复后运行验证。"
+    },
+    {
+      "rva": "0x46c94e0",
+      "name": "DungeonDifficultyChildId_FromFiveSlotMapping",
+      "class_or_module": "DGN difficulty child map",
+      "domain": "dungeon_combat",
+      "summary_cn": "difficulty<5时返回DGN+0xFBC五槽数组对应副本ID。0x46d0370判断五槽中是否有非0项。选图界面更新时用父row当前难度求child，写给左下面板目标ID；不改父row ID。",
+      "related_opcodes": [
+        15,
+        16
+      ],
+      "key_offsets": "0x46c94e0 cmp edx,5；0x46c94e8 mov eax,[rcx+rax*4+0xfbc]；0x58c96a3 predicate；0x58c96f4取当前难度；0x58c96ff childId；0x58c9709 call0343F4F0，在面板+0x520非空时更新全局0xAFFFD94。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析，无REA/Ghidra或修复后运行验证。"
+    },
+    {
+      "rva": "0x58e7050",
+      "name": "DungeonSelectorBatchDifficulty_RestrictedMode13",
+      "class_or_module": "Dungeon selector special mode",
+      "domain": "dungeon_combat",
+      "summary_cn": "该函数的批量row当前难度写入受Stage+0x7B8==13、rows>1、Stage+0x690==1限制。从Stage+0x57F060对象及角色vcall+0xA58经0x2CEDC10阈值树计算同一个难度，从row index1起同步。不是任意副本或N5的通用current-difficulty通知。",
+      "related_opcodes": [
+        15,
+        16,
+        27
+      ],
+      "key_offsets": "0x58e717d mode lookup id==13；0x58e71c0 submode；0x58e7245 threshold lookup；0x58e72ac writes row+0x10；唯一直接调用0x51feefa，P2P dispatcher0x51fda10内嵌opcode2（跳表0x5214bb4，分支0x51fe2ff..0x51fef73）。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析，无REA/Ghidra或修复后运行验证。"
+    },
+    {
+      "rva": "0x58de5d0",
+      "name": "DungeonSelectorRowIndex_ExactDungeonId",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "在selector vector中按row首U32副本ID精确匹配，返回索引；未命中返回-1，不回溯父图或按五槽映射寻找别名。",
+      "key_offsets": "Stage+0x638/+0x640为begin/end，row stride0x98；058DE615比较ID，058DE62F返回FFFFFFFF。",
+      "related_opcodes": [
+        15,
+        16
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x58de220",
+      "name": "DungeonSelectorCurrentDifficulty_ByIndex",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "负数/越界索引返回0；有效索引读取row+0x10。中途调用另一模式管理器，不改变随后直接读取row+0x10的事实。",
+      "key_offsets": "058DE230..269检查索引；058DE297..2AB取row+0x10；058DE2BE默认eax=0。",
+      "related_opcodes": [
+        15,
+        16
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x3f17d50",
+      "name": "DungeonFame_StaticTableWithSpecialOverrides",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "按副本ID查本地名望表，再按传入难度读取值；特定模式可读另一组槽，最后041A8480返回正值时覆盖结果。不能只把末尾覆盖当成N2407或通用服务端名望通知。",
+      "key_offsets": "03F17DB9→05D9D670读取+8+4*difficulty，-1回退+1C；03F17DE7→05DAB8E0读取+40+4*difficulty，-1回退+54；03F17DF5→041A8480(dungeon,-1)，正值覆盖。",
+      "related_opcodes": [
+        15,
+        16
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x41a8480",
+      "name": "DungeonFame_GroupOverrideLookup",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "第二参数为负时先查副本到组的映射，再查该组的门槛；任一步缺失返回0。识别到的映射填充来自041A9530脚本加载，未找到可在普通逆鳞中下发的服务端覆盖字段。不能将所有间接写入已穷尽作为结论。",
+      "key_offsets": "全局0xB47ED00: dungeon→group；0xB47ED18: group→node+24门槛；041A9530先清表，041A95AF调用脚本加载，041AA917/041AB0AF/041AB19F填表。",
+      "related_opcodes": [
+        15,
+        16
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x41ab5f0",
+      "name": "N891_MissTitleConsumer_NotFameTableUpdate",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "N891读一个I16，以1到该值查既有记录并调用任务/称号相关函数；没有读副本/名望键值行，也没有在本函数写上述名望覆盖表。不能把注册位置临近脚本加载器当成名望更新通知。",
+      "key_offsets": "041AB5FF读U16，041AB604按signed I16解释；041AB616读全局0xB47EC88；041AB66D/689调用03C3A4B0/03C5E2C0。",
+      "related_opcodes": [
+        891
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x4002cf0",
+      "name": "DungeonPreparation_N27_ConditionalListsAndState",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "N27仅在所有列表为空、条件标志为0时消费44B，不能描述为所有合法包固定44B。后部含可选ID及两项U16列表，写Stage+B08的计数映射；面板在名望分支之后读取它显示数量，不是row当前难度。相关状态setter的未命名字段保持未命名，受保护调用未还原，不能宣称穷尽整条动态链。",
+      "key_offsets": "04002D9B→045DB610(2)转选图场景；040033E0清B08，040033F2读flag，非零时04003406读U8 count，逐行U32/U16/U16，0400344F→058CCE70；两个U16以第三字段为低32、第二字段为高32保存。058DD210/058E1B00的直接显示消费者0343AA42/AA95使用两值的差与总量。另058FAC60写+57F0B8，058FC4C0写+A48，058FB3C0写+B20，058FB250写+57F030，058FC4D0写+57F034；058FC830切UI状态；058FA440跳转受保护代码0D52474E，未完整还原。",
+      "related_opcodes": [
+        27
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x58cce70",
+      "name": "N27_DungeonCountPairStore",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "将副本ID及两个整数保存到Stage+B08映射，未写selector row+0x10。业务计数名称尚未识别，不将其当作当前/最大难度字段。",
+      "key_offsets": "key=edx；value低32=r8d、高32=r9d；058D1C60清表，058DD210读两值，058E1B00查存在。",
+      "related_opcodes": [
+        27
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x3fb8d40",
+      "name": "N629_LinkedDungeonInfo_Consumer",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "N629依序读取两个U32，再对当前场景对象调用046DD560；仅识别存储偏移，未确认业务语义或用于普通选图。不是已证实的父子难度同步通知。",
+      "key_offsets": "03FB8D53/5D各读U32，045D0950取当前对象，046DD560写this+318=edx、this+31C=r8d；无row+10或DGN+FBC直接写入。",
+      "related_opcodes": [
+        629
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x46dd560",
+      "name": "LinkedDungeonInfo_TwoValueSetter",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "保存N629的两个U32到对象+318/+31C，不更改selector row或DGN父子映射。字段业务含义待核实。",
+      "key_offsets": "899118030000 4489811c030000 C3；this+0x318=edx，this+0x31c=r8d。",
+      "related_opcodes": [
+        629
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x3f4ce70",
+      "name": "SceneOwner_GetDungeonManager",
+      "class_or_module": "Dungeon selector investigation",
+      "domain": "dungeon_combat",
+      "summary_cn": "返回owner对象+128的指针；N27等消费者由全局B47B0F8取owner后调用。该事实用于只读定位，未实际读取游戏进程。",
+      "key_offsets": "48 8B 81 28 01 00 00 C3；global owner pointer RVA0xB47B0F8。",
+      "related_opcodes": [
+        27
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "rva": "0x58f0560",
+      "name": "DungeonSelectorBuildP2POpcode2CandidateSnapshot",
+      "class_or_module": "Dungeon selector / P2P内嵌opcode2，非游戏N2",
+      "domain": "dungeon_combat",
+      "summary_cn": "真实P2P内嵌opcode2生成方。枚举输入worldmap对象+A0/A8/B0的12字节副本记录，按任务、角色及模式等条件过滤并按ID去重。每行序列化U32副本ID及U16辅助字段，整表之后只写一组U8选中行索引和U8当前难度；没有每个隐藏child各自的current字段。worldmap340/350资源候选含风暴逆鳞父子ID，但接收构造仍可过滤，不能仅据候选表认定child实际存在于selector vector。",
+      "related_opcodes": [
+        15,
+        27
+      ],
+      "key_offsets": "0x58f0763..0x58f0795取得worldmap记录集合；0x58f080a取记录首ID；0x58f085e调用03c323b0检查record+4任务ID/+8条件类型；0x58f1320..0x58f1381去重追加ID。0x58f1d35..0x58f1d3d以opcode2/r8d=0开始包，0x58f1f43..0x58f1f4b另一分支为opcode2/r8d=2（模式语义未命名）；0x58f1d55写U8行数；0x58f1dea写U32 ID；0x58f1e33写U16；0x58f1e5c/0x58f1e6c仅写一组选中index/current。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000，Capstone5.0.7/pefile2024.8.26只读原始字节分析；同版PVF SHA256918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C的WorldMap/Airship_110.wdm及WorldMap/Airship_Seon.wdm。未观察客户端运行时row集合，未穷尽动态调用，未产生REA/Ghidra或修复后UI结果。"
+    },
+    {
+      "rva": "0x58d2100",
+      "name": "DungeonSelectorRestoreSelectedChildToParent_Type7A",
+      "class_or_module": "Dungeon selector selected-row restoration",
+      "domain": "dungeon_combat",
+      "summary_cn": "P2P opcode2接收后的有界child到parent恢复helper。输入DGN须为type0x7A且DGN+0x160C父ID大于0；查询父DGN并检查其五槽子图映射，再寻找输入child所在槽，输出父ID与对应difficulty。接收侧随后仅对选中parent行恢复选择，不给全部隐藏child逐行设置current。普通风暴的原生DGN type是否0x7A尚未直接证实。",
+      "related_opcodes": [
+        15,
+        27
+      ],
+      "key_offsets": "0x58d2145检查DGN+0xa04==0x7a；0x58d214e读取DGN+0x160c父ID并要求>0；0x58d217d检查父DGN五槽映射；0x58d2195逐difficulty调用046c94e0，0x58d219f比对child；0x58d21cf..0x58d21da输出父ID与槽索引。调用点051fedf8；选中行恢复调用051fee72到058f5380。",
+      "verified_source": "同SHA256客户端、ImageBase与工具版本的只读原始字节分析，RVA058d2100..058d21dd及051fedf8..051fee72。未以静态helper存在证明普通风暴type匹配，未观察实际child row是否存在，未穷尽Scene2初始化及所有动态恢复入口。"
     }
   ],
   "flows": [
@@ -36,11 +253,82 @@
       "flow_id": "client110_storm_wrath_selector_fame_mismatch_boundary",
       "domain": "dungeon_combat",
       "title": "110CN风暴逆鳞普通勇士提示11914与实际准入30998的分离证据",
-      "sequence_summary": "实际C16的副本100003297、difficulty2、正文E1EDF5050200000100FFFF0000000000C530000000；服务端Client110DungeonRejected明确要求30998并保留Selecting。用户截图普通勇士的左下提示11914、当前名望24463。匹配PVF antievilinfo中3296/3297的normal=11914、expert=25407、master=30998；3295另缺normal值，server绑定为0。普通子图3296/3297无designate dungeon difficulty，周常3220/3294有1/2。静态提示读取selector row+0x10，N5写最大权限+0x14，不能直接用N5改成2修显示。",
-      "pitfalls": "C16门槛正确，不能降低到11914迎合提示，也不能伪造完成或DGN类型。N36为疲劳，N27为44B固定怪物表，N5为ID+I8权限，均无名望阈值字段。普通子图追加designate dungeon difficulty1/2只是待审资源候选，标签到DGN+0xad4的解析及客户端运行效果未闭合；未修改客户端或PVF，尚不能声称显示问题已修复或只能改PVF。",
-      "related_opcodes": ["C15", "C16", "N5", "N36", "N27", "N2407"],
-      "related_rvas": ["0x16a5f80", "0x58c65d0", "0x58d1bb0", "0x58ccf80", "0x58de220", "0x3f17d50", "0x37d9110"],
+      "sequence_summary": "实际C16发送100003297、difficulty2，服务端正确要求30998并保留Selecting，用户截图左下11914。实际消费者03438490用全局提示ID精确查selector row，再用row+0x10取静态名望；未命中row则返回难度0。切档058F5380只更新当前父row+0x10，界面随后按DGN+0xFBC映射child并写提示ID，所以须区分child缺row与child自有row仍为0。N5写row+0x14最大权限，并在部分切档分支间接限制难度；尚未证明修改N5集合或数值足以修复显示。 本地058F0560从worldmap候选筛选去重并生成P2P opcode2，每行仅ID/U16权限覆盖，整表后一组选中索引/难度；接收后只恢复选中行。340/350资源包含父子候选，但最终集合仍受客户端过滤，静态分析不能冒充运行时row观察。",
+      "pitfalls": "C16门槛正确，不得降低到11914、伪造DGN类型或发虚假P2P选择。016A5F80是另一提示路径，不能代替实际左下面板03438490的依据。N2407不覆盖本面板上述静态查询。N5与当前难度字段分开并不排除间接影响；N27零列表之外的条件尾应追消费者，不一概称全包固定44B。客户端及PVF保持只读，服务端显示修复尚未完成，不把资源候选当作已确认修复。 03F17D50末尾另有041A8480组门槛覆盖，已识别填表来自脚本加载，尚未找到普通逆鳞的合法服务端覆盖入口。用户要求继续静态排查且不改PVF；当前无可部署的显示修复。",
+      "related_opcodes": [
+        "C15",
+        "C16",
+        "N5",
+        "N36",
+        "N27",
+        "N2407"
+      ],
+      "related_rvas": [
+        "0x3438490",
+        "0x58c65d0",
+        "0x58f5380",
+        "0x58de220",
+        "0x58de5d0",
+        "0x46c94e0",
+        "0x343f4f0",
+        "0x58e7050",
+        "0x3f17d50",
+        "0x37d9110"
+      ],
       "verified_source": "DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，PVF 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C，antievilinfo原始SHA256081A97F4BB7F949F2BE3F475B983977D9AE352F88E0561BDFBF34814D9BD9D42；线上C16/拒绝日志及用户截图；无修复后客户端验收。"
+    },
+    {
+      "flow_id": "client110_selector_p2p2_generation_and_single_selected_restore",
+      "domain": "dungeon_combat",
+      "title": "110CN选图P2P opcode2候选生成与单组选中难度恢复边界",
+      "sequence_summary": "N27在04002d9b调用045db610(2)切入Scene2；本地Stage逻辑通过058f0560生成P2P内嵌opcode2。生成方逐条过滤worldmap候选并去重，包内每行只有ID U32与U16辅助字段，整表后只有一组选中index/current。接收方051fda10按05214bb4跳表分派opcode2至051fe2ff..051fef73，逐行058ccf80构造；U16保存B78并影响max覆盖。构造后可经058d2100进行type0x7A限定的child到parent转换，再仅对选中行调用058f5380恢复current。",
+      "pitfalls": "P2P内嵌opcode2不是游戏N2。051fc810只是shared_ptr动态cast，不是发送函数。worldmap340/350候选含父子ID，不等于运行时selector vector必含child；058ccf80的DGN+0x6e5构造前过滤及其他资格仍需区分。未直接证实普通风暴type0x7A，也未穷尽Scene2初始化虚调用或所有恢复入口。不能把每行U16当作current，不发虚假P2P选择；此链尚未找到合法S2C逐child current字段，但不据此宣称所有服务端协议均无法修复。客户端/PVF只读，没有已实现或已验收的显示修复。",
+      "related_opcodes": [
+        "C15",
+        "N27"
+      ],
+      "related_rvas": [
+        "0x58f0560",
+        "0x3c323b0",
+        "0x51fda10",
+        "0x58ccf80",
+        "0x58d2100",
+        "0x58f5380",
+        "0x45db610"
+      ],
+      "verified_source": "同SHA256客户端只读原始字节及匹配PVF worldmap340/350；Capstone5.0.7/pefile2024.8.26。无新客户端运行验证，无生产代码、客户端或PVF修改。"
+    }
+  ],
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 27,
+      "logical_len": "44 when all conditional lists/flags are zero; otherwise variable",
+      "wire_layout": "现有EmptyN27为44B全零；非零条件可带列表。后部flag U8非零时读取count U8及count×(U32 ID,U16 A,U16 B)。首两字节DirectMove/keepStateMask另见既有记录。",
+      "notes": "纠正“固定44B”的绝对说法：只有全零列表路径为44B。可选ID/两U16映射用于条件面板计数显示，未发现该列表能更新row+0x10当前难度；未改线上发包。",
+      "verified_level": "curated",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 629,
+      "logical_len": "8",
+      "wire_layout": "U32 value0,U32 value1；当前对象+318/+31C。业务语义未确认。",
+      "notes": "完整本函数只读取两个U32；没有直接刷新selector row或父子难度别名的证据。保持未实现，不发送试错包。",
+      "verified_level": "curated",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 891,
+      "logical_len": "2",
+      "wire_layout": "I16数量/范围上界；消费者按signed值处理。",
+      "notes": "本函数不读取名望键值表，不作为普通逆鳞显示修复入口。",
+      "verified_level": "curated",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；Capstone5.0.7/pefile2024.8.26只读原始字节分析。无REA/Ghidra或客户端运行验证，未修改客户端/PVF/生产代码。"
     }
   ]
 }
