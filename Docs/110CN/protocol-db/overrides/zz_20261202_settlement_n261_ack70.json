@@ -1,0 +1,25 @@
+{
+  "domain": "dungeon_combat",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 261,
+      "client_rvas": [
+        "0x3fd5530"
+      ],
+      "notes": "普通副本 scene=3：先操作结果页+0x1440控件，再写+0x1500再次挑战状态，并刷新多个结算控件（+0x1420/+0x1430等）。结果页对象存在时才执行这些更新。ACK70后发包使布局应答后再次刷新；提前发的状态是否被覆盖尚未证实。真实客户端 NOT_OBSERVED。 服务端风暴逆鳞普通三难度100003295..100003297在当前已持久化结算的C70及重放后，按已有疲劳与材料资格计算状态并按ACK70→N261发送；不依赖C1426，不扣费、不领奖、不提前退图。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; RVAs 0x3fd5530, 0x3fd5592, 0x565f340, 0x565fa70, 0x5647d60"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 70,
+      "client_rvas": [
+        "0x3f57a10"
+      ],
+      "notes": "常规结果页在0x3f57b32调用0x56623a0，后者跳至虚拟化路径RVA 0xd1a5ad9。可读ACK70直接体未见写N261状态+0x1500；该子调用的副作用及是否覆盖早到N261未证实。真实客户端 NOT_OBSERVED。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; RVAs 0x3f57a10, 0x3f57b32, 0x56623a0, 0xd1a5ad9"
+    }
+  ]
+}

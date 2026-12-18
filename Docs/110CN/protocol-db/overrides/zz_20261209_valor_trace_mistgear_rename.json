@@ -1,0 +1,104 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 135,
+      "name_cn": "角色改名结果应答",
+      "name_en": "ENUM_CMDPACKET_CHANGE_CHARAC_NAME",
+      "domain": "entry_system",
+      "crypto_slot": 9,
+      "block_size": 16,
+      "logical_len": "成1B / 败3B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3f57f60"],
+      "server_status": "implemented",
+      "server_handler": "Client110ConsumablesModule.CharacterRenameHandler + LocalCharacterRenamePackets",
+      "wire_layout": "成功: U8(1) = 1B (关闭 0x3aa/0x2c/0x335 弹窗并刷新选角列表); 失败: U8(0) + U16(errorCode) = 3B",
+      "notes": "与 100 级 LocalCharacterRenamePackets 线格式 100% 一致。选角界面双击改名前，客户端 0x3f2be6..0x3f2c0c 强制校验 GetCurrentChannelType(0x3f4cc90) == 22 (0x16)，否则本地弹窗 0x5f73158『只能在地区频道更改角色名称，请更换频道后再次尝试。』且不发 C135。",
+      "verified_source": "DNF.exe RVA 0x3f57f60 / 0x3f2be6 / 0x3f4cc90 / 0x3f5c4e7 + Server/src/Serve100.Host/LocalEntryModule.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1561,
+      "name_cn": "星辰百变装备变换与大百变原料兑换",
+      "name_en": "ENUM_CMDPACKET_EXCHANGE_EPIC_ITEM",
+      "domain": "entry_assets",
+      "crypto_slot": 7,
+      "block_size": 8,
+      "logical_len": "34B",
+      "expects_ack": 1,
+      "client_rvas": ["0x974a90", "0x1f8a6c0", "0x2e9a5c0"],
+      "server_status": "implemented",
+      "server_handler": "Client110GrowthModule.MistGearExchange1561Handler + LocalClient110GrowthRules.PlanMistGearExchange",
+      "wire_layout": "Slot 7(HalfInitBlowfish, bs=8B, 无13B头): U32(srcSlot)+U32(srcId)+U8(srcList)+U32(targetId)+U32(exchangeType)+4*U32(opts)+U8(extraFlag) = 34B",
+      "notes": "0x974a90 星辰百变变换 UI 默认 exchangeType=10(大百变105)，查组表 0x463a1b0 映射 11(小百变105)/13(大百变110)/14(小百变110)。etc/epicitemexchange.etc Group 10 通过 [available basic item] 10342938 声明大百变原料『璀璨的星辰百变装备原料』(stackable type [quest] 0, 无 [action type])，首次变换免金绿/悬浮石/金币材料，但扣减所选 4 条自定义图鉴各 1 个并推 N2431；55 张小百变兑换券 (490033220..490033274) 为 [action type] [mistgear ticket]，直出 Lv.75 纯净星辰百变装备。ACK1561(0x3f7fcd0) 成13B/败15B。",
+      "verified_source": "DNF.exe RVA 0x974a90 / 0x3f7fcd0 + Script.pvf etc/epicitemexchange.etc + stackable/10342001/10342938.stk + Server/src/Serve100.Infrastructure/Resources/Client110GrowthCatalog.EquipmentBook.cs (2026-12-09)"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x53a6a20",
+      "name": "SendNpcSellC22_SingleStack",
+      "module": "Commerce",
+      "domain": "commerce_mall",
+      "summary": "通用单堆出售 C22 生产器（光迹金币兑换确认窗 0xd2cf70 直接复用）。0x53a6d1d..0x53a6d51 通过 0x522f140(GetUI(0x18e)) 读取普通商店单例 +0x484 的 ShopId，不检查窗口是否打开；仅在单例不存在时写 0xFFFFFFFF。",
+      "related_opcodes": ["C22", "ACK22", "N2269"],
+      "key_offsets": "0x53a6d0f NpcId; 0x53a6d27 GetUI(0x18e); 0x1a64ec0 [ui+0x484] ShopId; fallback 0xffffffff at 0x53a6d42",
+      "verified_source": "DNF.exe RVA 0x53a6a20 / 0x522f140 / 0x1a64ec0 disassembly + Cloud run d4c21ef20fa943ebb4c7adcaf0281161 (2026-12-09)"
+    },
+    {
+      "rva": "0x3f2be6",
+      "name": "CharSelect_DoubleClickRenameChannelGuard",
+      "module": "CharSelect",
+      "domain": "entry_system",
+      "summary": "选角界面双击带改名资格角色时的前置校验：调用 GetCurrentChannelType(0x3f4cc90) 并严格要求 eax == 0x16 (22)，相等才打开改名窗 UI 0x3aa，否则弹公告 0x5f73158『只能在地区频道更改角色名称，请更换频道后再次尝试。』。",
+      "related_opcodes": ["ACK1", "C135", "ACK135"],
+      "key_offsets": "0x3f2bed call 0x3f4cc90; 0x3f2bf2 cmp eax, 0x16; 0x3f2bf7 mov ecx, 0x5f73158; 0x3f2c14 UI 0x3aa",
+      "verified_source": "DNF.exe RVA 0x3f2be6 / 0x3f4cc90 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x45dae10",
+      "name": "ChannelManager_SetCurrentChannelType",
+      "module": "GameNetwork",
+      "domain": "entry_system",
+      "summary": "设置全局频道类型 [ChannelMgr + 0xb78]，由 ACK1 (0x3f5c4e7) 与 NOTI (0x3fd1215) 写入，由 0x3f4cc90 读取。全 110CN DNF.exe 共有 9 处地区频道功能校验 == 0x16 (22)，0 处期待普通地区频道为 1。",
+      "related_opcodes": ["ACK1", "C135"],
+      "key_offsets": "0x45dae24 mov [rcx+0xb78], edx; 0x3f4cc90 mov eax, [rcx+0xb78]; ACK1 caller 0x3f5c4e7",
+      "verified_source": "DNF.exe RVA 0x45dae10 / 0x3f4cc90 / 0x3f5c4e7 disassembly + Server/src/Serve100.Host/LocalEntryModule.cs (2026-12-09)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_valor_trace_gold_residual_shop_20261209",
+      "domain": "commerce_mall",
+      "title": "110CN 光迹兑换金币 C22 残留 ShopId 坑点与普通出售防吞材料铁律",
+      "sequence_summary": "1) 玩家在光迹兑换商店点击『金币兑换』，确认窗 0xd2cf70 将当前光迹 NPC 写入全局并调用 0x53a6a20 发单堆 C22；2) 0x53a6d2c 调 GetUI(0x18e)（不判窗口可见性），只要本次登录开过任意 NPC 商店（含右侧奖章商店或赛丽亚商店），C22 的 Shop 字段就会携带上次打开的 ShopId（如 100000826 / 100000694 / 15）而非 0xFFFFFFFF；3) 服务端 LocalValorTraceTrade.IsGoldExchange 必须按『Npc 属于 limittradingsystem.cos 商人 + 单堆物品命中 GoldPrices』识别光迹兑金，不依赖 Shop==uint.MaxValue；4) 普通出售分支必须拦截 GoldPrices 中的勇者光迹（PVF 标记 [cannot sale message] 100089023 且 price=0），严禁按 0 金币卖出吞掉材料。",
+      "pitfalls": "1) 严禁以 Shop==uint.MaxValue 作为进入光迹兑金的唯一条件，否则在开过本 NPC 奖章商店后 C22 会跌落进普通出售按 0 金币扣光材料、不给金币且不扣周限额；2) LocalValorTraceTrade.PlanGold 对 ExpiresAt 仅在非空时校验未过期，无期限光迹允许正常兑金（与 C21 奖章兑换 LocalNpcPurchases 对齐）。",
+      "related_opcodes": ["C22", "ACK22", "N2269", "C21", "ACK21"],
+      "related_rvas": ["0xd2cf70", "0x53a6a20", "0x522f140", "0x1a64ec0"],
+      "verified_source": "DNF.exe disassembly + Cloud run d4c21ef20fa943ebb4c7adcaf0281161 + Server/src/Serve100.Game/LocalValorTraceTrade.cs + LocalCommerceExecutor.cs (2026-12-09)"
+    },
+    {
+      "flow_id": "client110_mistgear_basic_material_10342938_20261209",
+      "domain": "entry_assets",
+      "title": "110CN 大百变原料 (10342938) 与小百变兑换券 C1561 变换规则区分",
+      "sequence_summary": "1) etc/epicitemexchange.etc 定义 4 个星辰百变组：Group 10/13 为大百变（105/110 仙界自定义史诗），Group 11/14 为小百变；其中 Group 10 独有 [available basic item] 10342938（璀璨的星辰百变装备原料，[stackable type] [quest] 0，无 [action type]）；2) Client110GrowthCatalog.ParseMistGearBasicMaterials 动态解析 [available basic item]，InspectStackable 将其识别为 Client110GrowthItemKind.MistGearMaterial；3) C1561 放入 10342938 时免金绿/悬浮石/金币材料，消耗 1 个 10342938 并按客户端 UI 规则扣减所选 4 条自定义图鉴各 1 个（推送 N2431），生成 Lv.75 (755,039) 纯净星辰百变史诗（IsMistGear=true, ExtraFlags=0x01）回 13B ACK1561；4) 55 张小百变兑换券 (490033220..490033274) 为 [action type] [mistgear ticket]，直出免图鉴。",
+      "pitfalls": "1) 10342938.stk 没有 [action type]，仅扫描 [action type] 会漏判并返回 MistGearExchangeRejected (15B)，客户端弹出『缺少要交换的物品。』；2) 大百变原料首次变换时客户端 UI 明确显示所选图鉴词条『持有 (-1)』，服务端必须同步扣减并推送 N2431 保持双端库存一致。",
+      "related_opcodes": ["C1561", "ACK1561", "N2431", "N14"],
+      "related_rvas": ["0x974a90", "0x3f7fcd0", "0x463a1b0"],
+      "verified_source": "DNF.exe disassembly + Script.pvf etc/epicitemexchange.etc + stackable/10342001/10342938.stk + Server/src/Serve100.Game/LocalClient110Growth.cs + Client110GrowthCatalog.EquipmentBook.cs (2026-12-09)"
+    },
+    {
+      "flow_id": "client110_region_channel_type_22_and_rename_135_20261209",
+      "domain": "entry_system",
+      "title": "110CN 地区频道 ACK1 频道类型 22 (0x16) 铁律与选角改名 C135",
+      "sequence_summary": "1) 110CN 全部 8 个普通地区频道（11..17, 19）在频道脚本中 Type=22，客户端登录收到 ACK1 后通过 0x3f5c4e7 -> 0x45dae10 将 ACK1[3] 写入 [ChannelMgr+0xb78]；2) LocalEntryModule 在 Client110Bridge 模式下必须对所有普通地区频道下发 channelType=22（交易-拍卖行保持 36，100 级模式保持 1）；3) 选角双击改名时 0x3f2be6 校验 GetCurrentChannelType()==22 通过后弹出 UI 0x3aa，提交发 C135 -> ACK135(成1B/败3B)。",
+      "pitfalls": "若 110CN 桥接模式沿用 100 级旧值在 ACK1 下发 channelType=1，客户端 [ChannelMgr+0xb78]=1，导致全服所有地区频道均被 0x3f2bf2 拦截并弹窗『只能在地区频道更改角色名称，请更换频道后再次尝试。』，同时影响全客户端其余 8 处依赖 channelType==0x16 的地区频道原生功能。",
+      "related_opcodes": ["ACK1", "C501", "ACK501", "C135", "ACK135"],
+      "related_rvas": ["0x3f5c4e7", "0x45dae10", "0x3f4cc90", "0x3f2be6", "0x3f57f60"],
+      "verified_source": "DNF.exe disassembly + Server/src/Serve100.Host/LocalEntryModule.cs + Server/tests/Serve100.Tests/Client110TransportTests.cs (2026-12-09)"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "functions": [
+    {
+      "rva": "0x49f792b",
+      "name": "CNRDMap move option completion: fade flag and visibility call",
+      "class_or_module": "DungeonRoomManager",
+      "domain": "dungeon_combat",
+      "summary_cn": "房间迁移尾段先把 mgr+0xb68 的 fadeFlag 复制到 mgr+0xcf8；仅 fadeFlag==0 时以 dl=1 调用 0x4a00a10，再将 move option 恢复默认。0x4a00a10 遍历对象并调用 vtable+0x5f0 和 +0x460；此静态调用链不证明某次黑屏已经恢复，也不能把该调用等同于 N30 清零的全局切房锁。",
+      "related_opcodes": [
+        "N29",
+        "C37",
+        "N30"
+      ],
+      "key_offsets": "0x49f792b: 410FB685680B0000; 0x49f7933: 418885F80C0000; 0x49f793c: 750A; 0x49f7943: E8C8900000 -> 0x4a00a10",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; ImageBase 0x140000000; Capstone 5.0.7 targeted static disassembly 2026-12-08; REA runtime unavailable, no Ghidra result"
+    },
+    {
+      "rva": "0x4a02670",
+      "name": "Scene-control target protected trampoline",
+      "class_or_module": "N170 consumer call target",
+      "domain": "dungeon_combat",
+      "summary_cn": "匹配客户端中 0x4a02670 原始字节 E9 62 59 AB 08，跳到 RVA 0xd4b7fd7；后续原入口字节为 CC。N170 消费者在 kind=0/2/3 且 state!=0 时从 0x3fb562c 以 dl=0 调用该入口；state==0 通过资格分支后从 0x3fb55bf 以 dl=1 调用。kind1有其独立资格路径。仅已证实分支与参数，跳板内部副作用及黑屏恢复效果尚未还原。",
+      "related_opcodes": [
+        "C191",
+        "N170"
+      ],
+      "key_offsets": "0x4a02670: E96259AB08 -> VA 0x14d4b7fd7; 0x3fb5631: 33D2; 0x3fb5636: E835D0A400",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; ImageBase 0x140000000; Capstone 5.0.7 targeted static disassembly 2026-12-08; REA runtime unavailable, no Ghidra result"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_awakening6422_end_trace_not_visual_acceptance",
+      "domain": "quests_npc",
+      "title": "三觉6422结尾层成功加载及终点事实不能代替黑屏画面验收",
+      "sequence_summary": "已捕获一次100000194/6422结尾时序：三名APC提交后，C191(kind3,state1)被回显；随后同格C45(layer1) -> ACK45[1] + N29(mode1,CreateRoom1,map100000442,RoomExtension=00000000040544022C010000000000000000)；C37 -> ACK37[1] + N37 + 5B全零N30 + N120 + N36 + N3；层内控制dummy的74B、当前玩家归属、N0/reason0 C39沿原有三APC先决条件提交DungeonCleared和6422目标，继发FFFF C39按late-settlement忽略，C46完成结算。 定向复核N30消费者：0x3fb84fd先调用0x594c010（C781B800000000000000C3，仅清对象+0xb8），0x3fb8502随后无条件清全局加载字节0x14b4d0ec1，最后才读取U32+U8正文；因此该清零不依赖正文尾字节。C191的0x551dda0初始化路径发送state0，0x551c210收尾路径发送state1；kind取电影对象+0xfa/+0x130，本次末帧0103符合收尾侧极性。",
+      "pitfalls": "该样本黑屏现象不能归因为C45拒绝、LoadReplay漏N30或6422未完成：对应成功帧与终点收据均已观察。客户端13806的CHANGE MAP声明落点580,300和CHARACTER VIEW1，与透传RoomExtension一致；100000442的ACT仅销毁控制dummy。客户端画面未观察，实际遮罩/相机残留根因仍待证；不得为此伪造终点、补通用成功ACK或移除三APC永久死亡门禁。N170的受保护目标只确认分支参数，不能宣称已观察其内部恢复副作用。 用户追加确认黑屏覆盖技能栏、血条和ESC菜单，不能解释成单纯地图背景或角色隐藏。尚未观察客户端活动presenter、淡出对象及全屏遮罩owner。没有证据支持将N30尾字节改1、额外伪发N170或在客户端未请求时发mode2。",
+      "related_opcodes": [
+        "C191",
+        "N170",
+        "C45",
+        "N29",
+        "C37",
+        "N30",
+        "C39",
+        "C46",
+        "C34"
+      ],
+      "related_rvas": [
+        "0x3fb5480",
+        "0x4a02670",
+        "0x3fbf740",
+        "0x3fb84d0",
+        "0x49f792b",
+        "0x594c010",
+        "0x551c210",
+        "0x551dda0"
+      ],
+      "verified_source": "2026-12-08 cloud frames run 043323ba302745a9a71d3fae4d9a73ff, dungeon run bd4a0b7b8aff40248f58e609265234b4, C45 sequence799/C37 sequence800/C39 sequence801-802/C46 sequence803; Script.pvf 2026.12.07.2 cinematic13806 text SHA256 B8AA14A03A5341F5782D3CACD103FE5C7D58C18EA3A2788D841B28C44C96FBC3; Room_For_Memory3.act text SHA256 AC46385AA395A7DF76ABD58D6FE232B72054088B33FB78BDD6669A083C66A7A4; DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; ImageBase 0x140000000; Capstone 5.0.7 targeted static disassembly 2026-12-08; REA runtime unavailable, no Ghidra result; fullscreen follow-up: same-hash targeted N30/RVA0x594c010 and C191 senders0x551c210/0x551dda0 raw disassembly; user reported HUD/HP/ESC fully occluded, client render state NOT_OBSERVED"
+    }
+  ]
+}

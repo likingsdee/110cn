@@ -1,0 +1,93 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1807,
+      "domain": "return_system",
+      "name_cn": "回归/冒险家支援活动状态（含+0x06欢迎礼状态）",
+      "name_en": "ENUM_NOTIPACKET_RETURN_SYSTEM",
+      "logical_len": "18",
+      "wire_format": "固定18B: +0x00 I32 user_type(0=无资格, 1=回归, 2=新晋) + +0x04 U16(0) + +0x06 U16 welcomeState(0=不可领灰置, 1=可领取亮起+入口红点, 2=已领取显示印章) + +0x08 U32(0) + +0x0C U32 endsAtUnix + +0x10 U16 panelOpened(0=首开触发C1758(13,0), 非0=已开过)",
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule / Client110ReturnPackets.Status",
+      "client_rvas": [
+        "0x1c194e0",
+        "0x1c1adc0",
+        "0x1c19d70",
+        "0x1c1bcd0",
+        "0x1c1bce0",
+        "0x20b1fb0"
+      ],
+      "notes": "2026-12-10 DNF.exe 反汇编实证：+0x06(U16) 是赛丽亚欢迎礼物状态(GetBenefitRewardState 0x1c1adc0 读 [rcx+6])，面板每帧 Update 0x20b1fb0 校验 state==1 才启用左下角领取奖励按钮(ID=0 -> C1758 op=1 param=0)、校验 state==2 才显示已领取印章。此前服务端硬编码写 0 导致欢迎礼按钮永远灰置。",
+      "verified_source": "DNF.exe RVA 0x1c194e0, 0x1c1adc0, 0x1c19d70, 0x20b1fb0 (2026-12-10); Client110ReturnPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1808,
+      "domain": "return_system",
+      "name_cn": "回归/冒险家支援任务表（全量下发 + 空槽-1防幽灵id=0）",
+      "name_en": "ENUM_NOTIPACKET_RETURN_SYSTEM_MISSION",
+      "logical_len": "1200",
+      "wire_format": "100行 * (I32 mission_id + I32 progress + I32 state: 0=未完成, 1=可领取, 2=已领取)。空槽必须填 mission_id = -1 (0xFFFFFFFF), progress = 0, state = 0，严禁填 0！",
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule / Client110ReturnPackets.Missions",
+      "client_rvas": [
+        "0x1c19770",
+        "0x1c1af60",
+        "0x1c1b5f0",
+        "0x1c1b0c0",
+        "0x1c1a9e0",
+        "0x20b5360",
+        "0x6189190"
+      ],
+      "notes": "2026-12-10 史诗级根因实证：原版 Script.pvf event/chn_event/200114_newreturnsystem/chn_returnsystem.evt 第 1568 行（回归任务 222 之后）多了一个孤立 [/mission]，导致客户端 PVF 解析器 0x6189190 插入幽灵任务 return_mission_map[0](id=0, level=0, count=0, reward=0) 与 return_text_map[0](title=空串)。若服务端过滤未开始任务且空槽补 0，0x1c1b0c0 会命中 id=0 塞出 tier=0 刻度、缺失 15~110 级全部刻度，且 0x20b5360 将 id=0 渲染为空白标题+金币0+0/0+灰按钮死格。必须下发当前类别全部非每日任务行且空槽填 id=-1(0xFFFFFFFF)。",
+      "verified_source": "DNF.exe RVA 0x6189190, 0x1c1b0c0, 0x20b5360 + chn_returnsystem.evt:1568 (2026-12-10); Client110ReturnPackets.cs & Client110ReturnModule.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x1c1adc0",
+      "name": "ReturnSystem_GetBenefitRewardState",
+      "module": "ReturnSystem",
+      "domain": "return_system",
+      "summary": "读取 N1807 +0x06 (U16) 赛丽亚欢迎礼物状态（仅 edx==1 返回 [rcx+6]，0=不可领/1=可领/2=已领）。",
+      "related_opcodes": ["N1807", "C1758"],
+      "key_offsets": "+0x06 U16 WelcomeRewardState",
+      "verified_source": "DNF.exe RVA 0x1c1adc0 disassembly (2026-12-10)"
+    },
+    {
+      "rva": "0x1c1b0c0",
+      "name": "ReturnSystem_CollectMissionLevelTiersFromN1808",
+      "module": "ReturnSystem",
+      "domain": "return_system",
+      "summary": "遍历 N1808 100 行中的 mission_id 反查 PVF MissionMap 收集去重后的等级刻度数组；补零 id=0 会误命中 chn_returnsystem.evt L1568 幽灵任务，填 -1(0xFFFFFFFF) 可完全避开。",
+      "related_opcodes": ["N1808"],
+      "key_offsets": "g_ReturnSystem+0x12..+0x4C1 (100 * 12B)",
+      "verified_source": "DNF.exe RVA 0x1c1b0c0..0x1c1b2f4 disassembly (2026-12-10)"
+    },
+    {
+      "rva": "0x20b5360",
+      "name": "ReturnSystemUI_RenderMissionSlots",
+      "module": "ReturnSystemUI",
+      "domain": "return_system",
+      "summary": "按当前选中档位 [panel+0x1034] 渲染中间 8 个任务格；标题查静态表 0x1c1a970，按钮启用需 charLevel>=reqLevel 且 N1808 state==1，点击发 C1758(4, mission_id)。",
+      "related_opcodes": ["N1808", "C1758"],
+      "key_offsets": "[panel+0x1034] selected_tier; [panel+0xb70+i*0x80] mission0..7",
+      "verified_source": "DNF.exe RVA 0x20b5360..0x20b56da disassembly (2026-12-10)"
+    }
+  ],
+  "flows": [
+    {
+      "id": "return_system_n1807_welcome_and_n1808_ghost_zero_fix_20261210",
+      "domain": "return_system",
+      "title": "110CN 冒险家支援系统(N1807/N1808)欢迎礼亮起、全等级刻度与屏蔽PVF L1568幽灵任务0铁律",
+      "sequence": "进城/变更 -> N1808(全量非每日任务行 + 空槽填id=-1/0xFFFFFFFF) -> N1807(user_type=1, +0x06=welcomeClaimed?2:1, endsAt, panelOpened) -> N1977(每日) -> N1978(累计)；点欢迎礼发 C1758(1,0)，点任务领奖发 C1758(4,id)，点每日发 C1758(11,0)，点累计发 C1758(12,0..2)",
+      "pitfalls": "1) 原版 chn_returnsystem.evt L1568 多余 [/mission] 导致客户端解析器 0x6189190 插入幽灵任务 id=0(空标题/金币0/0/0)，因此 N1808 空槽绝对禁止填 0，必须填 0xFFFFFFFF(-1)；2) N1808 不可过滤掉 Progress==0 && State==0 的未开始任务，否则 0x1c1b0c0 无法构建 15~110 级顶部进度刻度；3) N1807 +0x06(U16) 必须写 1(可领)/2(已领)，写 0 会永久灰置赛丽亚欢迎礼按钮；4) 云服 MySQL IsReturnMemberAsync 不得按历史 CutoffUtc/Watermark 卡死后续新注册账号。",
+      "related_opcodes": ["N1807", "N1808", "N1977", "N1978", "C1758", "ACK1758"],
+      "related_rvas": ["0x1c194e0", "0x1c1adc0", "0x1c19770", "0x1c1b0c0", "0x20b1fb0", "0x20b5360", "0x6189190"],
+      "verified_source": "DNF.exe disassembly + chn_returnsystem.evt:1568 + Client110Return*.cs + Client110ReturnSystemTests (2026-12-10)"
+    }
+  ]
+}

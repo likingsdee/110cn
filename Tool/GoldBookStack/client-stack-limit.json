@@ -1,0 +1,518 @@
+{
+  "format": "festival2021-pvf-patch/v1",
+  "sourceSha256": "5480b0c2985738a3923169b24b946d98f738d881c62f254b9d9124068a209542",
+  "replacements": [
+    {
+      "path": "stackable/10147001/10147774.stk",
+      "expectedRawSha256": "917041379e1ecf6bc7a23d654e398924adc29fc31b6678c0b9fe93bafd5b9dfb",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490013001/chn_490013881.stk",
+      "expectedRawSha256": "e201db5c6add1074fb78f8eb4dbbf1302a280686443e588da291d92bf683a79d",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490013001/chn_490013884.stk",
+      "expectedRawSha256": "ca4fc4cf1065e37e2ce97934155c021d60564c4220f7a959f4df5f4ce9d3ef59",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490013001/chn_490013944.stk",
+      "expectedRawSha256": "b0477cf9a07d47a6384c29de18dd5a321b1dc6edc28b653aa85bd70f22bd7bf8",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490013001/chn_490013976.stk",
+      "expectedRawSha256": "0019ba0f6ea76190c64068ae11619c3c6e165ceedfe3371bfa79d2e460515708",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490014001/chn_490014109.stk",
+      "expectedRawSha256": "2a41fa9e4858658093fd14a26b7dee81d1498772e1660d9392e41baf31c359a7",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490014001/chn_490014179.stk",
+      "expectedRawSha256": "b697bcbe516366d9eaf1796fddb71151ef8754ff5365752d250aabcc3cd974c1",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490014001/chn_490014494.stk",
+      "expectedRawSha256": "94bbd0236801bb40edadf7861136b46f7a9c525db5e2b3731a88b2ee4c9bba22",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490016001/chn_490016358.stk",
+      "expectedRawSha256": "8445c73900c2bedd2b819da461a53778ed58da23e3072d5760b4faf736802f56",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490016001/chn_490016452.stk",
+      "expectedRawSha256": "1f5b3037a1b8dc9fb4014a392d33438c1218d83e1786c4acb363fa6e39b70585",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490016001/chn_490016502.stk",
+      "expectedRawSha256": "fe823f5988c3493c27eb67d0c2c9d5e478120d4accc0640502c10ed1a29829a1",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490016001/chn_490016534.stk",
+      "expectedRawSha256": "390a034e15000b1afdbd1bd041c2ae90662c5c28cb6f7594949f2bed5d7fd039",
+      "tokenSplices": [
+        {
+          "at": 29,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490016001/chn_490016585.stk",
+      "expectedRawSha256": "3f2afebad4f9b2fdf2197d57a7257f98853941df450dabcdb6af125241fff587",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490017001/chn_490017081.stk",
+      "expectedRawSha256": "18fda49c744a2774851532ddd497afe7bdbad2efefb1b6584e14949ab6b78a27",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490017001/chn_490017170.stk",
+      "expectedRawSha256": "0446872072743b2d44982eec9973ff91b4face894dbb9e367a9bdf62d1d363c5",
+      "tokenSplices": [
+        {
+          "at": 31,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490017001/chn_490017668.stk",
+      "expectedRawSha256": "50eb6795f1428c79c650f9214f5a595e341ebaac3fdc93cb544e7f5162ca8222",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490017001/chn_490017938.stk",
+      "expectedRawSha256": "90f5b39f1d12493f93300ff5fd864673cb757ef5d2e595c5a2e05f1084c4d2ca",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490018001/chn_490018511.stk",
+      "expectedRawSha256": "898c0bb3b1d54c62349897b6747e61467023e27e17a7744819f76077e099f4a3",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490018001/chn_490018891.stk",
+      "expectedRawSha256": "865449dd19732cec45c76972a7d54c24fb6f8f0aeaff6f623f28db7f6517da01",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490019001/chn_490019066.stk",
+      "expectedRawSha256": "9a3ecc78765ec3303046f77278beb885a7468940f0a0b6a4ca9c5ffcbbf1a4df",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490019001/chn_490019316.stk",
+      "expectedRawSha256": "78371a1d0f38e708df8d722c6ff897c12821bfae3bef465a51362bf2e034ed4f",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490019001/chn_490019397.stk",
+      "expectedRawSha256": "1bd44ec30458950199ce274c2585a19efd5f7987f60fa1448a50623797e3abb4",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490019001/chn_490019804.stk",
+      "expectedRawSha256": "634a298a1b9b56563eb93e11ad406ecbd126353df0f4c35a8606e25f2e4c9a8f",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490020001/chn_490020566.stk",
+      "expectedRawSha256": "3af66c380d3594be64345d734a1cfd424c3625e675ada601f43a4813d4ec9dc4",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490020001/chn_490020776.stk",
+      "expectedRawSha256": "5fce564b201aaa5b62d565636ad352b0d885c77256d1d8f72323575370b75227",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490021001/chn_490021291.stk",
+      "expectedRawSha256": "55f1f929b6b4f2dea6b7ec7c238ffe5c779ec1337cbbf2ab75f95c708bf20bf3",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490021001/chn_490021362.stk",
+      "expectedRawSha256": "9d3db3809dd6da0f91553e6a44fcf094bb638c30f12628d8a1cc607d0b41975d",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490021001/chn_490021696.stk",
+      "expectedRawSha256": "b84c8f9656d13ecba1e0fae9f0736820063b252d690c50d764f7cb66c494e003",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/490022001/chn_490022048.stk",
+      "expectedRawSha256": "c88a718b3a8ed7b2871457fe5e4dda3c16dfd33876c3efaab2d5d6c0e730ffe7",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/cash/chn_490701647.stk",
+      "expectedRawSha256": "99a0a2ec0657d17f12f6e8a6352ab49657b627c0f1742fc4a13157ed92206315",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/cash/chn_490704586.stk",
+      "expectedRawSha256": "596ca9f3da2248873daf305c0a0cf1f868dbe6a9b0416ea03bf421aa4e916a98",
+      "tokenSplices": [
+        {
+          "at": 33,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "stackable/cash/chn_490706508.stk",
+      "expectedRawSha256": "c36362e808057f9d8804e252e385bb8570cad7fcb47b4135c18708b191d9ea79",
+      "tokenSplices": [
+        {
+          "at": 36,
+          "deleteCount": 1,
+          "insert": [
+            {
+              "type": 0,
+              "int": 1000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

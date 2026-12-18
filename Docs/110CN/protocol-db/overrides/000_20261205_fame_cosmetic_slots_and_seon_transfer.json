@@ -1,0 +1,53 @@
+{
+  "domain": "entry_assets",
+  "functions": [
+    {
+      "rva": "0x462d620",
+      "name": "GetEquipmentSeonTier",
+      "domain": "entry_assets",
+      "summary_cn": "读取装备实例 +0x2070 处的升神阶数（0=105 级普通装备，1=110 级仙界神级装备）。被属性等级转移目标/材料模板转换（0x13ef8a0 / 0x13ef810）、词条经验/等级换算（0x465ae0a）及神界装备特性天赋点统计（0x49f176）共用。",
+      "related_opcodes": ["C2012", "C2082", "C2134", "N2432"],
+      "key_offsets": "mov eax, dword ptr [rcx+0x2070]; ret",
+      "verified_source": "110CN DNF.exe RVA 0x462d620 / 0x465ae0a / 0x49f176 反汇编"
+    },
+    {
+      "rva": "0x13ef8a0",
+      "name": "OptionTransfer_ResolveTargetSeonTemplate",
+      "domain": "entry_assets",
+      "summary_cn": "110CN 属性等级转移（C2012 GrowType=2）目标装备神级模板转换：比较 GetEquipmentSeonTier(material) > GetEquipmentSeonTier(target)；仅当材料为神界 110 级而目标为 105 级时，查 [mgr+0x2d8]+0x20（etc/newrandomoption/equipmentupgrade.etc 正向红黑树，0x5dacdc0）返回目标对应的 110 级神界 TemplateId；否则返回 -1（保持原模板）。",
+      "related_opcodes": ["C2012", "ACK2012", "N14"],
+      "key_offsets": "0x13ef8b8/0x13ef8c2 call 0x462d620; 0x13ef8c7 cmp ebx,eax; jle -1; 0x13ef915 call 0x5dacdc0([rsi+0x2d8]+0x20)",
+      "verified_source": "110CN DNF.exe RVA 0x13ef8a0..0x13ef945 / 0x5dacdc0 反汇编 + Script.pvf etc/newrandomoption/equipmentupgrade.etc (1620对 1:1)"
+    },
+    {
+      "rva": "0x13ef810",
+      "name": "OptionTransfer_ResolveMaterialSeonTemplate",
+      "domain": "entry_assets",
+      "summary_cn": "110CN 属性等级转移（C2012 GrowType=2）材料装备神级降级转换：比较 GetEquipmentSeonTier(material) > GetEquipmentSeonTier(target)；仅当材料为神界 110 级而目标为 105 级时，查 [mgr+0x2d8]+0x38（etc/newrandomoption/equipmentupgrade.etc 反向红黑树，0x432dcb0）返回材料对应的 105 级原版 TemplateId；否则返回 -1（双方同为神级或同为 105 时材料不降级）。",
+      "related_opcodes": ["C2012", "ACK2012", "N14"],
+      "key_offsets": "0x13ef830/0x13ef83a call 0x462d620; 0x13ef83f cmp ebx,eax; jle -1; 0x13ef875 call 0x432dcb0([rbp+0x2d8]+0x38)",
+      "verified_source": "110CN DNF.exe RVA 0x13ef810..0x13ef89c / 0x432dcb0 反汇编 + Script.pvf etc/newrandomoption/equipmentupgrade.etc (1620对 1:1)"
+    },
+    {
+      "rva": "0x11347f0",
+      "name": "OptionLevelTransfer_PreviewAndRules",
+      "domain": "entry_assets",
+      "summary_cn": "110CN 属性等级转移（C2012 GrowType=2）客户端完整规则：在 0x11349e3 调 0x13ef8a0 升级目标神界模板、0x1134a27 调 0x13ef810 降级材料回 105 原版模板，随后将材料经验重置为降级后模板的 Lv.1（0x13ee580），同部位且无未净化异界气息时互换强化/增幅/锻造/附魔/徽章/融合贴膜。",
+      "related_opcodes": ["C2012", "ACK2012", "N14", "N2", "N2265", "N2432"],
+      "key_offsets": "0x11349e3 call 0x13ef8a0; 0x1134a0f call 0x23c4ec0; 0x1134a27 call 0x13ef810; 0x1134a5b call 0x23c4ec0",
+      "verified_source": "110CN DNF.exe RVA 0x11347f0..0x1134bb1 反汇编 + Serve100.Game/LocalClient110Growth.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_fame_cosmetic_exclusion_and_seon_transfer_sync",
+      "domain": "entry_assets",
+      "title": "110CN 幻化/副手槽名望排除铁律与装备等级转移(C2012/C2082)105↔110双向升降神同步",
+      "sequence_summary": "1) 冒险家名望排除口径（Client110FameCatalog）：穿戴特殊资产遍历严格跳过纯外观幻化槽 Slot=11（光环幻化栏，含槽内徽章）与 Slot=33（宠物幻化栏）；普通穿戴遍历严格跳过剑帝副手武器槽 Slot=24（含融合条件集 wornFusionIds）；真实 PVF 下 Slot=9(主光环) 与 Slot=10(武器装扮) 仅认显式 [fame table] / [add fame value]（武器装扮原生表 weapon avatar: 1→72, 2/100→94, 3→166），无表标记的纯外观件名望为 0 不走 fallback。\n2) 装备等级转移与一键转移神级同步（LocalClient110Growth + Client110GrowthCatalog.EquipmentBook）：基于 etc/newrandomoption/equipmentupgrade.etc 1,620 对 1:1 双向表同时提供 FindSeonUpgrade(105→110) 与 FindSeonDowngrade(110→105)。C2012 GrowType=2 当材料为神界 110 且目标为 105 时，无论同部位或跨部位均同步将目标升为 110 神界模板、材料降回 105 原版模板并按降级后模板重置材料经验为 105 级 Lv.1（清除 0x01 流光位）；双方同为神级 110 时均保持神级模板不变、材料归神·Lv.1。C2082 一键转移券在一神一普互换时同样双向互换神界/105 模板与 0x01 流光位。\n3) 188B N14 槽位换模板防残留：Client110GrowthModule.BuildEquipmentGrowthProjection 检测 list=0 背包中同槽 TemplateId 变更的槽位，先发送清空槽位 N14(templateId=0xFFFFFFFF) 再发送新 188B 物品行 N14，防止客户端缓存残留旧模板。",
+      "pitfalls": "① 若 C2012 GrowType=2 只迁移 OptionExp 不做 105↔110 双向模板替换，神界材料被抽干后仍保留 110 神界模板（神·Lv.1）且 105 目标拿走神级经验却不升神；② 背包 list=0 同槽更换 TemplateId 时若直接覆盖不先发清空 N14(0xFFFFFFFF)，客户端 0x3fed210 可能残留旧模板缓存；③ 特殊穿戴遍历若不跳过 Slot 11/33，幻化光环(及徽章)与幻化宠物会虚增角色名望。",
+      "related_opcodes": ["C2012", "ACK2012", "C2082", "ACK2082", "N14", "N2", "N2265", "N2432"],
+      "related_rvas": ["0x462d620", "0x13ef8a0", "0x13ef810", "0x11347f0", "0x5dacdc0", "0x432dcb0", "0x3fd1220"],
+      "verified_source": "110CN DNF.exe 反汇编 + Script.pvf etc/famevalueinfo.etc & etc/newrandomoption/equipmentupgrade.etc + Client110FameCatalog.cs + LocalClient110Growth.cs + Client110GrowthModule.cs + Client110ItemsAndGrowthTests"
+    }
+  ]
+}

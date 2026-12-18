@@ -1,0 +1,86 @@
+{
+  "domain": "dungeon_combat",
+  "functions": [
+    {
+      "rva": "0x5ff1310",
+      "name": "passive_object_reward_type_import",
+      "class_or_module": "被动物件资源",
+      "summary_cn": "PassiveObject 的 [reward type] 接受 [item]、[quest item] 和 [exp]，分别写入 1、2 和 3。此处是物件的上报模式，与地图 [special passive object] 的 [item] 组号、物品本身的类型分别独立。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x5ff20d5 488d0dacb42503 引用 [reward type]。0x60018ac、0x60018f0、0x6001930 取三个标签，对应 0xb87、0xb8a、0xb8d。0x60018ea 跳 0x600199e 41c787a400000002000000，写脚本 +0xa4 为 2。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x472ea60",
+      "name": "passive_object_instance_initialize",
+      "class_or_module": "被动物件构造",
+      "summary_cn": "写入物件模板号并查找脚本。基础虚表 +0x590 指向物件销毁处理，特化子类可能覆盖。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x472ea8e 取虚表 0x8640f08，0x472ee76 89be58250000 写 +0x2558，0x472ee85 查表，0x472ee98 e8e3480000 调 0x4733780。虚表 +0xe8 取 0x47388a0（8b8158250000），+0xa58 取 0x4738820（8b8118230000）。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x4733780",
+      "name": "passive_object_reward_type_bind",
+      "class_or_module": "被动物件构造",
+      "summary_cn": "将脚本的奖励模式原值复制给实例。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x4733e17 418b86a4000000 读取脚本 +0xa4，0x4733e1e 89866c1f0000 写入实例 +0x1f6c。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x4740420",
+      "name": "passive_object_death_report_gate",
+      "class_or_module": "被动物件破坏",
+      "summary_cn": "除了任务列表命中分支外，在有效场景中实例奖励模式 2 可在通过控制宿主检查后触发 C39。此路径不依赖任务目标匹配。需实测具体对象的销毁回调及组队控权。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x474084c、0x4740a04 为前置分支。0x4740a29 83be6c1f000002 比较实例 +0x1f6c 和 2，0x4740a38 ff9058050000 检查虚表 +0x558，0x4740a45 e846000000 调用 0x4740a90。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x4740a90",
+      "name": "CNRDPassiveObject::sendDiePassiveObjectPacket",
+      "class_or_module": "被动物件破坏",
+      "summary_cn": "C39 的物件分支写入模板号、FFFF 归属、零伤害段和零参与者。实例有发送标记。尾部包含动态数据，不能将其直接当成建筑放置序号或地图坐标。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x4740aab 80b92128000000 检查 +0x2821，0x4740b25 引用函数名，0x4740bb6 418b9758250000 读 +0x2558，0x4740bc5 bbffff0000。从逻辑体首字节起按零基计算，+30 为零参与者，+36 取实例 +0x920，+37/+38 为 1/0。0x4740c8f e8acf82c01 调 0x5a10540，0x4740ca1 e83adf1d01 把伪随机数写入 U16(+39)。+41 为 0，0x4740cc8 ff90580a0000 虚表 +0xa58 取实例 +0x2318，0x4740cf5 e886db1d01 写入 U32(+42)。0x4740deb 41c6872128000001 标记已发。发送前追加的 +70..73 属于 OpaqueTrailer，未证实可用于定位物件。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x3fd3610",
+      "name": "dungeon_independent_drop_notice",
+      "class_or_module": "独立地面物品",
+      "summary_cn": "N40 消费端按有符号坐标设置地面位置，独立于 N38。此解析不证明 C39 携带建筑坐标。",
+      "related_opcodes": [
+        "N40"
+      ],
+      "key_offsets": "同版 0x3fd3666、0x3fd3670、0x3fd367a 依次读 3 个 16 位字段，0x3fd3689 读 32 位，0x3fd3698 babc000000 指定物品体长度，0x3fd36a2 读 188 字节，0x3fd36b5 读 1 字节，0x3fd36c5 读 2 字节。0x3fd37ed 440fbf442448 与 0x3fd37f3 0fbf54244c 符号扩展坐标，0x3fd3801 ff90b0010000 调虚表 +0x1b0。设置坐标之后，0x3fd3899 才比较首个 U16。0x3fd38ea 448b4c2454 取对象键，0x3fd38f1 41b821010000 指定类型 0x121，0x3fd38fa e8b1599700 注册地面对象。未见由首个 U16 反查矿石位置的步骤。",
+      "domain": "dungeon_combat"
+    }
+  ],
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 40,
+      "name_cn": "独立地面掉落通知",
+      "client_rvas": [
+        "0x3fd3610"
+      ],
+      "wire_layout": "U16(关联标识) + S16(x) + S16(y) + U32(对象键) + Raw[188](物品体) + U8(标志) + U16(接收过滤标识)",
+      "logical_len": "201B（客户端消费长度）",
+      "verified_source": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。RVA 0x3fd3666..0x3fd36c5 与 0x3fd37ed..0x3fd3801。",
+      "notes": "独立地面物品的坐标来自通知。未实测，未接入格兰迪奖励。"
+    }
+  ]
+}

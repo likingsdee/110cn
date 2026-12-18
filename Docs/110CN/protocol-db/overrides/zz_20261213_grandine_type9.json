@@ -1,0 +1,95 @@
+{
+  "domain": "dungeon_combat",
+  "functions": [
+    {
+      "rva": "0x46a9be0",
+      "name": "room_spawn_row_initialize",
+      "class_or_module": "N29 / 进房记录",
+      "summary_cn": "将 22 字节生成行的主要字段存入 0x58 字节记录。行内 +2、+6、+8、+13、+21 分别对应内存 +0 的来源序号、+4 的对象键、+8 的模板、+0x10 的类别、+0x40 的末位标志。附属物品另有 21 字节记录。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x3fbffe6..0x3fc0064 读字段，0x3fc0126 取类别，0x3fc0159 传参，0x3fc016e e86d9a6e00 调构造。0x46a9bf5 894110 写类别，0x46a9c22 884140 写末位标志，0x46a9c3e 8911、0x46a9c40 44894104、0x46a9c44 44894908 写前三个整数字段。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x4637ce0",
+      "name": "room_is_spawn_category_9",
+      "class_or_module": "房间 / 生成类别",
+      "summary_cn": "判断输入是否等于 9。普通生成循环和被动物件处理分别调用这个判定。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "同版 0x4637ce0 83f9090f94c0c3。0x46c161d e8be66f7ff 与 0x46c3ad7 e80442f7ff 的输入均取自记录 +0x10。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46c0a10",
+      "name": "room_spawn_actor_dispatch",
+      "class_or_module": "房间 / 生成分发",
+      "summary_cn": "常规分发分支遇到类别 9 时跳到下一行，另有专门的被动物件分支处理。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "同版 0x46c1569 调 0x6136aa0 检查 5..8，0x46c1619 取记录 +0x10，0x46c161d 调 0x4637ce0。0x46c1624 0f85bcfaffff 跳 0x46c10e6，经 0x46c1ae3 边界检查后在 0x46c1ae9 4983c658 前进一行。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46c2ee0",
+      "name": "room_place_passives_and_category_9",
+      "class_or_module": "房间 / 地图物件与类别 9",
+      "summary_cn": "先按地图父记录构造物件。后续类别 9 分支另取候选位置和生成行中的模板，组装临时父记录再调用构造函数。该路径未以生成行的对象键覆盖既有矿石，也未找到将其传回 C39 的步骤。额外发送该行可能增建物件。",
+      "related_opcodes": [
+        "N29",
+        "C39"
+      ],
+      "key_offsets": "同版 0x46c2f69 498bb958030000 取地图 +0x358 起始地址，每行 0x38 字节，0x46c301f e83cf6ffff 调 0x46c2660。0x46c3908 门控后从地图 +0x14e0/+0x14e8 取 12 字节候选行。0x46c3ad3 418b4f10 取类别，0x46c3ad7 调 0x4637ce0，命中后 0x46c3ae8 e823640000 选点。0x46c3b25 418b4708 取模板，0x46c3b64..0x46c3b7b 写坐标。0x46c3cf9 传入外层计数器，0x46c3d18 e843e9ffff 调 0x46c2660，0x46c3d44 之后再次设置位置。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46c9f10",
+      "name": "room_select_unused_position",
+      "class_or_module": "房间 / 候选位置",
+      "summary_cn": "从未使用的候选位里随机选取并标记一个，候选耗尽返回 -1。类别 9 分支收到 -1 时结束该轮处理。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "同版 0x46c9ff1 e84a653401 调 0x5a10540，0x46c9ffb f7ff 取余。0x46ca0b7 b8ffffffff 返回 -1。0x46ca126..0x46ca12b 写返回下标并用 bts 标记。调用处 0x46c3af0 比较 -1。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x5a10540",
+      "name": "shared_random_15bit",
+      "class_or_module": "通用 / 伪随机",
+      "summary_cn": "更新共享伪随机状态，返回高位截取的 15 位值。物件破坏 C39 和房间候选选点都调用此函数，不能从这个数直接读出物件顺序。",
+      "related_opcodes": [
+        "N29",
+        "C39"
+      ],
+      "key_offsets": "同版 0x5a10561 0faf1d300d7606 乘，0x5a10568 加，0x5a1056e 写回，0x5a10574 c1eb10 右移 16 位，0x5a10577 81e3ff7f0000 保留低 15 位。0x4740c8f 调用后写入零参与者 C39 的 +39..40。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x48dca80",
+      "name": "actor_read_byte_920",
+      "class_or_module": "物件破坏 / 状态",
+      "summary_cn": "读取实例 +0x920 单字节，物件破坏 C39 写入 +36。未证实有位置含义。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x48dca80 0fb68120090000c3，0x4740c59 e822be1900 调用，0x4740c6c 写出。0x48cd8ca 可见写常量 1 的路径。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x4738820",
+      "name": "passive_read_field_2318",
+      "class_or_module": "物件破坏 / 状态",
+      "summary_cn": "基础虚表 +0xa58 取实例 +0x2318。零参与者物件破坏 C39 将其写入 +42。未见读取地图放置序号或关联掉落场景号。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "key_offsets": "同版 0x4738820 8b8118230000c3。0x4732e2e 初值 1，0x4735305..0x4735318 可取其他对象虚表 +0x28 返回值，0x4742800..0x4742806 可复制其他对象虚表 +0xa58 返回值。",
+      "domain": "dungeon_combat"
+    }
+  ]
+}

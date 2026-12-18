@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>false</SelfContained>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>DNF100ResourceLauncher</AssemblyName>
+    <Version>1.2.0</Version>
+    <!-- Keep local build caches excluded when BaseIntermediateOutputPath/BaseOutputPath move elsewhere. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;Work/**;artifacts/**</DefaultItemExcludes>
+    <DelegateLauncherSHA256 Condition="'$(DelegateLauncherSHA256)' == ''">82726B29688FE82D2476EF68854F8984040D7EF34B87BC53849FBA04BEFC9D31</DelegateLauncherSHA256>
+    <DelegateResourcePathsExternal Condition="'$(DelegateResourcePathsExternal)' == ''">false</DelegateResourcePathsExternal>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Launcher/ClientStartupTimeouts.cs" Link="ClientStartupTimeouts.cs" />
+    <Compile Include="../Launcher/ResourcePathOwnership.cs" Link="ResourcePathOwnership.cs" />
+    <Compile Include="../Launcher/LauncherStartupReadiness.cs" Link="LauncherStartupReadiness.cs" />
+    <Compile Include="../Launcher/SceneCompatLayout.cs" Link="SceneCompatLayout.cs" />
+  </ItemGroup>
+  <Target Name="GenerateLauncherPin" BeforeTargets="CoreCompile">
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(DelegateLauncherSHA256)', '^[A-Fa-f0-9]{64}$')) != 'True'" Text="DelegateLauncherSHA256 must contain exactly 64 hexadecimal characters." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(DelegateResourcePathsExternal)', '^(true|false)$')) != 'True'" Text="DelegateResourcePathsExternal must be true or false." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)LauncherBuildPin.g.cs" Lines="internal static class LauncherBuildPin { internal const string SHA256 = &quot;$(DelegateLauncherSHA256)&quot;%3B internal const bool ResourcePathsExternal = $(DelegateResourcePathsExternal)%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)LauncherBuildPin.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

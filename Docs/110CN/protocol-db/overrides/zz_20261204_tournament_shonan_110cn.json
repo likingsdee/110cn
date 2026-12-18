@@ -1,0 +1,72 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 449,
+      "cn_name": "素喃武斗大会翻牌准备请求",
+      "en_name": "ENUM_CMDPACKET_TOURNAMENT_REWARD_SELECT_STATE",
+      "domain": "dungeon_combat",
+      "expects_ack": 1,
+      "logical_len": 0,
+      "wire_format": "0B 空包（Client110PacketCodec 已补充全零填充块 449 => 0 规则）。",
+      "server_status": "implemented",
+      "server_handler": "LocalTournamentModule (LocalTournamentCardsCommand)",
+      "notes": "打完黄龙/青龙大会第 4 轮收到 N374 后客户端发送 C449 请求打开翻牌态，回 9B ACK449 [1, 0..0]（失败回严格 11B [0, errLo, errHi, 0..0]）。",
+      "verified_source": "DNF.exe RVA 0x4485fd0 + Client110PacketCodec.cs + LocalTournamentModule.cs + Client110ActiveEventsFixTests"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 372,
+      "cn_name": "素喃武斗大会对阵与进度通知",
+      "en_name": "ENUM_NOTIPACKET_TOURNAMENT_STATE",
+      "domain": "dungeon_combat",
+      "wire_format": "U32(dungeonId) + U8(difficulty) + U8(1) + 4 轮对阵展示表 + 4 轮实际出战对手。",
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs / LocalTournamentModule.Information / LocalTournamentPackets.Info",
+      "notes": "110CN 扩展支持全部 3 组 6 个大会副本：二觉 123/124 (diff=2)、主线 100003298/100003299 (diff=0..3)、日常 120 (diff=2) / 121 (diff=0..3)。",
+      "verified_source": "DNF.exe RVA 0x3fc1220 + 110CN Script.pvf + LocalTournamentPackets.cs + Client110ActiveEventsFixTests"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 373,
+      "cn_name": "素喃武斗大会竞技场地图通知",
+      "en_name": "ENUM_NOTIPACKET_TOURNAMENT_MAP_INFO",
+      "domain": "dungeon_combat",
+      "wire_format": "U8(0)+U8(0)+U32(seed)+U8(0)+U8(1)+U32(arenaMapId)+U8(0)+U8(0)+U8(0)。",
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs / LocalTournamentPackets.Map",
+      "notes": "110CN 支持全部 6 张竞技场地图：95265/95266 (二觉)、100008699/100008700 (主线)、17100/17101 (日常)。",
+      "verified_source": "DNF.exe RVA 0x3fc1760 + 110CN Script.pvf + LocalTournamentPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 374,
+      "cn_name": "素喃武斗大会通关翻牌奖励通知",
+      "en_name": "ENUM_NOTIPACKET_TOURNAMENT_CLEAR_REWARD",
+      "domain": "dungeon_combat",
+      "wire_format": "U8(0)+U32(0)+U8(0)+U8(2)+2*(U32 itemId + U32 count + U16 0)+U8(0)。",
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs / LocalTournamentPackets.ClearReward",
+      "notes": "与 100 级线格式完全一致（RVA 0x3fc0fc0）；收到后客户端切 UI 状态 7 弹出翻牌窗并发 C449 -> C450 -> C72 退出。",
+      "verified_source": "DNF.exe RVA 0x3fc0fc0 + LocalTournamentPackets.cs + Client110DungeonModule.Combat.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_shonan_tournament_mainline_and_daily_20261204",
+      "title": "110CN 素喃武斗大会全版本（主线 100003298/100003299、日常 120/121、二觉 123/124）进图与结算闭环",
+      "domain": "dungeon_combat",
+      "steps": [
+        "1. 110CN World 16 同时包含主线黄龙/青龙 (100003298/100003299，任务 13784/13785，[story mode][difficulty size]=4，66 级，basis 67)、日常黄龙/青龙 (120/121，完成支线 5760/5759 解锁，69/77 级，basis 72/80) 与二觉魂·黄龙/青龙 (123/124，75 级，basis 75，禁经验/禁掉落)。",
+        "2. LocalTournamentRules.TrySpec 统一管理 6 个副本的 ArenaMapId/MinLevel/BasisLevel/SelectableDifficulties/DisableExperience 规格；LocalDungeonDefinition.SelectEnterDifficulty 对带 SelectableDifficulties 的 Tournament 放行客户端所选难度 0..3。",
+        "3. LocalTournamentPackets.Info/Map 放行 6 个副本与 6 张竞技场地图；Client110PacketCodec 补齐 C449 0B 去填充。",
+        "4. 主线/日常大会允许击杀经验与 Totals 正常落库，Proof 与 ReadClaimReceipt 按 spec.DisableExperience 分型校对，打完第 4 轮自动完成 ClearMap 任务并推送 N374 -> C449/C450 翻牌 -> C72 回城。"
+      ],
+      "verified_source": "云服日志 cf927cba (cloud:18 角色95 100003298/100003299) + 110CN Script.pvf + DNF.exe RVA 0x3fc0fc0/0x3fc1220/0x3fc1760 + Client110ActiveEventsFixTests + Tournament*Tests"
+    }
+  ]
+}

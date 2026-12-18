@@ -1,0 +1,32 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 202,
+      "name_cn": "装扮分解",
+      "name_en": "ENUM_CMDPACKET_DISJOINT_AVATAR",
+      "domain": "inventory_assets",
+      "logical_len": "6B",
+      "expects_ack": 1,
+      "client_rvas": ["0x4685210", "0x46852d8", "0x46852fb"],
+      "server_status": "implemented",
+      "server_handler": "Client110ConsumablesModule.cs::AvatarDisassembly202Handler",
+      "wire_layout": "U16LE 装扮背包槽位 + U32LE 装扮模板ID。",
+      "verified_source": "110CN 重建 DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，Capstone 5.0.7；目标段与 before-crt-59548 内存映像字节一致。RVA 0x46852c8 设置 opcode，0x46852d8/0x46852fb 分别写 U16/U32。"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 202,
+      "name_cn": "装扮分解应答",
+      "name_en": "ENUM_CMDPACKET_DISJOINT_AVATAR",
+      "domain": "inventory_assets",
+      "logical_len": "成功 5+10*n B；失败 3B",
+      "client_rvas": ["0x3f7af40", "0x3f7afe7", "0x3f7b035", "0x3f7b065", "0x3f7b06f", "0x3f7b079", "0x3f7b29a", "0x3f7b339"],
+      "wire_layout": "成功 U8(1) + U16LE 来源槽 + U16LE 行数 + n*(U16LE 奖励槽 + U32LE 徽章模板ID + U32LE 最终堆叠数量)。失败 U8(0) + U16LE 错误码。",
+      "notes": "奖励数量为绝对值，消费者更新已有实例或创建新实例，随后按来源槽消耗一个装扮。失败码 19 对应客户端本地文本索引 0xA451。服务端成功后补发 N13 普通背包及装扮背包。",
+      "verified_source": "110CN 重建 DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，Capstone 5.0.7；目标段与 before-crt-59548 内存映像字节一致。读原语 0x5a235d0/0x5a22930；现有实例写数量 0x3f7b105，新实例构造数量 0x3f7b118，来源扣除 0x3f7b29a。"
+    }
+  ]
+}

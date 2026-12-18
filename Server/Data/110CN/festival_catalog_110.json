@@ -1,0 +1,636 @@
+{
+  "schemaVersion": 1,
+  "profile": "client110",
+  "description": "110CN 春节活动开关总表(N108)、春节大礼包与多买多送白名单(C510)、收集箱启用清单与本地测试指令开关热配表。",
+  "enabledEvents": [
+    {
+      "eventId": 2484,
+      "code": "platinum_personal_teleport",
+      "name": "白金礼遇个人传送入口",
+      "enabled": true
+    },
+    {
+      "eventId": 2599,
+      "code": "festival_midsummer_lottery_110",
+      "name": "110CN 节日/仲夏派对抽奖活动",
+      "enabled": true
+    },
+    {
+      "eventId": 2156,
+      "code": "spring_package_and_multibuy",
+      "name": "新春礼包与多买多送花篮活动",
+      "enabled": true
+    },
+    {
+      "eventId": 2554,
+      "code": "spring_collect_box_2021",
+      "name": "新春收集箱活动开关",
+      "enabled": true
+    },
+    {
+      "eventId": 2284,
+      "code": "festival_fatigue_and_growth",
+      "name": "新春疲劳与装备养成狂欢活动",
+      "enabled": true
+    },
+    {
+      "eventId": 266,
+      "code": "festival_mileage_shop",
+      "name": "积分商城与节日积分道具开关",
+      "enabled": true
+    },
+    {
+      "eventId": 2535,
+      "code": "festival_town_npcs",
+      "name": "城镇节日活动 NPC 可见开关",
+      "enabled": true
+    },
+    {
+      "eventId": 2636,
+      "code": "danjin_notebook_randombox_110",
+      "name": "土罐的笔记本与经典袖珍罐",
+      "enabled": true
+    },
+    {
+      "eventId": 2699,
+      "code": "autumn_2023_card_lottery",
+      "name": "2023金秋瑞兔送福寻兔翻牌活动",
+      "enabled": true
+    },
+    {
+      "eventId": 2370,
+      "code": "seon_2024_daily_attendance",
+      "name": "神界见面礼每日签到活动",
+      "enabled": true
+    },
+    {
+      "eventId": 313,
+      "code": "seon_2024_honey_time",
+      "name": "累积在线得好礼(HoneyTime)活动",
+      "enabled": true
+    },
+    {
+      "eventId": 2208,
+      "code": "weekly_total_attendance",
+      "name": "每周签到奔跑活动(TotalAttendance)",
+      "enabled": true
+    },
+    {
+      "eventId": 10014,
+      "code": "battle_pass_calendar_entry",
+      "name": "阿拉德萌动小兽通行券活动日历入口",
+      "enabled": true
+    },
+    {
+      "eventId": 2687,
+      "code": "exchange_payment_item_110",
+      "name": "节日礼包道具材料兑换活动",
+      "enabled": true
+    },
+    {
+      "eventId": 2660,
+      "code": "return_user_adventure_110",
+      "name": "回归助力 冒险重燃活动中心入口",
+      "enabled": true
+    },
+    {
+      "eventId": 10011,
+      "code": "danjin_notebook_calendar_entry",
+      "name": "土罐的经典袖珍罐活动中心入口",
+      "enabled": true
+    },
+    {
+      "eventId": 131,
+      "code": "mileage_shop_calendar_entry",
+      "name": "积分商城活动中心入口",
+      "enabled": true
+    },
+    {
+      "eventId": 368,
+      "code": "growth_support_levelup_368",
+      "name": "利剑出鞘！成长支援活动(1~110级指定与礼盒)",
+      "enabled": true
+    },
+    {
+      "eventId": 851,
+      "code": "growth_support_song_of_blade_851",
+      "name": "利剑出鞘！110级成长任务(april_specup)",
+      "enabled": true
+    },
+    {
+      "eventId": 518,
+      "code": "growth_support_roadmap_shop_518",
+      "name": "利剑出鞘！成长路线图硬币商店(april_specup_roadmap)",
+      "enabled": true
+    },
+    {
+      "eventId": 2677,
+      "code": "labor_2023_guilty_gear",
+      "name": "2023耕耘罪恶装备大乱斗活动",
+      "enabled": false
+    },
+    {
+      "eventId": 2682,
+      "code": "summer_2023_15th_ox_quiz",
+      "name": "2023夏日15周年欢乐答题活动",
+      "enabled": false
+    },
+    {
+      "eventId": 428,
+      "code": "summer_2023_15th_beachball",
+      "name": "2023夏日15周年沙滩排球活动",
+      "enabled": false
+    },
+    {
+      "eventId": 4123,
+      "code": "summer_2023_15th_watergun",
+      "name": "2023夏日15周年趣味水枪活动",
+      "enabled": false
+    },
+    {
+      "eventId": 349,
+      "code": "summer_2023_15th_ice",
+      "name": "2023夏日15周年冰娜活动",
+      "enabled": false
+    },
+    {
+      "eventId": 389,
+      "code": "summer_2023_summer_night",
+      "name": "2023夏夜旅人活动",
+      "enabled": false
+    },
+    {
+      "eventId": 2696,
+      "code": "autumn_2023_ultraman_fight",
+      "name": "2023金秋奥特曼联动活动",
+      "enabled": false
+    },
+    {
+      "eventId": 2693,
+      "code": "autumn_2023_coin_exchange",
+      "name": "2023硬币兑换窗口活动",
+      "enabled": false
+    },
+    {
+      "eventId": 426,
+      "code": "winter_2023_finding_snacks",
+      "name": "2023松软的布莱橘活动",
+      "enabled": false
+    },
+    {
+      "eventId": 10006,
+      "code": "winter_2023_seon_omen",
+      "name": "2023神界前瞻地下城活动",
+      "enabled": false
+    }
+  ],
+  "springPackages": [
+    {
+      "templateId": 490708020,
+      "name": "2021新春礼包(点券版)",
+      "category": "spring_package",
+      "description": "Serve100 已有真实新春套大礼包，含新春装扮、称号、宠物、光环、宝珠及特别礼盒。",
+      "contents": []
+    },
+    {
+      "templateId": 490708021,
+      "name": "2021新春礼包(代币/特别版)",
+      "category": "spring_package",
+      "description": "Serve100 已有真实新春套大礼包(特别版)，共享新春多买多送阶梯计数。",
+      "contents": []
+    },
+    {
+      "templateId": 490708001,
+      "name": "2021新春多买多送第1套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 1,
+      "description": "购买第1套新春礼包阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708002,
+      "name": "2021新春多买多送第2套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 2,
+      "description": "购买第2/12/22套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708003,
+      "name": "2021新春多买多送第3套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 3,
+      "description": "购买第3/13/23套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708004,
+      "name": "2021新春多买多送第4套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 4,
+      "description": "购买第4/14/24套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708005,
+      "name": "2021新春多买多送第5套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 5,
+      "description": "购买第5/15/25套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708006,
+      "name": "2021新春多买多送第6套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 6,
+      "description": "购买第6/16/26套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708007,
+      "name": "2021新春多买多送第7套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 7,
+      "description": "购买第7/17/27套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708008,
+      "name": "2021新春多买多送第8套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 8,
+      "description": "购买第8/18/28套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708009,
+      "name": "2021新春多买多送第9套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 9,
+      "description": "购买第9/19/29套新春礼包循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708010,
+      "name": "2021新春多买多送第10套礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 10,
+      "description": "购买第10/20/30套新春礼包至尊循环阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490708011,
+      "name": "2021新春多买多送扩展礼盒11",
+      "category": "spring_multibuy_tier",
+      "tier": 11,
+      "description": "新春多买多送系列礼盒白名单(490708011)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708012,
+      "name": "2021新春多买多送扩展礼盒12",
+      "category": "spring_multibuy_tier",
+      "tier": 12,
+      "description": "新春多买多送系列礼盒白名单(490708012)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708013,
+      "name": "2021新春多买多送扩展礼盒13",
+      "category": "spring_multibuy_tier",
+      "tier": 13,
+      "description": "新春多买多送系列礼盒白名单(490708013)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708014,
+      "name": "2021新春多买多送扩展礼盒14",
+      "category": "spring_multibuy_tier",
+      "tier": 14,
+      "description": "新春多买多送系列礼盒白名单(490708014)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708015,
+      "name": "2021新春多买多送扩展礼盒15",
+      "category": "spring_multibuy_tier",
+      "tier": 15,
+      "description": "新春多买多送系列礼盒白名单(490708015)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708016,
+      "name": "2021新春多买多送扩展礼盒16",
+      "category": "spring_multibuy_tier",
+      "tier": 16,
+      "description": "新春多买多送系列礼盒白名单(490708016)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708017,
+      "name": "2021新春多买多送扩展礼盒17",
+      "category": "spring_multibuy_tier",
+      "tier": 17,
+      "description": "新春多买多送系列礼盒白名单(490708017)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708018,
+      "name": "2021新春多买多送扩展礼盒18",
+      "category": "spring_multibuy_tier",
+      "tier": 18,
+      "description": "新春多买多送系列礼盒白名单(490708018)。",
+      "contents": []
+    },
+    {
+      "templateId": 490708019,
+      "name": "2021新春多买多送第31套起循环礼盒",
+      "category": "spring_multibuy_tier",
+      "tier": 31,
+      "description": "购买第31套及之后每套新春礼包的额外阶梯赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713141,
+      "name": "2023耕耘缘定永恒礼包",
+      "category": "labor_2023_package",
+      "description": "2023劳动节耕耘大礼包（不渝誓约婚礼装扮、称号、宠物、光环、纹章、宝物神秘礼盒）。",
+      "contents": []
+    },
+    {
+      "templateId": 490713193,
+      "name": "2023耕耘缘定永恒礼包 (弓箭手)",
+      "category": "labor_2023_package",
+      "description": "2023劳动节耕耘大礼包弓箭手专属版。",
+      "contents": []
+    },
+    {
+      "templateId": 490713194,
+      "name": "2023耕耘缘定永恒预约礼包 (弓箭手)",
+      "category": "labor_2023_package",
+      "description": "2023劳动节弓箭手预约套包。",
+      "contents": []
+    },
+    {
+      "templateId": 490712740,
+      "name": "2023耕耘礼包首购惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 1,
+      "description": "2023耕耘多买多送第1套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490712741,
+      "name": "2023耕耘礼包2件惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 2,
+      "description": "2023耕耘多买多送第2套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490712742,
+      "name": "2023耕耘礼包3件惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 3,
+      "description": "2023耕耘多买多送第3套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490712744,
+      "name": "2023耕耘礼包4件惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 4,
+      "description": "2023耕耘多买多送第4套赠礼（缘定永恒特别宠物礼盒 + 缘定永恒宝物神秘礼盒）。",
+      "contents": []
+    },
+    {
+      "templateId": 490712745,
+      "name": "2023耕耘礼包5件惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 5,
+      "description": "2023耕耘多买多送第5套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490712747,
+      "name": "2023耕耘礼包6件惊喜礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 6,
+      "description": "2023耕耘多买多送第6套赠礼（白色婚礼装扮/神器克隆升级券自选礼盒 + 缘定永恒宝物神秘礼盒）。",
+      "contents": []
+    },
+    {
+      "templateId": 490712686,
+      "name": "缘定永恒宝物神秘礼盒",
+      "category": "labor_2023_multibuy",
+      "tier": 7,
+      "description": "2023耕耘多买多送第7套及之后每套循环赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713345,
+      "name": "2023夏日夏梦水上乐园礼包",
+      "category": "summer_2023_package",
+      "description": "2023夏日大礼包（泳装、称号、宠物、宠物装备、光环、纹章、收集箱宝珠、点唱机、游乐券）。",
+      "contents": []
+    },
+    {
+      "templateId": 490713430,
+      "name": "2023夏日首购馈赠礼盒",
+      "category": "summer_2023_multibuy",
+      "tier": 1,
+      "description": "2023夏日礼包首购惊喜赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713631,
+      "name": "2023金秋魔幻星座礼包",
+      "category": "autumn_2023_package",
+      "description": "2023国庆金秋大礼包（装扮、克隆、徽章光环、称号、武器装扮、特别宝珠、徽章/增幅支援）。",
+      "contents": []
+    },
+    {
+      "templateId": 490713657,
+      "name": "2023金秋礼包首购惊喜礼盒",
+      "category": "autumn_2023_multibuy",
+      "tier": 1,
+      "description": "2023金秋多买多送第1套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713658,
+      "name": "2023金秋礼包多重惊喜礼盒 (2个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 2,
+      "description": "2023金秋多买多送第2套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713659,
+      "name": "2023金秋礼包多重惊喜礼盒 (3个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 3,
+      "description": "2023金秋多买多送第3套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713660,
+      "name": "2023金秋礼包多重惊喜礼盒 (4个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 4,
+      "description": "2023金秋多买多送第4套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713661,
+      "name": "2023金秋礼包多重惊喜礼盒 (5个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 5,
+      "description": "2023金秋多买多送第5套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713662,
+      "name": "2023金秋礼包多重惊喜礼盒 (6个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 6,
+      "description": "2023金秋多买多送第6套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713663,
+      "name": "2023金秋礼包多重惊喜礼盒 (7个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 7,
+      "description": "2023金秋多买多送第7套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713664,
+      "name": "2023金秋礼包多重惊喜礼盒 (8个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 8,
+      "description": "2023金秋多买多送第8套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713665,
+      "name": "2023金秋礼包多重惊喜礼盒 (9个)",
+      "category": "autumn_2023_multibuy",
+      "tier": 9,
+      "description": "2023金秋多买多送第9套赠礼。",
+      "contents": []
+    },
+    {
+      "templateId": 490713666,
+      "name": "2023金秋特别礼盒",
+      "category": "autumn_2023_multibuy",
+      "tier": 10,
+      "description": "2023金秋多买多送第10套特别赠礼（200个金秋花篮特别凭证 + 魔幻星座特别光环自选礼盒）。",
+      "contents": []
+    },
+    {
+      "templateId": 490713644,
+      "name": "金秋花篮特别凭证",
+      "category": "autumn_2023_multibuy",
+      "tier": 11,
+      "description": "2023金秋多买多送第11套及之后每套循环赠礼（每套固定100个）。",
+      "contents": []
+    },
+    {
+      "templateId": 490713543,
+      "name": "瑞兔送福1等奖礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得5个金秋花篮装扮凭证与1张神器克隆装扮升级券。",
+      "contents": []
+    },
+    {
+      "templateId": 490713544,
+      "name": "瑞兔送福2等奖礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得4个金秋花篮装扮凭证与3个次元玄晶。",
+      "contents": []
+    },
+    {
+      "templateId": 490713545,
+      "name": "瑞兔送福3等奖礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得3个金秋花篮装扮凭证与10个次元玄晶碎片。",
+      "contents": []
+    },
+    {
+      "templateId": 490713546,
+      "name": "瑞兔送福4等奖礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得3个金秋花篮装扮凭证。",
+      "contents": []
+    },
+    {
+      "templateId": 490713782,
+      "name": "瑞兔送福1等奖黄金礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得瑞兔送福1等奖礼盒与1张黄金寻兔券。",
+      "contents": []
+    },
+    {
+      "templateId": 490713783,
+      "name": "瑞兔送福2等奖黄金礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得瑞兔送福2等奖礼盒与1张黄金寻兔券。",
+      "contents": []
+    },
+    {
+      "templateId": 490713784,
+      "name": "瑞兔送福3等奖黄金礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得瑞兔送福3等奖礼盒与1张黄金寻兔券。",
+      "contents": []
+    },
+    {
+      "templateId": 490713785,
+      "name": "瑞兔送福4等奖黄金礼盒",
+      "category": "autumn_2023_card_lottery",
+      "description": "开启获得瑞兔送福4等奖礼盒与1张黄金寻兔券。",
+      "contents": []
+    },
+    {
+      "templateId": 490713787,
+      "name": "2023奥特曼联动礼包",
+      "category": "autumn_2023_ultraman",
+      "description": "2023金秋奥特曼联动装扮与武器装扮礼包。",
+      "contents": []
+    },
+    {
+      "templateId": 490713788,
+      "name": "2023[限定]奥特曼联动礼包",
+      "category": "autumn_2023_ultraman",
+      "description": "2023金秋限定版奥特曼联动礼包。",
+      "contents": []
+    },
+    {
+      "templateId": 490712378,
+      "name": "2023新春三觉·顿悟之境礼包",
+      "category": "spring_2023_package",
+      "description": "2023新春大礼包。",
+      "contents": []
+    },
+    {
+      "templateId": 490714396,
+      "name": "2024新春晴空之岚礼包",
+      "category": "spring_2024_package",
+      "description": "2024新春大礼包。",
+      "contents": []
+    }
+  ],
+  "collectBoxIds": [
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "localTestCommandsEnabled": false
+}

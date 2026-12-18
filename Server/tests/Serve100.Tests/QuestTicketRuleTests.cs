@@ -1,0 +1,245 @@
+using System.Collections.Immutable;
+using Serve100.Game;
+
+namespace Serve100.Tests;
+
+internal static class QuestTicketRuleTests
+{
+    private static readonly SkillCatalog Skills=new();
+    private const string Hash="0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+    public static IEnumerable<(string,Func<Task>)> Cases()
+    {
+        yield return("Quest ticket explicit targets include current-level unaccepted quests and preserve unrelated facts",ExplicitTargets);
+        yield return("Quest ticket ordered trees preserve saved question answers and reject collisions",Choices);
+        yield return("Quest ticket family rewards grant only declared gold or matching titles without filtering clear facts",Rewards);
+        yield return("Quest ticket epic QA bounds and fixed GM90 scope cannot clear later mainline",LevelBounds);
+        yield return("Quest ticket awakening requires ordered stages and applies free skills and quest SP effects",Awakening);
+        yield return("Quest ticket unsupported exact targets reject atomically while broad targets remain bounded",Unsupported);
+        yield return("Equipment slot manual candidates preserve level prerequisite branch collision and unsupported boundaries",SlotCandidates);
+        yield return("Quest ticket item candidates qualify the owned source and skip cascades",OwnedCandidates);
+        yield return("DPL upper coupon restores only the retired upper-stage endpoint and functional scroll",DplUpper);
+    }
+
+    private static LocalCharacter Character(byte level=100,byte packed=1)=>new(1,0,"TICKET",0,level,1,0,
+        new(ImmutableDictionary<string,long>.Empty),38,0,0,0,0,0,"SYNTHETIC")
+        {Gameplay=new([],new(0,100,25,packed,156,156,0,100,100),LocalQuestState.Empty,true)};
+    private static LocalQuestTicketDefinition Ticket(LocalQuestTicketKind kind,params uint[] args)=>new(123,kind,Hash,1,255,
+        ushort.MaxValue,["village"],1000,args.ToImmutableArray(),false,kind==LocalQuestTicketKind.AnyQuest?130u:77u);
+    private static LocalQuestTicketQuestDefinition Quest(ushort id,byte level=20,string grade="side")=>
+        new(id,Hash,level,255,-1,-1,-1,grade,0,[],[],[],[],[],[]){ObjectiveType="unimplemented combat",RewardType="item"};
+    private static LocalQuestTicketCompletion Complete(LocalCharacter c,LocalQuestTicketDefinition t,params LocalQuestTicketQuestDefinition[] q)=>
+        LocalQuestTicketRules.Complete(c,t,q.ToImmutableArray(),Skills);
+
+    private sealed class VisibilityCatalog(params LocalQuestTicketQuestDefinition[] rows):ILocalQuestTicketCatalog
+    {public ImmutableArray<LocalQuestTicketQuestDefinition> TicketQuests=>rows.ToImmutableArray();}
+    private static Task OwnedCandidates()
+    {
+        var ticket=Ticket(LocalQuestTicketKind.AnyQuest,5000) with {MinimumLevel=90};
+        var quest=Quest(5000) with {CascadeClear=[5001]};
+        var catalog=new VisibilityCatalog(quest,Quest(5001));
+        var character=Character();
+        var source=new LocalItemAsset(Guid.NewGuid(),new(ticket.TemplateId,LocalItemKind.Stackable,65,120,ushort.MaxValue,90,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true},1,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var assets=new LocalAssetsSnapshot(Guid.NewGuid(),1,1,0,[]){Items=[source]};
+        IEnumerable<ushort> Candidates(LocalCharacter c,LocalAssetsSnapshot a,LocalQuestTicketDefinition? definition)
+            =>LocalQuestTicketRules.ItemCandidates(c,catalog,a,_=>definition);
+        Check.True(Candidates(character,assets,ticket).SequenceEqual(new ushort[]{5000}));
+        Check.True(character.Gameplay.Quests.Cleared.IsEmpty);
+        Check.True(!Candidates(character,assets,ticket with {ResourceHash=new string('F',64)}).Any());
+        Check.True(!Candidates(character,assets with {Items=[source with {Attributes=source.Attributes with {Locked=true}}]},ticket).Any());
+        Check.True(!Candidates(character,assets with {Items=[source with {Attributes=source.Attributes with {ExpiresAt=1}}]},ticket).Any());
+        Check.True(!Candidates(Character(89),assets,ticket).Any());
+        Check.True(!Candidates(Complete(character,ticket,quest,Quest(5001)).Character,assets,ticket).Any());
+        return Task.CompletedTask;
+    }
+    private static Task DplUpper()
+    {
+        var q=Quest(6413,100,"achievement") with {LegacyUpperAwakening=true,AdvancementChain=4,
+            Required=[[6412]],Collisions=[12313],ProhibitedFlags=["exposed by npc"],Rewards=[new(10313702,1)]};
+        var ticket=Ticket(LocalQuestTicketKind.AnyQuest,6410,6411,6412,6413) with {TemplateId=490016791,MinimumLevel=100};
+        var c=Character(100,0x21);var result=Complete(c,ticket,q);
+        Check.True(result.Completed.SequenceEqual(new ushort[]{6413}));
+        Check.Equal(new LocalQuestItemRequirement(10313702,1),result.FunctionalItems.Single());
+        Check.True(result.Titles.IsEmpty);Check.Equal(0L,result.Gold);Check.Equal(c.Gameplay.Progression,result.Character.Gameplay.Progression);
+        var catalog=new VisibilityCatalog(q);
+        Check.True(!LocalQuestTicketRules.DplCandidates(c,catalog).Any(),"The retired upper-stage alias requires a usable coupon");
+        var coupon=new LocalItemAsset(Guid.NewGuid(),new(490016791,LocalItemKind.Stackable,65,120,ushort.MaxValue,100,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true},1,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var held=new LocalAssetsSnapshot(Guid.NewGuid(),1,1,0,[]){Items=[coupon]};
+        Check.True(LocalQuestTicketRules.DplCandidates(c,catalog,held).SequenceEqual(new ushort[]{6413}));
+        Check.True(!LocalQuestTicketRules.DplCandidates(result.Character,catalog,held).Any());
+        Check.Throws<InvalidDataException>(()=>Complete(result.Character,ticket,q));
+        foreach(var actor in new[]{Character(99,0x21),Character(100,1),Character(100,0x11),Character(100,0x31),
+            c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Cleared=c.Gameplay.Quests.Cleared.Add(12313,1)}}},
+            c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Active=c.Gameplay.Quests.Active.Add(12313,new(Hash,[1],ImmutableHashSet<string>.Empty))}}}})
+        {
+            Check.Throws<InvalidDataException>(()=>Complete(actor,ticket,q));
+            Check.True(!LocalQuestTicketRules.DplCandidates(actor,catalog,held).Any());
+        }
+        Check.Throws<InvalidDataException>(()=>Complete(c,ticket,q with {LegacyUpperAwakening=false}));
+        Check.Throws<InvalidDataException>(()=>Complete(c,ticket with {TemplateId=123},q));
+        Check.Throws<InvalidDataException>(()=>Complete(c,ticket with {Arguments=[6413]},q));
+        Check.Throws<InvalidDataException>(()=>Complete(c,ticket,q with {ProhibitedFlags=["account quest"]}));
+        Check.Throws<InvalidDataException>(()=>Complete(c,ticket,q,Quest(6412,100) with {UnsupportedReason="unverified restored resource"}));
+        return Task.CompletedTask;
+    }
+    private static Task SlotCandidates()
+    {
+        var first=Quest(674,60) with {EquipmentSlotQuest=true};
+        var second=Quest(649,60) with {EquipmentSlotQuest=true,RewardType="slot expansion",RewardArguments=[0],Required=[[674]]};
+        var c=Character(60);
+        ushort[] Visible(LocalCharacter character,params LocalQuestTicketQuestDefinition[] rows)=>
+            LocalQuestTicketRules.EquipmentSlotCandidates(character,new VisibilityCatalog(rows)).Order().ToArray();
+        Check.True(Visible(c,first,second,Quest(999)).SequenceEqual(new ushort[]{674}));
+        Check.True(Visible(Character(59),first,second).Length==0);
+        Check.True(Visible(c with {Gameplay=c.Gameplay with {Initialized=false}},first).Length==0);
+        var passed=c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Cleared=c.Gameplay.Quests.Cleared.Add(674,1)}}};
+        Check.True(Visible(passed,first,second).SequenceEqual(new ushort[]{649}));
+        foreach(var rejected in new[]{first with {UnsupportedReason="unsupported"},first with {ProhibitedFlags=["account quest"]},
+            first with {Job=1},first with {Grow=2},first with {GrowNumber=1},first with {MaximumLevel=59},
+            first with {NonTargets=[new(0,1,0)]},first with {Targets=[new(1,-1,-1)]},first with {Answers=[(999,0)]},
+            first with {Collisions=[674]},first with {Parent=999},first with {Children=[999]},first with {ConditionQuestHide=[999]},
+            first with {AdvancementChain=1},first with {RewardType="unknown"}})
+            Check.True(Visible(passed,rejected with {Id=700}).Length==0);
+        var complete=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,674,649),first,second);
+        Check.True(Visible(complete.Character,first,second).Length==0);
+        Check.True(c.Gameplay.Quests.Cleared.IsEmpty&&c.Gameplay.Quests.Active.IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task ExplicitTargets()
+    {
+        var c=Character(60);var q=Quest(649,60) with {RewardRows=[new(new(40001,2))],GoldAward=999};
+        var old=Quest(674,60);q=q with {Required=[[674]]};
+        c=c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with
+            {Active=ImmutableDictionary<ushort,LocalActiveQuest>.Empty.Add(999,new(Hash,[1],ImmutableHashSet<string>.Empty))}}};
+        var result=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,649,674,8725),q,old,Quest(650,60));
+        Check.True(result.Completed.SequenceEqual(new ushort[]{649,674}));Check.Equal(0L,result.Gold);Check.True(result.Titles.IsEmpty);
+        Check.True(result.Character.Gameplay.Quests.Active.ContainsKey(999));Check.True(!result.Character.Gameplay.Quests.Cleared.ContainsKey(650));
+        Check.True(!c.Gameplay.Quests.Cleared.ContainsKey(649));Check.Equal(c.Gameplay.Progression,result.Character.Gameplay.Progression);
+        Check.Throws<InvalidDataException>(()=>Complete(result.Character,Ticket(LocalQuestTicketKind.AnyQuest,649,674,8725),q,old));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(59),Ticket(LocalQuestTicketKind.AnyQuest,649),q));
+        var outside=Quest(1000,10,"epic");var exact=Quest(676,60) with {Required=[[1000]]};
+        result=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,676),exact,outside);
+        Check.True(result.Completed.SequenceEqual(new ushort[]{676}));Check.True(!result.Character.Gameplay.Quests.Cleared.ContainsKey(1000));
+        result=Complete(c,Ticket(LocalQuestTicketKind.AnyQuest,678),Quest(677,60) with {Children=[678]},Quest(678,60) with {Parent=677});
+        Check.True(result.Completed.SequenceEqual(new ushort[]{678}));Check.True(!result.Character.Gameplay.Quests.Cleared.ContainsKey(677));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.AnyQuest,680),Quest(680) with {GrowNumber=1}));
+        return Task.CompletedTask;
+    }
+
+    private static Task Choices()
+    {
+        var parent=Quest(10) with {Children=[11,12]};
+        var question=Quest(11) with {Parent=10,ObjectiveType="question",QuestionChoices=2};
+        var child=Quest(12) with {Parent=10,Answers=[(11,1)],Required=[[11]],Collisions=[13]};
+        var c=Character();c=c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with
+            {Active=ImmutableDictionary<ushort,LocalActiveQuest>.Empty.Add(11,new(Hash,[1],ImmutableHashSet<string>.Empty,1))}}};
+        var result=Complete(c,Ticket(LocalQuestTicketKind.Quest),parent,question,child);
+        Check.True(result.Completed.SequenceEqual(new ushort[]{10,11,12}));Check.Equal((byte)2,result.Character.Gameplay.Quests.Cleared[11]);
+        Check.True(result.Character.Gameplay.Quests.Active.IsEmpty);
+        var collision=c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Cleared=c.Gameplay.Quests.Cleared.Add(13,1)}}};
+        Check.Throws<InvalidDataException>(()=>Complete(collision,Ticket(LocalQuestTicketKind.Quest),parent,question,child));
+        Check.True(collision.Gameplay.Quests.Active.ContainsKey(11));
+        var first=Complete(Character(),Ticket(LocalQuestTicketKind.Quest),Quest(15) with {ObjectiveType="question",QuestionChoices=2});
+        Check.Equal((byte)1,first.Character.Gameplay.Quests.Cleared[15]);
+        return Task.CompletedTask;
+    }
+
+    private static Task Rewards()
+    {
+        var side=Quest(20) with {GoldAward=75,RewardRows=[new(new(40001,2))],TitleRewards=[40001]};
+        var result=Complete(Character(),Ticket(LocalQuestTicketKind.Quest),side);
+        Check.Equal(75L,result.Gold);Check.True(result.Titles.IsEmpty);
+        var achievement=side with {Grade="achievement",RewardRows=[new(new(40001,2),0,1),new(new(40001,50),1,1),new(new(40002,9)),new(new(40003,9),0,2)],TitleRewards=[40001,40003]};
+        foreach(var kind in new[]{LocalQuestTicketKind.Achievement,LocalQuestTicketKind.Side})
+        {
+            result=Complete(Character(),Ticket(kind),achievement,Quest(21,20,"achievement"));
+            Check.Equal(0L,result.Gold);Check.Equal(new LocalQuestItemRequirement(40001,2),result.Titles.Single());
+            Check.True(result.Character.Gameplay.Quests.Cleared.ContainsKey(21),"Achievement without a title is still cleared");
+            result=Complete(Character(),Ticket(kind),side with {Id=25},Quest(26),
+                Quest(27,50,"achievement") with {AdvancementChain=2,AwakeningAward=new(0,1,1)},
+                Quest(28) with {SkillEffects=[new(0,50,true,false)]},
+                Quest(29) with {RewardType="slot expansion",RewardArguments=[2]});
+            Check.True(result.Completed.SequenceEqual(new ushort[]{25,26}),"Title-only policy clears side quests without retaining awakening, skill or slot rewards");
+            Check.Equal(new LocalQuestItemRequirement(40001,2),result.Titles.Single());Check.Equal(0L,result.Gold);
+            Check.Equal((byte)1,result.Character.Gameplay.Progression.GrowType);Check.Equal((ushort)100,result.Character.Gameplay.Progression.Sp);
+            Check.True(result.Character.Gameplay.Skills.IsEmpty);
+        }
+        result=Complete(Character(),Ticket(LocalQuestTicketKind.All) with {TemplateId=490021624},achievement,Quest(22,20,"epic"),
+            Quest(23,20,"normal"),side with {Id=24},Quest(30,20,"special"),Quest(31) with {ProhibitedFlags=["account quest"]});
+        Check.True(result.Completed.SequenceEqual(new ushort[]{20,22,23,24}));Check.True(result.Titles.IsEmpty);Check.Equal(0L,result.Gold);
+        return Task.CompletedTask;
+    }
+
+    private static Task LevelBounds()
+    {
+        LocalQuestTicketQuestDefinition[] quests=[Quest(15,15,"epic"),Quest(49,49,"epic"),Quest(74,74,"epic"),Quest(75,75,"epic"),Quest(90,90,"epic"),Quest(91,91,"epic")];
+        foreach(var row in new[]{(Bound:15u,Expected:new ushort[]{15}),(Bound:49u,Expected:new ushort[]{15,49}),
+            (Bound:75u,Expected:new ushort[]{15,49,74}),(Bound:90u,Expected:new ushort[]{15,49,74,75,90})})
+            Check.True(Complete(Character(),Ticket(LocalQuestTicketKind.Epic,row.Bound),quests).Completed.SequenceEqual(row.Expected));
+        Check.True(Complete(Character(),Ticket(LocalQuestTicketKind.Gm),quests).Completed.SequenceEqual(new ushort[]{15,49,74,75,90}));
+        var parent=Quest(200,49,"epic") with {Children=[201]};
+        var child=Quest(201,50,"sub") with {Parent=200};
+        var bounded=Complete(Character(),Ticket(LocalQuestTicketKind.Epic,49),Quest(15,15,"epic"),parent,child);
+        Check.True(bounded.Completed.SequenceEqual(new ushort[]{15}),"An over-bound child must leave the entire parent tree unfinished");
+        bounded=Complete(Character(),Ticket(LocalQuestTicketKind.Gm),Quest(15,15,"epic"),parent with {MinimumLevel=90},child with {MinimumLevel=91});
+        Check.True(bounded.Completed.SequenceEqual(new ushort[]{15}));
+        return Task.CompletedTask;
+    }
+
+    private static Task Awakening()
+    {
+        var c=Character(50);
+        for(byte stage=1;stage<=3;stage++)
+        {
+            c=c with {Level=(byte)(stage==1?50:stage==2?75:100)};
+            var q=Quest((ushort)(30+stage),(byte)(stage==1?50:stage==2?75:100),"achievement") with
+                {Job=0,Grow=1,GrowNumber=0,AdvancementChain=stage+1,AwakeningAward=new(0,1,stage),Required=[[3000]]};
+            var kind=stage==1?LocalQuestTicketKind.FirstAwakening:stage==2?LocalQuestTicketKind.SecondAwakening:LocalQuestTicketKind.ThirdAwakening;
+            var result=Complete(c,Ticket(kind),q,Quest(3000,10,"epic"));c=result.Character;
+            Check.Equal((byte)(1|(stage<<4)),c.Gameplay.Progression.GrowType);
+            Check.True(c.Gameplay.Skills.Any(s=>s.Id==100+stage&&s.Level==1));Check.Equal((ushort)100,c.Gameplay.Progression.Sp);
+            Check.True(!c.Gameplay.Quests.Cleared.ContainsKey(3000),"Awakening ticket must not invent an outside mainline completion");
+            Check.Throws<InvalidDataException>(()=>Complete(c,Ticket(kind),q));
+        }
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.SecondAwakening),Quest(40) with {AdvancementChain=3,AwakeningAward=new(0,1,2)}));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(49),Ticket(LocalQuestTicketKind.FirstAwakening),Quest(41) with {AdvancementChain=2,AwakeningAward=new(0,1,1)}));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(50,0),Ticket(LocalQuestTicketKind.FirstAwakening),Quest(41) with {AdvancementChain=2,AwakeningAward=new(0,1,1)}));
+        var paid=Character();paid=paid with {Gameplay=paid.Gameplay with {Skills=[new(50,2,102)]}};
+        var discount=Quest(71) with {SkillEffects=[new(0,50,true,false)],CascadeClear=[72]};
+        var effects=Complete(paid,Ticket(LocalQuestTicketKind.AnyQuest,71),discount);
+        Check.Equal((ushort)108,effects.Character.Gameplay.Progression.Sp);Check.Equal((ushort)25,effects.Character.Gameplay.Progression.Tp);
+        Check.Equal((byte)1,effects.Character.Gameplay.Quests.Cleared[72]);Check.True(effects.Completed.SequenceEqual(new ushort[]{71,72}));
+        Check.Equal((byte)1,effects.Character.Gameplay.Progression.GrowType);
+        return Task.CompletedTask;
+    }
+
+    private static Task Unsupported()
+    {
+        var good=Quest(80);var unsupported=Quest(81) with {UnsupportedReason="Unsupported account owner"};
+        var result=Complete(Character(),Ticket(LocalQuestTicketKind.Quest),good,unsupported);
+        Check.True(result.Completed.SequenceEqual(new ushort[]{80}));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.AnyQuest,80,81),good,unsupported));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.AnyQuest,80),good with {ProhibitedFlags=["disable quest clear"]}));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.Assist),good));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.All) with {TemplateId=490017395},good with {Grade="epic"}));
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.All) with {TemplateId=10319239},good with {Grade="epic"}));
+        result=Complete(Character(),Ticket(LocalQuestTicketKind.Side),good with {Grade="achievement"},Quest(82,20,"achievement") with {Name="[盾牌]使命"});
+        Check.True(result.Completed.SequenceEqual(new ushort[]{80}));
+        using var cancellation=new CancellationTokenSource();cancellation.Cancel();
+        Check.Throws<OperationCanceledException>(()=>LocalQuestTicketRules.Complete(Character(),Ticket(LocalQuestTicketKind.Quest),[good],Skills,cancellation.Token));
+        return Task.CompletedTask;
+    }
+
+    private sealed class SkillCatalog : ILocalSkillCatalog
+    {
+        public bool SupportsBranch(byte job,byte grow)=>job==0&&grow==1;
+        public ImmutableArray<LocalLearnedSkill> Initial(byte job)=>[];
+        public LocalSkillDefinition? Get(byte job,ushort id)=>job==0&&id is 50 or 101 or 102 or 103
+            ?new(id,false,1,0,[10],[],[],[],[],[10],[],0,"SYNTHETIC")
+                {QuestDiscount=id==50?new(71,[4]):null}:null;
+        public ImmutableArray<LocalSkillRequirement> AdvancementGrants(byte job,byte level,byte growType)=>
+            Enumerable.Range(1,growType>>4).Select(stage=>new LocalSkillRequirement((ushort)(100+stage),1)).ToImmutableArray();
+    }
+}

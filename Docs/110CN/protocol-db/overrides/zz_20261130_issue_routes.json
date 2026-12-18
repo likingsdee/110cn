@@ -1,0 +1,84 @@
+{
+  "domain": "manual_updates",
+  "packets": [
+    {
+      "transport": "game", "direction": "C2S", "opcode": 857, "name_cn": "打开光环或宠物幻化栏",
+      "domain": "inventory_assets", "logical_len": "4", "expects_ack": 1, "server_status": "implemented",
+      "server_handler": "LocalAuraSkinModule",
+      "wire_layout": "U16(sourceSlot)+U16(targetSlot); target 11=光环,33=宠物; source FFFF=未持有扩展券",
+      "notes": "云服实测 FFFF2100 五次。持券走 LocalAuraSkinExecutor 和 MySQL 专用 prepared 事务；缺券回复 ACK857 error1。",
+      "verified_source": "110CN DNF.exe RVA 0x44f0ba0/0x44f68a0 + 7e879fd7e4874f4cac7a062c3b629c26 + 4c2d9e20f2cb1359430be7f4fb152f7cd0f2d33b",
+      "client_rvas": ["0x44f0ba0", "0x44f68a0"]
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 857, "name_cn": "幻化栏开启应答",
+      "domain": "inventory_assets", "logical_len": "3(成功)/5(失败)", "server_status": "implemented",
+      "server_handler": "LocalAuraSkinModule",
+      "wire_layout": "成功 U8(1)+U16(targetSlot); 失败 U8(0)+U16(error)+U16(targetSlot)",
+      "notes": "两个目标均识别缺券 error1；宠物缺券为 0001002100，光环缺券为 0001000B00。成功应用宠物位 0x20 或光环位 0x08。",
+      "verified_source": "110CN DNF.exe RVA 0x3f8dd60..0x3f8e0ac + LocalAuraSkinPackets + 110CN 定向测试",
+      "client_rvas": ["0x3f8dd60"]
+    },
+    {
+      "transport": "game", "direction": "C2S", "opcode": 209, "name_cn": "UDP 特征计数报告",
+      "domain": "party_coop", "logical_len": "7", "expects_ack": 0, "server_status": "missing",
+      "wire_layout": "U16(category 0/1/2)+U8(flag)+U16(counterA)+U16(counterB)",
+      "notes": "现场样本 0100000300000000 中最后一字节为分组填充。计数业务语义仍待确认。",
+      "verified_source": "110CN DNF.exe RVA 0x59af3eb..0x59af544 + 7e879fd7e4874f4cac7a062c3b629c26",
+      "client_rvas": ["0x59af360"]
+    },
+    {
+      "transport": "game", "direction": "C2S", "opcode": 781, "name_cn": "请求服务器角色列表",
+      "domain": "quest_adventure", "logical_len": "1", "expects_ack": 0, "server_status": "missing",
+      "wire_layout": "U8(server); 配对通知 N705",
+      "verified_source": "110CN DNF.exe RVA 0x22998d6..0x22998fc + 7e879fd7e4874f4cac7a062c3b629c26",
+      "client_rvas": ["0x2299870", "0x278cbc0", "0x4aed1b0"]
+    },
+    {
+      "transport": "game", "direction": "NOTI", "opcode": 705, "name_cn": "服务器角色列表",
+      "domain": "entry_system", "logical_len": "2+sum(12+nameLength)", "server_status": "missing",
+      "wire_layout": "U8(server)+U8(count)+[U32(nameLen)+Raw CP936(nameLen)+U8(flag)+U16(value)+5*U8] * count",
+      "notes": "名串客户端缓冲上限 30 字节；首个标志和末字段控制 UI 分流及分组，中间值语义仍待确认。",
+      "verified_source": "110CN DNF.exe RVA 0x400d670/0x5921540/0x2781a20",
+      "client_rvas": ["0x400d670"]
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 1800, "name_cn": "阿拉德冒险角色列表应答",
+      "domain": "quest_adventure", "logical_len": "1(成功)/3(失败)", "server_status": "missing",
+      "wire_layout": "成功 U8(1); 失败 U8(0)+U16(error)",
+      "notes": "客户端成功直接返回，失败识别 error3/195。当前云服 AradRuntime/AradEconomy/AradConquest 三资源已降级为空目录，现有 100 玩法无法直接接入。",
+      "verified_source": "110CN DNF.exe RVA 0x1a5fd30..0x1a5fd81 + 7e879fd7e4874f4cac7a062c3b629c26 启动事件",
+      "client_rvas": ["0x1a5fd30"]
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 1709, "name_cn": "社交状态更新应答",
+      "domain": "social_chat", "server_status": "missing",
+      "notes": "回调直接返回；实际状态由 N1742 推送。",
+      "verified_source": "110CN DNF.exe RVA 0x147650/0x3fff1a0",
+      "client_rvas": ["0x147650"]
+    },
+    {
+      "transport": "game", "direction": "NOTI", "opcode": 1742, "name_cn": "社交状态改变通知",
+      "domain": "social_chat", "logical_len": "32", "server_status": "missing",
+      "wire_layout": "U8(server)+Raw(name,30)+U8(state)",
+      "verified_source": "110CN DNF.exe RVA 0x3fff1a0/0x3fff1f7..0x3fff23f",
+      "client_rvas": ["0x3fff1a0"]
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 2152, "name_cn": "武器特效皮肤登记应答",
+      "domain": "inventory_assets", "logical_len": "1(成功)/3(失败)", "server_status": "missing",
+      "wire_layout": "成功 U8(1); 失败 U8(0)+U16(error), 客户端识别 error 3/17/101/191/299",
+      "verified_source": "110CN DNF.exe RVA 0x3faa530..0x3faa5a1",
+      "client_rvas": ["0x3faa530"]
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 1758, "name_cn": "回归系统操作应答",
+      "domain": "uncategorized", "server_status": "missing",
+      "notes": "原生回调在共同头之后固定读 12 字节正文。C1758 请求为 13 字节栈头加 I32 操作及 I32 任务 ID。开属性成长窗口会经 0x52400fc→0x1c19ea0 发送操作 5/任务 222；操作 6/任务 204 是副本内的 //移动物品报告。两种报告只推进已获资格者的回归任务，领取奖励仍需在城镇。",
+      "verified_source": "110CN DNF.exe RVA 0x1c19040..0x1c19060",
+      "client_rvas": ["0x1c19040"]
+    }
+  ],
+  "functions": [],
+  "flows": []
+}

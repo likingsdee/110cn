@@ -1,0 +1,50 @@
+{
+  "domain": "commerce_mall",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2269,
+      "name_cn": "光迹兑金额度及奖章兑换额度",
+      "name_en": "ENUM_NOTIPACKET_LIMIT_TRADING_SYSTEM",
+      "domain": "commerce_mall",
+      "logical_len": "20",
+      "client_rvas": ["0xcf9a70", "0xcfab10", "0xcf9f90", "0xcfa060"],
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.ProjectValorTraceCountsAsync",
+      "wire_layout": "U32(NPC index) + Raw[12] + U16(已兑奖章) + U16(已兑金币)",
+      "notes": "消费者 0xcf9a9e 一次读 0x14 字节。0xcfab7e 调用 0x5da96f0 通过 NPC 索引查找 trader 分组，后两项分别由 0xcfa060/0xcf9f90 从本版 PVF 周额度减去已用数。当前 COS 对角色额度标 -1，服务端对 +4..+15 投影零。0xcf9acc 最后置商店 manager+0x6c=1。",
+      "verified_source": "110CN DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b; etc/limittradingsystem.cos; Client110CommercePackets.ValorTraceCounts"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0xd2ccc0",
+      "name": "dnf110_valor_trace_medal_confirm",
+      "domain": "commerce_mall",
+      "summary_cn": "确认窗通过 0xd2cd50 解析目标奖章，0xd2cdb0 获取数量，0xd2ce36 送入商店投递器 0x5397480。普通批量材料商品走 0x5397790→0x5396e90 的 C21；C456 分支是旧限量单件，由 0x3c06a80 另行判定。",
+      "related_opcodes": ["C21", "ACK21", "C456", "N2269"],
+      "verified_source": "110CN DNF.exe 0xd2ccc0/0x5397480/0x5397790"
+    },
+    {
+      "rva": "0xd2cf70",
+      "name": "dnf110_valor_trace_gold_confirm",
+      "domain": "commerce_mall",
+      "summary_cn": "确认窗检查金币上限与实际光迹堆叠，0xd2d0e2 将当前 NPC 写到通用出售生产器全局，0xd2d106 调用 0x53a6a20 出售一堆。该确认窗 +0x53c 保存金币单价，正值时以 0xcf9f90 计算金币剩余额度。",
+      "related_opcodes": ["C22", "ACK22", "N2269"],
+      "verified_source": "110CN DNF.exe 0xd2cf70/0x53a6d05/0xd2b58a/0xcf9f90"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_valor_trace_merit_shop",
+      "domain": "commerce_mall",
+      "title": "110CN 光迹兑换和制胜者奖章商店",
+      "sequence_summary": "进入城镇投影 N2269 配置当前 trader；NPC [limit trading system] 入口从 etc/limittradingsystem.cos 展示三种光迹。奖章确认→材料商店 C21/ACK21；金币确认→单堆 C22/ACK22；提交资产与账号周计数后再同步 N2269。资源 [shop index] 绑定三张普通 C21 商品页。",
+      "pitfalls": "本版 COS 启用幽暗岛/机械崛起/次元回廊，伊斯大陆的旧材料及奖章资源仍存在，但不在 trader 商品列表。金币兑换不写普通出售回购记录。奖章和金币按 trader 各有跨角色共享的周限额。巴卡尔攻坚战城镇（Town 152，Town/Bakal_Raid.twn）使用互斥 [by event] 0/1 相变（战前大厅 152/1 放洛莎·尤尔根 100001567，战后大厅 152/1 与战后营地 152/2 放 100001949）；110CN 服务端 TownRouteCatalog.CommerceScenes.HasNpc 对 [by event] 变体必须用并集 Any 放行，否则战前/战后互斥 NPC 均会被交集 All 误杀，导致 C21 兑奖章、C22 兑金币及光迹商店全部报错。",
+      "related_opcodes": ["C21", "ACK21", "C22", "ACK22", "N2269"],
+      "related_rvas": ["0xcf9a70", "0xd2ccc0", "0xd2cf70"],
+      "verified_source": "110CN DNF.exe 定向汇编；etc/limittradingsystem.cos；Town/Bakal_Raid.twn；云服频道82实机日志(2026-12-08)；TownRouteCatalog.Commerce.cs；LocalCommerceCatalog.ValorTrace.cs"
+    }
+  ]
+}

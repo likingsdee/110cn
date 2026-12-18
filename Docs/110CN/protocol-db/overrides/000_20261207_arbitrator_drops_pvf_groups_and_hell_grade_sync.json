@@ -1,0 +1,35 @@
+{
+  "domain": "dungeon_combat",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1774,
+      "name_cn": "智慧引导/均衡仲裁者深渊光效等级预通知",
+      "name_en": "ENUM_NOTIPACKET_HELL_PREPARE_DROP_GRADE",
+      "domain": "dungeon_combat",
+      "logical_len": "2",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.cs :: ArbitratorHellGrade -> LocalArbitratorGaugeRules.HellGrade",
+      "wire_layout": "U8(grade) + U8(grade); 0=R(普通光/无基础史诗), 3=SR(金光/必出1件史诗), 6=SSR(彩光/天平满格或双黄含自定义或单自定义+高价值大奖)",
+      "notes": "均衡仲裁者 (100003305) 进图与切入二图时发送 N1774，并与天平柱子 109016039 击破时的 LocalClient110EpicDropCatalog.RollArbitratorPillar 共享 LocalArbitratorGaugeRules.PlanPillarOutcome(run.Seed, arbitratorPity)，保证光效等级与实际掉落 100% 同步（杜绝金光/彩光空车）。",
+      "verified_source": "DNF.exe 0x140861210/0x140861290 + LocalArbitratorGauge.cs + LocalClient110EpicDropCatalog.cs + Client110DungeonModule.cs"
+    }
+  ],
+  "functions": [],
+  "flows": [
+    {
+      "id": "client110_arbitrator_100003305_pvf_aligned_drops",
+      "title": "110CN 均衡仲裁者 (100003305) PVF 原生掉落组、词条等级与光效同步机制",
+      "domain": "dungeon_combat",
+      "steps": [
+        "1. PVF Arbitrator.dgn [difficulty dropitem group list] 指向 5 个原生掉落组：GROUP 20300 (55件5大自定义史诗 + 134件吞噬本源/胜负之役105史诗武器，不含旧105固定防具/首饰)、GROUP 20301 (稀薄迷雾10344910/雾核10345004/浓缩雾核10345005/金绿柱石10327283/扭曲次元晶体10336286/变异次元晶体10342932/清澈迷雾晶体1锁10342929/雾核礼盒400个10345053/白海传说卡片册10345055)、GROUP 4 (70件领域之主105封装自定义传说)、GROUP 3 (756件深邃深渊之鳞100神器换装)、GROUP 20302 (星辰百变11部位，服务端以55张可用STK小百变兑换券490033220..490033274落地)。微光悬浮石(10343400)不在均衡仲裁者掉落。",
+        "2. 柱子隔离铁律：天平柱子 dummy_normal.mob (109016039, PVF level=70) 在 LocalDungeonDropCatalog.RollCore 中走专属通道，绝不进入 RollOrdinary / MonsterTemplates / IndependentCards，彻底杜绝70级旧杂物与金币污染。",
+        "3. 词条等级铁律（etc/newrandomoption/randomoptiondropvalue.etc Group 22）：epic 表 3 列分别为 col 0=70~73(各166666)、col 1=74~75(各166666)、col 2=65~75(各90909)。普通局使用 col 2 产出 65~75 级；天平蓄满 (>=100) 合并 col 0 + col 1 精准产出 70~75 级（对齐 Arbitrator.dgn [dungeon info notice]）；领域之主传说 (rarity=6) 使用 Group 22 legendary 表产出 41~60(最高70) 级。",
+        "4. 光效与出货同步：进图/切房 N1774 与柱子掉落 RollArbitratorPillar 共享 LocalArbitratorGaugeRules.PlanPillarOutcome(seed, arbitratorPity)，保证 R(0)=无基础史诗(25%)、SR(3)=必1史诗(60%)、SSR(6)=满天平100%触发(额外保底自定义+70~75高词条)或普通局15%(10%双黄含自定义/5%单自定义+锁1/400雾核/白海卡册/小百变大奖)。"
+      ],
+      "verified_source": "真实 110CN Script.pvf (Arbitrator.dgn / Arbitrator.cos / dungeondroptablebygroup.etc / randomoptiondropvalue.etc) + LocalArbitratorGauge.cs + LocalClient110EpicDropCatalog.cs + Client110GrowthCatalog.cs + LocalDungeonDropCatalog.cs + Client110GoldAndStormDropsTests.cs"
+    }
+  ]
+}

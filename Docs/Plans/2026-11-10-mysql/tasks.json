@@ -1,0 +1,274 @@
+[
+  {
+    "id": "M01",
+    "title": "确认已有MySQL实例并冻结迁移合同",
+    "description": "只读确认用户选定实例，不自动安装或升级。盘点七接口、22个store文件、21个迁移文件、外围直连、所有表/字段/键/序列/SQL方言和测试覆盖，生成数据库身份与类型映射。",
+    "dependencies": [],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "使用用户指定的受限连接配置执行只读版本、server UUID、端口、字符集和权限查询；报告准确实例身份，无法确认时拒绝使用猜测端口或已有业务库。",
+      "列出源已知结构到MySQL目标的逐表逐字段映射，标明原整数范围、JSON/BLOB原字节、名称比较、外键、唯一索引、兼容视图、ID高水位和不支持对象；检查七接口及Host预热/绑定方法全部有归属。",
+      "记录实际MySQL版本、兼容性判断、MySqlConnector固定版本及锁顺序；用独立样本验证ASCII名键折叠、非ASCII区别、尾空格、最大整数与原字节，禁止默认ai_ci改变唯一性。",
+      "建立旧数据库测试到新MySQL或离线导入用例的映射表；区分纯规则、真实事务和历史结构验证，所有原有独有失败覆盖都有去向。"
+    ]
+  },
+  {
+    "id": "M02",
+    "title": "MySQL连接、结构状态机和隔离测试基础",
+    "description": "新增Infrastructure的MySqlConnectionFactory、MySqlSchemaMigrations、MySqlSchemaValidator以及测试MySqlTestDatabase、MySqlSchemaTests；增加维护身份和测试环境入口，保持Game无驱动依赖。",
+    "dependencies": [
+      "M01"
+    ],
+    "commitSha": "628dbd0ac5a3b102d8beddc27d7df60bf1d8e93c",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "运行Tool/Test-MySqlEnvironment.ps1及MySqlSchemaTests；用受限测试账号创建随机测试schema，验证未知/残缺/过高版本库拒绝，完整结构与模块元数据一致后才可READY。",
+      "在每个DDL步骤后中断并重入；观察步骤状态和真实结构，未验证目标不允许业务连接，源库与其他schema无变更，不以Rollback伪装多DDL原子性。",
+      "用两连接竞争实例维护权并断开专用锁连接；每条写事务在同一连接锁定和复验世代，新世代接管与旧事务串行，确认旧世代在接管后不能提交，新写入阻断且不明提交证据保留。",
+      "注入错误密码、连接超时、池耗尽、取消和生产身份配置；检查错误脱敏、测试禁止生产库、超时回收且无静默SQLite回退。"
+    ]
+  },
+  {
+    "id": "M03",
+    "title": "迁移基础存储、角色入口和名称租约",
+    "description": "实现MySqlStateStore foundation/counter/adjustment、LocalEntry与CharacterRename；保留角色ID范围、NameKey、owner/epoch/revision、hotkeys和模块启用边界。",
+    "dependencies": [
+      "M02"
+    ],
+    "commitSha": "12be8686319c16789a08fca6838646267065e5d9",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "在独立MySQL运行CounterTests、SharedBoundaryTests、LocalEntryTests、热键与角色名称相关用例；创建、选角、进城、重登、改名及基础共同事务冷读事实与原合同一致。",
+      "并发两连接抢占同账号/角色并用旧epoch写入；检查只有合法owner成功，其他数据与revision不被旧会话覆盖。",
+      "导入含已删最高角色ID的合成数据；创建后ID大于原高水位，范围耗尽明确拒绝，失败回滚不产生资产、错误租约或名字占用。",
+      "重连读取空/已初始化角色、372字节选项及1至1399字节快捷键；断言原字节和未初始化事实保持，不隐式补任务、等级或奖励。"
+    ]
+  },
+  {
+    "id": "M04",
+    "title": "迁移完整资产、回执和邮件事务",
+    "description": "实现MySqlStateStore资产prepared主链与AssetRows/SpecialAssets/GameplayJson/ReceiptJson及子域；覆盖账号仓库/CERA、共享材料、契约、通行证、命运/洞察、玩家邮件和智慧。",
+    "dependencies": [
+      "M03"
+    ],
+    "commitSha": "b01868c555f0582eebcf73a782cc61366f99c700",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "在真实MySQL运行GameplayAssetsTests、PlayerMailTests、CommerceIntegrationTests、FateExchangeStorageTests、BattlePassMissionStorageTests及WisdomTests.Transactions；验证成功/拒绝/重放/冷读的全部资产和回执。",
+      "注入跨角色邮件中途SQL失败、双方revision冲突、死锁和锁等待超时；核验发送方费用/附件和接收方邮件共同提交或共同回滚，提交结果不明不得自动重发。",
+      "以不同连接争抢同UID、宠物序号、账号仓库槽位和限购记录；验证全局身份约束、分配高水位、临时位置255不提交，无重复或丢失资产。",
+      "在COMMIT前断线和COMMIT成功但回包丢失后分别冷读；确定回滚才可重试原冻结计划，未知提交退休owner，原OperationId回读不重复扣钱或发奖。",
+      "保存超过32MiB历史回执、未知JSON字段、精确大整数和Raw119/detail；验证迁移原字节、后续合法更新保留历史语义，记录大历史连续击杀/拾取的时延与分配。"
+    ]
+  },
+  {
+    "id": "M05",
+    "title": "接通Host、GM、登录器、发布与配置",
+    "description": "修改Program/EffectiveConfiguration/InputPreflight、GM只读查询、Launcher角色和数据库状态、离线邮件身份以及Release初始化；MySQL成为唯一正式后端。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": "f302c0f16d361acfd89a600a4a5d75afcef728c3",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "启动独立Host，检查七接口注册、存量模板预热、武器目录和战令定义绑定确实执行；MySQL不可用/版本错误时不发READY、不创建SQLite。",
+      "运行迁移后的GM HTTP、Launcher GM和前端合同检查；角色查询来自同一MySQL库，库不可用与无角色区分，返回值与日志中无连接串或密码。",
+      "冻结GM outbox/网页请求后模拟库身份切换；按原OperationId和迁入永久回执对账，已提交只能Replay，未提交才排队，数据库断线不得标Delivered。",
+      "构建全新发布包并在隔离空库初始化；一次性初始账号策略只执行一次，迁入已有库不补发，不打包next-local.db或凭据。",
+      "运行启动/预检/停止脚本验证；预检只读不建库，程序回滚不自动恢复玩家数据，数据库备份目录与逻辑库名明确分离。"
+    ]
+  },
+  {
+    "id": "M06",
+    "title": "实现离线导入、全量核验与备份恢复",
+    "description": "新增Tool/LegacySqliteImport、Migrate-SqliteToMySql.ps1、Backup-MySql.ps1和MySqlMigrationTests；只在源一致快照的工作副本运行旧迁移链，目标为新隔离schema。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": "eb78ac71bd0e3be07043f6da71521666d9eed94b",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "运行迁移Plan/Import/Verify并在每批中断恢复；检查稳定迁移ID、源摘要、键及结果对账，重复执行不新增重复数据，Import/Verify不自动激活正式库。",
+      "用v35、已知旧版本、未知分支、残缺库、额外业务对象和空库夹具执行；已知旧档仅在副本升级，未知结构拒绝且源哈希保持不变。",
+      "按主键全量比较每表每字段、原JSON/BLOB字节、外键、UID/序号高水位、钱包/任务/邮件/历史回执；报告差异为零或只有明确记录的结构元数据变换，不能只比较行数。",
+      "在停写独立测试环境备份并恢复到另一schema，经正式存储接口冷读和逐行摘要复核；损坏或缺失备份使切换验收失败。",
+      "模拟GM pending、Delivered和提交后未更新标记三种意图；连同永久回执迁移核验，恢复后不重复发奖、不丢未提交意图。"
+    ]
+  },
+  {
+    "id": "F01",
+    "title": "定位并修复启动监视和日志占用阻断",
+    "description": "针对11/3诊断监视器身份识别失败与stdout占用分别复现，不假定同根因；修改必要Local-Run/诊断/日志生命周期代码。",
+    "dependencies": [
+      "M05"
+    ],
+    "commitSha": "d049c09086ea0fcc14267a9198ceb69881cb1a96",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "构造监视进程延迟可见、提前退出、身份不符三种情况；验证合理等待和明确失败原因，不接受其他进程且不无限等待。",
+      "制造本实例stdout被其他写者占用；核对单写者识别、停止/释放顺序和可定位错误，禁止删锁或吞IO异常。",
+      "执行正常启动、重复启动、MySQL不可用和正常关闭；确认精确归属进程被处理、日志可读取、失败阶段可见且玩家库不被测试访问。"
+    ]
+  },
+  {
+    "id": "F02",
+    "title": "复现并修复首次任务3145接取时序",
+    "description": "核对LocalQuests/LocalQuestsModule/LocalEntry进城流程，以真实顺序复现C31先于C143；仅在证实缺失时补合法接取机会。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": "826e0140ff8d583e894e71fd60bf145ab4cf328d",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "建立新角色C31(3145)先于C143的协议用例；记录原拒绝及TownReady后的任务状态，确认客户端重发或服务端投影是否足以恢复。",
+      "在确有缺口时修复指定时序，验证正式TownReady前无越权资产修改，之后可正常接取并满足dungeon3任务迷宫入口。",
+      "在MySQL下重复接取、断线重连和提交失败；断言任务/经验/奖励仅提交一次且其他主线资格未放宽；若不是缺陷则提交完整非缺陷证据。"
+    ]
+  },
+  {
+    "id": "F03",
+    "title": "定位并修复NPC商品购买拒绝",
+    "description": "围绕旧日志四次C21拒绝补具体商品证据，不凭通用错误放开所有商店；修改必要LocalCommerceCatalog/LocalPvfNpcShopCatalog与诊断。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "触发失败交易，日志记录脱敏NPC/shop/item/job、拒绝阶段、关联ID，能定位实际资源规则；没有商品身份不得宣称历史四次已修。",
+      "对已复现商品修复目录或资格，执行成功、库存/金币不足、职业/场景不符与重复请求；检查非法购买不扣钱不生成物品。",
+      "在MySQL注入交易中途失败并重连；核对金币、物品UID和收据原子性，正常商品购买与未支持规则边界保持。"
+    ]
+  },
+  {
+    "id": "F04",
+    "title": "核验并修复剧情区域与商人条件覆盖",
+    "description": "分别核对75/0任务6061至6066、97/0传送/商人条件和实际多售卖区块商店；依据匹配PVF逐项修复，不批量解除告警。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "提供75/0与97/0各任务阶段的合法/非法条件表；用资源和业务测试验证传送与商人资格符合原生语义，完成/未完成条件不反转。",
+      "复现有实际NPC的场景交易及指定多区块商店；验证仅合法商品和场景开放，MySQL事务下失败不扣费。",
+      "记录每个告警对应修复或明确输入/语义缺口，更新Town/Commerce文档；若阻断本轮必经主线，将其列入M09验收门槛，不能默认为已通过。"
+    ]
+  },
+  {
+    "id": "G01",
+    "title": "冻结切换必经流程的阻断判定",
+    "description": "在切换候选准备前对F04/F05资源和业务待证项逐项分类；明确必经主线阻断与非阻断事项，动态补入真实依赖，不让未知问题绕过切换验收。",
+    "dependencies": [
+      "M04"
+    ],
+    "commitSha": "a869b3985a2729e9913663b42fc96a1b91e571ad",
+    "done": true,
+    "blocked": false,
+    "acceptance-criteria": [
+      "复验本轮用户验收必经任务/商店/迷宫与附魔开箱场景；每项报告输入、资源身份、当前行为、业务影响和证据，不能用启动告警数量代替操作结果。",
+      "将每项归为已修复、正常拒绝、已证实阻断、明确非阻断或未判定；存在未判定时G01不得完成，缺资源时必须先明确其是否阻断必经流程。",
+      "把所有已证实阻断的F04/F05修复加入M09 dependencies并重新检查DAG；检查每个依赖验收通过后M09才可完成，非阻断待办仍保留原任务未完成状态。"
+    ]
+  },
+  {
+    "id": "M07",
+    "title": "移除正式项目和常规测试的SQLite依赖",
+    "description": "删除正式SqliteStateStore/SqliteWindowsLoader和SQLite NuGet/native依赖，历史链只归离线导入工具；迁移测试夹具、CI、检查脚本与运行文档。",
+    "dependencies": [
+      "M05",
+      "M06"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "扫描Server/src、常规Server/tests、运行工具、依赖图、deps和发布目录；除精确列明的离线导入工具/历史文档外，无SQLite provider/native加载、默认.db路径和fallback。",
+      "运行全部已迁移数据库用例的筛选清单；对照M01映射表确认每项独有覆盖保留，纯规则/协议测试无MySQL依赖，数据库测试缺环境明确失败。",
+      "构建Windows与portable验证入口配置；真实数据库任务明确取得隔离MySQL环境，测试凭据不能删除非测试schema。",
+      "更新Storage/OfflineMaintenance/Testing/Setup/Distribution/GM和Launcher文档及第三方许可证；明确新DDL恢复合同和现有实例前置，不宣称CI远端已执行。"
+    ]
+  },
+  {
+    "id": "M08",
+    "title": "完成MySQL全存储与关联玩法回归",
+    "description": "对冻结源码/资源/配置运行数据库合同全量及实际调用方回归，保存候选身份和失败证据；不使用玩家库测试。",
+    "dependencies": [
+      "M07",
+      "F01",
+      "F02",
+      "F03"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "执行MySqlSchemaTests/MySqlTransactionTests/MySqlMigrationTests及storage/assets/mail/quests/entry相关组，报告真实数量且零未解释失败。",
+      "执行GM线上/离线/原ID重试、智慧双装备和实际PVF定向用例；确认邮件期限/绑定、原回执和自定义爆率保持。",
+      "运行两连接竞争、死锁/超时/取消、提交不明、发送失败和冷重连矩阵；核对完整资产/UID/回执，不以Sent替代客户端成功。",
+      "重新核对迁入副本的全量摘要和维护状态；验证未完成迁移或错误库身份无法进入正式READY，测试报告绑定BuildId/程序集/资源摘要。"
+    ]
+  },
+  {
+    "id": "M09",
+    "title": "完成发布候选、性能和恢复演练",
+    "description": "打包无SQLite候选；同输入测冷暖启动与交易延迟，演练导入和MySQL恢复，形成可审阅切换材料。",
+    "dependencies": [
+      "M08",
+      "G01"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "发布候选并扫描依赖/配置/内容；确认不含SQLite库、玩家数据、密码或自动回退入口。",
+      "同硬件同资源同数据比较登录、邮件、连续击杀/拾取的p50/p95/p99、分配和锁等待；记录冷暖启动分阶段耗时，解释显著退化后才能交付。",
+      "从备份恢复独立MySQL schema并全量对账；演练从未开放业务写入时取消切换，以及激活后/激活不明时只能按MySQL事实恢复，禁止用旧SQLite假装无损回退。",
+      "检查G01分类报告和已冻结任务依赖；所有必经流程阻断修复均已完成并复验，无未判定项，目标身份/候选/备份和非阻断未完成事项完整列明。"
+    ]
+  },
+  {
+    "id": "M10",
+    "title": "实际停服迁移、激活和交付",
+    "description": "在明确目标与停服窗口内执行正式切换。旧源只读封存，SQLite不再是正式后端，用户完成客户端验收。",
+    "dependencies": [
+      "M09"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "核对完整目标进程/实例身份并取得维护权；停止写入和GM投递，取得源一致备份及队列意图快照，校验备份后再导入。",
+      "导入新schema并全量核验零未解释差异；开放写入前取得正式MySQL一致基线备份及恢复摘要，若使用增量链记录并验证GTID/binlog起点；事务性记录激活世代和WriteAdmissionOpened后才开放Host/GM/队列，激活不明禁止自动回退SQLite。",
+      "让用户验收登录选角、首次任务、装备/仓库、NPC购买、邮件领取、智慧副本和重登保持；未观察的UI项明确标未验收。",
+      "交付切换回执、备份恢复命令和新写入后的恢复边界；清理仅本任务无用构建，保留封存源和恢复材料，不推送远端。"
+    ]
+  },
+  {
+    "id": "F05",
+    "title": "收尾普通迷宫、附魔和礼包证据项",
+    "description": "核对45/0、517/0起点与233/0地图17244；区分槽25附魔和礼包开箱正常资格拒绝/误拒，避免凭旧日志放宽约束。",
+    "dependencies": [
+      "M08"
+    ],
+    "commitSha": null,
+    "done": false,
+    "blocked": false,
+    "acceptance-criteria": [
+      "用匹配PVF核对普通迷宫起点和地图索引，修复有证据的解析缺陷；输入确实缺失时记录精确资源和影响，保持已准备任务迷宫不受影响。",
+      "重放附魔锁定/过期/损坏/不支持/变化与开箱槽位/数量场景；输出足以区分原因的脱敏诊断，正常拒绝附证据关闭，误拒写专项回归后修复。",
+      "在MySQL复验扣费/材料/装备/开箱奖励的成功、回滚与重复请求；提交每项最终结论，缺资源的项明确未完成，不报全项目已修。"
+    ]
+  }
+]

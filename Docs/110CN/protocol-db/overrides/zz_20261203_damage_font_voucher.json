@@ -1,0 +1,13 @@
+{
+  "domain": "entry_assets",
+  "flows": [
+    {
+      "flow_id": "client110_damage_font_voucher_c507",
+      "title": "110CN C507 动作 200 伤害字体入库",
+      "sequence_summary": "C507 仍传原动作 200，Host 以内部动作 203 交给角色 owner。PVF 的 [add skin storage] 只有指向已验证的 damage font 且满足永久角色使用与城镇资格才可写入伤害字体；扣一张券与角色拥有记录同一次提交。成功依次发 N1545(type=2)、ACK507(回显 200)、N14 源槽变化。",
+      "pitfalls": "实盘 490714260 晴空之岚券指向 400000054，重复设定的场景块合并为 village、seria room、dont use assult。券的固定过期日期和皮肤永久授权是不同属性。使用同一 PVF 通用物品模板和现行固定期限策略，避免自造 stackLimit=1 或略过到期、锁定和重复使用校验。客户端帧验证了请求，成功包序与保存由本地测试验证。",
+      "related_opcodes": ["C507", "ACK507", "N1545", "N14"],
+      "verified_source": "云服 run 69cf59f73b9742fd9481bcff571dfb9b C507 seq 494；实盘 stackable/cash/chn_490714260.stk、Skin/DamageFont/Chn_Damagefont/chn_2024_Newyear.skn；LocalDamageFontTests"
+    }
+  ]
+}

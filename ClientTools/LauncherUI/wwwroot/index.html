@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://wallpaper.example; media-src https://wallpaper.example; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'self' about:; base-uri 'none'; form-action 'none'">
+  <title>DNF 黎明之光 · S7 本地启动器</title>
+  <link rel="stylesheet" href="launcher.css">
+  <link rel="stylesheet" href="redesign.css">
+  <script src="assist.js" defer></script>
+  <script src="origin.js" defer></script>
+  <script src="panels.js" defer></script>
+  <script src="mods.js" defer></script>
+  <link rel="stylesheet" href="mods.css">
+  <script src="desktop.js" defer></script>
+  <link rel="stylesheet" href="news.css">
+  <link rel="stylesheet" href="popup-motion.css">
+  <script src="news.js" defer></script>
+  <script src="mock-bridge.js" defer></script>
+  <script src="startup-progress.js" defer></script>
+  <script src="launcher.js" defer></script>
+</head>
+<body>
+<main id="stage" data-page="home" data-theme="hope-light">
+  <aside id="navigation-rail" class="navigation-rail" aria-label="版本导航">
+    <div class="rail-brand" aria-label="DNF 黎明之光">
+      <div class="rail-brand-mark">DNF</div>
+      <div class="rail-brand-copy"><strong>黎明之光</strong><small>LOCAL LAUNCHER</small></div>
+    </div>
+    <button id="rail-toggle" class="rail-toggle" type="button" aria-expanded="true" aria-label="收起版本导航" title="收起版本导航"><span class="rail-toggle-icon">‹</span><span class="rail-toggle-label">收起侧栏</span></button>
+    <div class="rail-section-title">版本 / VERSIONS</div>
+    <button class="rail-version selected" type="button" data-rail-action="home" data-theme="hope-light" aria-current="page">
+      <span class="rail-version-art">✦</span><span class="rail-version-copy"><strong>黎明之光</strong><small>LIGHT OF DAWN</small><em>S7 · <span data-live-version>v0.4.2</span></em></span><span class="rail-version-state">●</span>
+    </button>
+    <div class="rail-divider"></div>
+    <div class="rail-future"><span class="rail-future-icon">＋</span><span><strong>更多版本</strong><small>可继续添加版本包</small></span></div>
+    <nav class="rail-tools" aria-label="本地工具"><button type="button" data-action="gm-open" title="GM 工具"><span class="rail-tool-icon">GM</span><span class="rail-tool-label">GM 工具</span></button><button type="button" data-action="sync-open" title="同步服务端最新代码"><span class="rail-tool-icon">↻</span><span class="rail-tool-label">同步服务端最新代码</span></button></nav>
+    <div class="rail-bottom"><div class="rail-server-state"><span id="server-status-dot" class="rail-status-dot"></span><span id="server-status-text" class="rail-status-text" role="status">正在检查服务端</span></div><div class="rail-server-actions"><button id="server-start" data-action="server-start" type="button">开启服务端</button><button id="server-stop" data-action="server-stop" type="button">关闭服务端</button></div></div>
+  </aside>
+  <div class="wallpaper" aria-hidden="true"><video id="background-video" muted loop playsinline preload="auto" disablepictureinpicture></video></div><div class="vignette" aria-hidden="true"></div>
+  <div id="drag-region" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="brand" aria-label="S7 本地启动器"><span class="brand-mark">S7</span><span class="brand-copy"><strong>S7</strong><small>LOCAL LAUNCHER</small></span></div>
+    <div class="topbar-context"><span>DNF · 黎明之光</span><small>本地版本中心 / <span data-live-version>v0.4.2</span></small></div>
+    <div class="media-controls" aria-label="界面与背景控制">
+      <button id="news-toggle" class="media-button" type="button" aria-label="隐藏公告" aria-expanded="true" aria-controls="news-panel" title="隐藏公告"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="news-slash" d="m3 3 18 18"/></svg></button>
+      <div class="volume-control">
+        <button id="sound-toggle" class="media-button" aria-label="开启声音" aria-pressed="true" title="开启声音"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9h4l5-5v16l-5-5H3z"/><path class="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-slash" d="m16 9 6 6m0-6-6 6"/></svg></button>
+        <div class="volume-popover"><input id="volume-slider" type="range" min="0" max="100" step="1" value="0" aria-label="背景视频音量"><output id="volume-value" for="volume-slider">0%</output></div>
+      </div>
+      <button id="video-toggle" class="media-button" aria-label="暂停背景视频" aria-pressed="false" title="暂停背景视频"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="camera" d="M3 6h12v12H3zM15 10l6-4v12l-6-4z"/><path class="video-slash" d="m2 2 20 20"/></svg></button>
+    </div>
+    <div class="window-controls">
+      <span></span><button data-action="minimize" title="最小化" aria-label="最小化"><svg viewBox="0 0 24 24"><path d="M5 16h14"/></svg></button>
+      <button id="maximize-toggle" data-action="maximize" title="最大化" aria-label="最大化"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="maximize-icon" d="M5 5h14v14H5z"/><path class="restore-icon" d="M8 8h11v11H8zM5 15V5h10"/></svg></button>
+      <button class="close" data-action="close" title="关闭" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+  </header>
+
+  <section id="news-panel" class="news-panel" aria-label="版本公告" hidden>
+    <div class="banner" id="banner" role="group" aria-label="版本介绍">
+      <div class="banner-art"></div><div class="banner-shade"></div>
+      <span class="banner-kicker">DUNGEON &amp; FIGHTER</span>
+      <h1 id="banner-title">重返阿拉德<br>冒险，再次启程</h1>
+      <p id="banner-subtitle">115 级版本 · 本地冒险之旅</p>
+      <button class="banner-arrow previous" data-action="previous" aria-label="上一张">‹</button>
+      <button class="banner-arrow next" data-action="next" aria-label="下一张">›</button>
+      <div class="banner-dots" aria-label="轮播选择"><button class="selected" data-slide="0" aria-label="第 1 张"></button><button data-slide="1" aria-label="第 2 张"></button><button data-slide="2" aria-label="第 3 张"></button></div>
+    </div>
+    <div class="news-body">
+      <div class="news-tabs" role="tablist"><button class="selected" role="tab" aria-selected="true" data-news="all">综合</button><button role="tab" aria-selected="false" data-news="release">更新</button><button role="tab" aria-selected="false" data-news="guide">指南</button><button class="more" data-tool="releases" aria-label="更多公告">＋</button></div>
+      <div id="news-list"></div>
+    </div>
+  </section>
+
+  <section class="overview-panel" aria-label="黎明之光版本信息">
+    <div class="hero-kicker"><span class="pulse-dot"></span><span>DNF / DUNGEON &amp; FIGHTER</span><i></i><small>LOCAL EDITION</small></div>
+    <div class="hero-season">LIGHT OF DAWN</div>
+    <h1>黎明之光<small>本地版本中心</small></h1>
+    <p class="overview-intro">阿拉德的冒险，由你掌控。</p>
+    <div class="hero-tags"><span>本地服务端</span><span>PVF 持久缓存</span><span>同步服务端最新代码</span></div>
+    <div class="hero-meta"><span>SEASON</span><strong>S7</strong><i></i><span>STATUS</span><strong>READY</strong></div>
+  </section>
+
+  <section class="login-panel login-only" aria-hidden="true" aria-labelledby="login-title">
+    <div class="login-emblem"><span>DNF</span></div>
+    <div class="login-tabs" role="tablist"><button class="selected" role="tab" aria-selected="true" data-login="password">账号登录</button><button role="tab" aria-selected="false" data-login="saved">快捷登录</button></div>
+    <h2 id="login-title" class="sr-only">登录本地账号</h2>
+    <form id="login-form" novalidate>
+      <div id="password-fields">
+        <label class="input-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/></svg><input id="account" name="account" autocomplete="username" inputmode="numeric" maxlength="10" placeholder="请输入本地账号" aria-label="本地账号"></label>
+        <label class="input-box"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg><input id="password" name="password" type="password" autocomplete="current-password" maxlength="64" placeholder="请输入密码" aria-label="密码"><button type="button" id="show-password" title="显示密码" aria-label="显示密码"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
+      </div>
+      <div id="saved-fields" hidden><img src="assets/default-avatar-DoKtAENr.png" alt=""><strong id="saved-account">暂无保存的账号</strong><span id="saved-hint">登录时勾选记住密码，下次即可快捷登录</span></div>
+      <div class="login-options"><label><input type="checkbox" id="remember">记住密码</label><button type="button" data-action="help">登录帮助</button></div>
+      <p id="login-error" role="alert"></p>
+      <button class="gold-button login-submit" id="login-submit" type="submit">登 录</button>
+      <p class="login-note">连接阿拉德本地世界，继续你的冒险</p>
+    </form>
+    <footer class="login-footer"><span class="status-dot"></span>本地账号登录</footer>
+  </section>
+
+  <section class="profile home-only" aria-label="当前版本"><img src="assets/default-avatar-DoKtAENr.png" alt=""><div><span class="profile-caption">当前本地版本</span><strong id="profile-account">S7 · 黎明之光</strong></div><button data-action="logout" title="切换账号" aria-label="切换账号" hidden><img src="assets/icon-loginfo-menu-change-DbIaQofh.png" alt=""></button></section>
+  <section class="launch-area home-only" aria-label="开始游戏">
+    <div class="launch-capsule">
+      <button id="launch" class="start-button" data-action="launch"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><path d="m13 9 10 7-10 7z"/></svg><span id="launch-text">启动游戏</span></button>
+      <button id="launch-menu-toggle" aria-label="游戏启动菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="launch-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+    </div>
+    <div id="launch-menu" class="launch-menu" hidden>
+      <header><strong>台改DOF</strong><small id="launch-menu-version">本地版</small></header>
+      <div role="menu" aria-label="游戏启动菜单">
+        <div class="client-menu-section">
+          <div class="client-menu-heading"><span>本地客户端</span><small id="client-menu-path">未选择目录</small></div>
+          <div class="client-menu-actions"><button type="button" data-action="browse">选择客户端</button><button type="button" data-action="check">检查文件</button></div>
+        </div>
+        <button class="client-menu-gm" type="button" data-action="gm-open"><span>GM 工具</span><small>搜索 PVF 资源并发送到角色邮箱</small><b>›</b></button>
+        <div class="render-options">
+          <button id="render-options-toggle" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="render-options"><span>启动选项</span><span id="render-mode">DX11</span><span aria-hidden="true">›</span></button>
+          <div id="render-options" role="menu" aria-label="画面渲染方式" hidden>
+            <button role="menuitemradio" aria-checked="false" data-render-mode="d3d9"><span>DX9</span><span class="render-check" aria-hidden="true">✓</span></button>
+            <button role="menuitemradio" aria-checked="true" data-render-mode="d3d11"><span>DX11</span><span class="render-check" aria-hidden="true">✓</span></button>
+          </div>
+        </div>
+      </div>
+      <p>下次启动游戏时生效</p>
+    </div>
+<section id="startup-progress" class="startup-progress" aria-label="启动进度" hidden>
+      <div class="startup-heading" role="status"><strong id="startup-stage">准备启动</strong><b id="startup-percent">0%</b></div>
+      <progress id="startup-bar" max="100" value="0" aria-label="启动阶段进度"></progress>
+      <p id="startup-detail"></p>
+      <p id="startup-timings" hidden></p>
+      <div class="startup-meta"><span>阶段进度</span><span id="startup-elapsed"></span></div>
+    </section>
+<p id="operation-status" class="launch-operation" role="status" hidden></p>
+    <div class="operation-progress" id="operation-progress" hidden><i></i><button data-action="cancel">取消</button></div>
+  </section>
+
+  <div id="panel-layer" hidden>
+    <dialog id="system-dialog" class="settings-modal" tabindex="-1" aria-modal="true" aria-labelledby="system-title">
+      <header class="settings-header"><h2 id="system-title">系统设置</h2><button class="settings-close" data-panel-close aria-label="关闭系统设置">×</button></header>
+      <div class="settings-layout">
+        <nav class="settings-sidebar" aria-label="系统设置分页"><button class="selected" data-system-tab="general" aria-current="page">通用</button><button data-system-tab="client">客户端</button><button data-system-tab="wallpaper">背景</button><button data-system-tab="about">关于</button></nav>
+        <div class="settings-content">
+          <section data-system-page="general">
+            <h3>基础设置</h3>
+            <div class="setting-card"><div class="setting-row"><div><strong>本地单机模式</strong><small>启动器直接进入 S7 黎明之光本地版本</small></div><span class="setting-badge">已启用</span></div></div>
+            <h3>关闭设置</h3><div class="setting-card"><div class="setting-row"><div><strong>游戏运行时关闭窗口</strong><small>登录器最小化到系统托盘，保持游戏运行</small></div><span class="setting-badge">当前行为</span></div></div>
+          </section>
+          <section data-system-page="client" hidden><h3>游戏客户端</h3><div class="setting-card"><div class="setting-stack"><strong>客户端目录</strong><p id="settings-client-path" class="path-value"></p><div class="panel-actions"><button class="panel-button" data-action="browse">更改目录</button><button class="panel-button red" data-action="check">检查文件</button></div></div></div><p class="panel-hint">选择 DNF.exe 所在的目录。检查文件会核对当前客户端的版本与完整性。</p></section>
+          <section data-system-page="wallpaper" hidden>
+            <h3>背景设置</h3>
+            <div class="wallpaper-choices" role="group" aria-label="背景类型">
+              <button data-wallpaper="builtin" aria-pressed="true"><span class="wallpaper-symbol" aria-hidden="true">▷</span><strong>内置视频</strong><small>Special Harmony</small><span class="wallpaper-check" aria-hidden="true">✓</span></button>
+              <button data-wallpaper="custom" aria-pressed="false"><span class="wallpaper-symbol" aria-hidden="true">＋</span><strong>自定义视频</strong><small>播放你喜欢的动态壁纸</small><span class="wallpaper-check" aria-hidden="true">✓</span></button>
+              <button data-wallpaper="image" aria-pressed="false"><span class="wallpaper-symbol" aria-hidden="true">▧</span><strong>静态背景</strong><small>使用默认背景图片</small><span class="wallpaper-check" aria-hidden="true">✓</span></button>
+            </div>
+            <h3>自定义视频</h3>
+            <div class="setting-card"><div class="setting-stack"><strong id="wallpaper-file-name">尚未选择视频</strong><p id="wallpaper-file-path" class="path-value">选择本机视频文件作为背景</p><div class="panel-actions"><button class="panel-button red" data-panel-command="choose-video">选择视频…</button><span id="wallpaper-status" class="wallpaper-status"></span></div></div></div>
+            <p id="wallpaper-error" class="wallpaper-error" role="status" hidden></p>
+            <p class="panel-hint">支持 MP4、M4V、WebM，或 Wallpaper Engine 视频项目的 project.json。选择后立即应用；请保留视频原文件。</p>
+            <p class="panel-hint">音量与播放暂停可在窗口右上角调整。</p>
+          </section>
+          <section data-system-page="about" hidden><div id="about-brand" class="about-brand"><div class="about-mark">S7</div><h3>S7 本地登录器</h3><p id="settings-version"></p><p>原创本地单机发行版<span data-author-version></span></p><small>界面与服务端配置由本项目维护</small></div>
+            <div id="package-update-info" class="setting-card"><div class="setting-stack"><strong>在线更新</strong><p id="update-status" role="status">检查登录器与本地服务端的新版本</p><progress id="update-progress" max="100" hidden aria-label="更新下载进度"></progress><pre id="update-notes" style="white-space:pre-wrap;font:inherit;max-height:130px;overflow:auto" hidden></pre></div></div>
+            <section id="origin-view" hidden>
+              <h3>同步服务端最新代码</h3><button class="panel-button" data-action="sync-open">打开独立同步窗口</button>
+              <p class="origin-caption">当前 HEAD</p><div id="origin-head"></div>
+              <p id="origin-transition" class="origin-caption" hidden></p>
+              <p id="origin-stage" role="status"></p><progress id="origin-progress" max="100" hidden></progress>
+              <p id="origin-detail" class="origin-caption"></p>
+              <p class="origin-caption">访问 origin 可能需要代理/VPN，请确认 Git 也能通过该代理联网。</p>
+              <p class="origin-caption">按 origin 覆盖源码；本地改动先备份，存档与配置保留。</p>
+              <p id="origin-error" class="assist-error" role="alert" hidden></p>
+              <details id="origin-incoming" open><summary id="origin-incoming-title">待更新提交</summary><div id="origin-incoming-list" class="origin-list"></div></details>
+              <details id="origin-outgoing" hidden><summary id="origin-outgoing-title">本地独有提交</summary><div id="origin-outgoing-list" class="origin-list"></div></details>
+            </section>
+            <div id="origin-sync-actions" class="panel-actions" hidden><button class="panel-button" data-panel-command="origin-check">检查更新</button><button class="panel-button red" data-panel-command="origin-sync">同步并编译启动</button><button id="origin-cancel" class="panel-button" data-action="cancel" hidden>取消检查</button></div>
+            <div id="package-update-actions" class="panel-actions"><button class="panel-button" data-panel-command="update-check">检查更新</button><button class="panel-button" data-panel-command="update-download" disabled>下载更新</button><button class="panel-button red" data-panel-command="update-install" disabled>安装并重启</button><button id="update-cancel" class="panel-button" data-action="cancel" hidden>取消下载</button></div>
+            <p class="panel-hint">登录器与本地服务端一起更新，保留存档、已有配置和客户端资源。游戏运行时不可安装。</p>
+          </section>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="assist-dialog" class="settings-modal" tabindex="-1" aria-modal="true" aria-labelledby="assist-title">
+      <header class="settings-header"><h2 id="assist-title">GM 工具</h2><button class="settings-close" data-panel-close aria-label="关闭工具箱">×</button></header>
+      <div class="settings-layout">
+        <nav class="settings-sidebar" aria-label="工具箱分页"><button class="selected" data-assist-tab="gm" aria-current="page">GM 工具</button></nav>
+        <div class="settings-content">
+          <section data-assist-page="accounts" hidden>
+            <div class="section-heading"><h3>双开 / 多开</h3><button id="setting-multi" class="red-switch" role="switch" aria-checked="false" aria-label="允许多开" data-setting="multiClient"><span>OFF</span><i></i></button></div>
+            <p class="panel-hint first-hint">使用不同账号同时冒险。点击头像启动小号，主账号保持不变。</p>
+            <div class="setting-card account-card"><h3>点击账号进入游戏</h3><div id="alt-account-grid" class="alt-account-grid"></div></div>
+            <p class="panel-hint">最多保存 10 个本地小号。密码仅在当前 Windows 用户下加密保存；相同账号无法重复启动。</p>
+            <p id="assist-error" class="assist-error" role="alert"></p>
+          </section>
+          <section data-assist-page="rapid" hidden>
+            <div class="section-heading"><h3>按键连发</h3><button id="rapid-toggle" class="red-switch" role="switch" aria-checked="false" aria-label="按键连发"><span>OFF</span><i></i></button></div>
+            <div class="rapid-hotkey-row"><strong>开启 / 关闭热键（支持组合键）</strong><input id="rapid-hotkey" class="assist-input key-capture" readonly aria-label="连发开启关闭热键" placeholder="未使用" title="点击后按组合键，按 Esc 清空"></div>
+            <div class="rapid-table"><div class="rapid-heading"><span>连发按键列表</span><span>连发间隔（毫秒）</span><span>适用职业</span><button id="rapid-clear" class="text-button">清空</button></div><div id="rapid-rows"></div></div>
+            <button id="rapid-add" class="rapid-add">＋ 添加连发键位</button>
+            <p class="panel-hint">修改后自动保存。点击热键后按组合键，Esc 可清空；间隔为 10–999 毫秒。</p><p id="rapid-status" class="panel-hint"></p><p id="rapid-error" class="assist-error" role="alert"></p>
+          </section>
+          <section data-assist-page="dps" hidden>
+            <div class="section-heading dps-heading"><h3>开启 DPS 统计</h3><button id="dps-toggle" class="red-switch" role="switch" aria-checked="false" aria-label="DPS 统计"><span>OFF</span><i></i></button></div>
+            <div class="dps-colors" role="radiogroup" aria-label="DPS 颜色分配"><label><input type="radio" name="dps-color" value="byProfession" checked>按职业分配颜色</label><label><input type="radio" name="dps-color" value="byPlayerId">按玩家分配颜色</label><label><input type="radio" name="dps-color" value="uniform">相同颜色</label></div>
+            <p class="panel-hint">在游戏内显示平均伤害输出及队伍伤害占比，修改后自动保存。</p><p id="dps-status" class="panel-hint"></p><p id="dps-error" class="assist-error" role="alert"></p>
+          </section>
+          <section data-assist-page="gm">
+            <div class="section-heading"><h3>GM 工具</h3><span id="gm-ready-badge" class="setting-badge">等待客户端解析</span></div>
+            <div class="gm-client-card setting-card"><div><strong>当前客户端</strong><p id="gm-client-path">尚未选择客户端</p></div><div class="panel-actions"><button class="panel-button" data-action="browse">更换目录</button><button class="panel-button" data-action="check">重新解析</button></div></div>
+            <div class="gm-scan-card setting-card"><div class="gm-scan-glow"></div><div><strong id="gm-scan-status">选择客户端后自动解析 PVF、IM2 并查询 MySQL 角色名单</strong><small id="gm-scan-detail">资源索引和角色名单就绪后才会开放发放操作</small></div><span id="gm-scan-dot" class="gm-scan-dot"></span></div>
+            <div class="gm-form-card setting-card">
+              <div class="gm-form-grid"><label><span>目标角色</span><select id="gm-character" class="assist-input"><option value="">角色名单待加载</option></select></label><label><span>发放原因</span><input id="gm-reason" class="assist-input" maxlength="256" value="S7 本地 GM 发放" placeholder="会显示在邮件正文"></label></div>
+              <div class="gm-search-row"><input id="gm-search" class="assist-input" type="search" placeholder="搜索物品名称、ID 或路径（支持部分名称）"><select id="gm-category" class="assist-input"><option value="all">全部资源</option><option value="equipment">装备</option><option value="stackable">道具 / 材料</option></select><button class="panel-button" data-panel-command="gm-search">搜索物品</button></div>
+              <p id="gm-result-count" class="panel-hint">输入部分名称即可搜索，可用空格分隔多个关键词。</p><div id="gm-results" class="gm-results"><p class="gm-results-empty">选择类别或输入关键词，搜索客户端 PVF 资源。</p></div>
+              <div class="gm-form-grid"><label><span id="gm-selected-name">未选择物品</span><input id="gm-template" class="assist-input" readonly type="number" min="1" placeholder="从搜索结果中选择"></label><label><span>数量</span><input id="gm-count" class="assist-input" type="number" min="1" value="1" placeholder="堆叠数量"></label></div>
+              <div class="gm-form-grid"><label><span>点券</span><input id="gm-cera" class="assist-input" type="number" min="0" value="0"></label><label><span>金币</span><input id="gm-gold" class="assist-input" type="number" min="0" value="0"></label></div>
+              <div class="panel-actions gm-actions"><button class="panel-button red" data-panel-command="gm-mail">发送到角色邮箱</button><button class="panel-button" data-panel-command="gm-wallet">发送点券 / 金币</button></div>
+            </div>
+            <p class="panel-hint">支持离线投递：请求落盘保存，目标角色上线进入城镇后自动送达。服务端须启用 GM 权限。按名称搜索并选中物品后发送。装备、材料和普通道具会作为系统邮件附件投递，进入游戏后在邮箱领取；特殊时装、宠物和复杂礼包暂不开放。</p>
+            <p id="gm-error" class="assist-error" role="alert"></p>
+          </section>
+          <section data-assist-page="saves"><div class="section-heading"><h3>存档管理</h3><button class="text-button" data-panel-command="refresh-saves">刷新列表</button></div><div class="setting-card"><div class="setting-stack"><strong id="saves-summary">MySQL 整库一致备份</strong><p id="saves-path" class="path-value"></p><p id="saves-target" class="path-value"></p><p id="saves-problem"></p></div></div><div class="backup-table"><div class="backup-heading"><label><input type="checkbox" id="backup-all" hidden disabled>备份时间</label><span>大小</span><span>文件</span></div><div id="backup-rows"></div><p id="backup-empty" class="panel-empty" hidden>暂无备份，点击“备份存档”保存当前进度</p></div><div class="panel-actions"><button class="panel-button red" data-panel-command="backup">备份存档</button><button class="panel-button" data-panel-command="restore">隔离恢复演练</button><button class="panel-button" data-panel-command="configure-saves">选择维护配置</button><button class="panel-button" data-panel-command="open-saves">打开目录</button></div><p class="panel-hint">请先退出游戏并关闭本地服务端。备份包含全部本机账号；演练只写入页面显示的隔离空库，不切换当前玩家存档。</p></section>
+          <section id="mods-page" data-assist-page="resource-mods script-mods" hidden>
+            <div class="section-heading"><h3 id="mod-heading">资源 MOD</h3><div class="mod-toolbar"><button id="mod-folder" class="text-button">MOD 文件夹</button><button id="mod-help" class="text-button">操作说明</button><button id="mod-refresh" class="text-button">刷新</button></div></div>
+            <p id="mod-intro" class="panel-hint first-hint">将 .zip / .dnfmod 压缩包放入 MOD 文件夹，复制完成后点击刷新。拖动左侧手柄排序，越靠上优先级越高。</p>
+            <div class="mod-status-line"><span id="mod-state">已关闭</span><p id="mod-progress"></p></div><div id="mod-working" hidden></div><p id="mod-error" hidden role="alert"></p>
+            <p id="mod-library-errors" class="mod-library-errors" role="alert" hidden></p>
+            <div id="mod-missing"></div><div id="mod-packages" role="list" aria-label="MOD 优先级列表"></div>
+            <details id="mod-runtime" hidden><summary>假人运行与日志</summary><button id="mod-runtime-refresh" class="panel-button">刷新运行信息</button><button id="mod-runtime-export" class="panel-button">导出诊断</button><div id="mod-runtime-rows">启动本地服务后点击刷新。</div></details>
+            <p id="mod-empty" class="panel-hint">尚未添加 MOD。将 .zip / .dnfmod 压缩包放入 MOD 文件夹后点击刷新显示。</p>
+            <div class="mod-footer"><p id="mod-footer-hint">使用作者默认配置；点击每行的齿轮可自行设置。开关和顺序自动保存。<br>游戏运行时保存选择，退出后生效。PVF 变化后，下次启动自动准备缓存。</p><button id="mod-retry" class="panel-button red" hidden>重试</button></div>
+          </section>
+          <section data-assist-page="patches" hidden><div class="section-heading"><h3>内存补丁</h3><button class="text-button" data-panel-command="patch-defaults">恢复默认</button></div><p class="panel-hint first-hint">功能开关在下次启动游戏时生效。</p><div id="patch-rows" class="setting-card patch-rows"></div></section>
+          <section data-assist-page="logs" hidden><div class="section-heading"><h3>运行记录</h3><span id="logs-server-state" class="setting-badge">本地服务未启动</span></div><div class="logs-toolbar"><label><input type="checkbox" id="logs-details">显示明细</label><span>最近 200 条 · 完整内容见日志文件</span></div><pre id="panel-log" tabindex="0" aria-label="运行记录内容"></pre><div class="panel-actions"><button id="logs-server-toggle" class="panel-button" data-panel-command="toggle-server">启动服务</button><button class="panel-button red" data-panel-command="export-logs">导出诊断</button><button class="panel-button" data-panel-command="open-logs">打开日志目录</button><button class="panel-button" data-panel-command="clear-logs">清空显示</button></div></section>
+          <section data-assist-page="cache" hidden><h3>建立缓存</h3><div class="setting-card"><div class="setting-row"><div><strong>PVF 资源缓存</strong><small>预先建立物品索引，缩短后续启动与读取时间</small></div><span id="cache-state" class="setting-badge">未建立</span></div><div class="setting-stack"><span class="subtle-label">当前客户端</span><p id="cache-client" class="path-value"></p></div></div><div class="cache-instructions"><span>01</span><div><strong>选择客户端</strong><p>缓存与当前客户端版本对应</p></div><span>02</span><div><strong>检查并准备物品索引</strong><p>已有完整缓存直接复用，仅首次或资源变化时需要建立</p></div></div><div id="cache-progress" hidden><div class="cache-track"><i></i></div><p></p></div><div class="panel-actions"><button class="panel-button red" data-panel-command="cache">检查并准备缓存</button><button class="panel-button" data-action="cancel" id="cache-cancel" hidden>取消</button></div><p class="panel-hint">每次启动会校验并复用已有缓存；仅首次启动、资源或缓存格式变化、缓存缺损时才需要建立。完成后自动继续启动，也可在这里提前准备。新缓存就绪后自动清理已登记的旧缓存。</p></section>
+        </div>
+      </div>
+    <div id="mod-config" class="account-editor" role="dialog" aria-modal="true" aria-labelledby="mod-config-title" hidden>
+      <div class="mod-config-box"><header class="settings-header"><h2 id="mod-config-title">MOD 配置</h2><button id="mod-config-x" class="settings-close" aria-label="关闭 MOD 配置">×</button></header>
+        <div class="mod-config-body"><p id="mod-config-description" class="panel-hint"></p><div id="mod-config-rows"></div></div>
+        <div id="mod-help-content" class="mod-config-body" hidden>
+          <nav class="mod-help-tabs" aria-label="MOD 说明分类"><button data-mod-help-tab="use" aria-selected="true">安装与使用</button><button data-mod-help-tab="make" aria-selected="false">制作与打包</button><button data-mod-help-tab="config" aria-selected="false">配置与 PVF</button></nav>
+          <div data-mod-help-kind="resource"><section data-mod-help-page="use">
+            <h3>拖入压缩包，开启即可使用</h3>
+            <ol><li>点击「资源文件夹」，把 <code>.zip</code> 或 <code>.dnfmod</code> 放进去，放入 <code>Mods/Resources/</code>，无需解压。复制完成后点击刷新，大包首次校验需要一些时间。</li><li>新 MOD 默认关闭。打开右侧开关后，使用作者的默认组件；点击每行的齿轮，可单独选择组件、保存或恢复默认。</li><li>拖动左侧手柄调整顺序，越靠上优先级越高。相同文件、NPK 内部资源或 PVF 同一字段发生覆盖时，上方 MOD 优先。</li></ol>
+            <h3>自行添加喜欢的 MOD</h3>
+            <p>登录器不内置或附带 MOD。文件夹为空时，列表也为空。更新 MOD 时请替换旧版本，不要同时放入相同 ID 的两个版本。</p>
+            <h3>更新、停用与恢复</h3>
+            <p>更新时替换旧压缩包，作者保持 ID 不变即可保留配置。卸载前先关闭 MOD，等待恢复完成，再移走压缩包或包文件夹并点击刷新，登录器会清理不再使用的 MOD 缓存。仅关闭时保留包缓存，方便重新开启；组件配置和排序保持。游戏运行时先保存选择，退出所有游戏窗口后生效；PVF 变化后，下次启动自动建立缓存。</p>
+            <p>请保留客户端的 <code>.dnf115-mods/</code> 恢复目录。停用物品或地图 MOD 前，先收回对应自定义物品、离开自定义地图。</p>
+          </section>
+          <section data-mod-help-page="make" hidden>
+            <h3>一个 MOD，一个 ZIP 压缩包</h3>
+            <p>参考登录器 <code>ModExamples/configurable-demo/</code> 中的完整示例。复制示例制作新 MOD 时，要更换为自己的唯一 ID。示例仅供作者参考，不自动安装或启用。</p>
+            <pre>my-mod/
+  mod.json
+  payload/
+    my-mod.npk</pre>
+            <ol><li>准备资源文件，并在 <code>mod.json</code> 中登记每个资源属于哪个组件。</li><li>使用 UTF-8 保存 JSON。<code>source</code> 相对 MOD 根目录，<code>target</code> 相对客户端，路径用 <code>/</code>。</li><li>选中 <code>mod.json</code> 和资源一起压缩成 ZIP，可把后缀改为 <code>.dnfmod</code>。配置放在压缩包根目录，或唯一的一层包目录内。</li><li>拖入 MOD 文件夹，在测试存档中验证各组件、排序、关闭与恢复，再提供给玩家。</li></ol>
+            <h3>资源文件怎么填写</h3>
+            <p><code>files</code> 的每项需要 <code>component、source、target、size、sha256</code>。其中 size 是文件字节数，sha256 是 64 位小写文件摘要。可用 PowerShell 获取：</p>
+            <pre>(Get-Item -LiteralPath './payload/my-mod.npk').Length
+(Get-FileHash -LiteralPath './payload/my-mod.npk' -Algorithm SHA256).Hash.ToLowerInvariant()</pre>
+            <p>支持 <code>ImagePacks2/*.npk</code>、<code>SoundPacks/*.npk</code> 及 <code>Video/Character/</code>、<code>Stream/Video/</code> 下的 BK2。NPK 使用独立文件名；已有视频会备份后替换，视频缓存目录也支持新增缓存。关闭时恢复原件或移除本 MOD 新增且未被修改的缓存。RAR、7z、JAR 不能直接放入。</p>
+          </section>
+          <section data-mod-help-page="config" hidden>
+            <h3>让玩家自行选择组件</h3>
+            <pre>{
+  "schema": 1, "client": "115CN", "kind": "resource",
+  "id": "my-mod", "name": "我的 MOD", "version": "1.0.0",
+  "author": "作者名", "description": "功能说明",
+  "components": [
+    { "id": "appearance", "title": "外观资源",
+      "description": "组件说明", "defaultSelected": true },
+    { "id": "optional", "title": "可选效果", "defaultSelected": false }
+  ],
+  "files": [], "pvf": []
+}</pre>
+            <p>这是配置骨架，需继续填写 files 或 pvf 才会修改游戏内容。每个操作的 <code>component</code> 对应组件 ID。<code>defaultSelected</code> 决定初次勾选，不会自动开启整个 MOD。</p>
+            <p>MOD 和组件 ID 使用小写字母、数字、<code>-</code>、<code>_</code>，最多 64 字符；发布更新时保持 ID 不变。组件的 <code>requires</code> 指定本包依赖，<code>exclusiveGroup</code> 表示同组只能选一项；包级 <code>requires / conflicts</code> 填其他 MOD 的 ID。</p>
+            <h3>扩展物品和地图</h3>
+            <p><code>pvf</code> 每项填写 <code>component、source、path、mode</code>。path 是 PVF 内小写路径；mode 支持 <code>add</code> 新增、<code>replace</code> 整份替换、<code>merge</code> 合并 lst/str、<code>patch</code> 修改指定标签。</p>
+            <p>新增物品需同时提供 stk/equ 和对应列表；地图需提供 map、列表及所需入口引用。ID 要核对当前 PVF，功能不会自动分配 ID 或添加服务端尚未支持的玩法。</p>
+            <p>完整字段、标签补丁示例与合并规则见 <code>ModExamples/README.md</code>。当前配置提供组件开关，不运行包内程序、DLL 或脚本，也不提供任意数值输入表单。</p>
+          </section>
+          </div>
+          <div data-mod-help-kind="script" hidden>
+            <section data-mod-help-page="use">
+              <h3>安装假人与事件 MOD</h3>
+              <ol><li>点击「脚本文件夹」，将包目录、.zip 或 .dnfmod 放入 <code>Mods/Scripts/</code>。复制完成后点击刷新，新包默认关闭。</li><li>打开开关使用作者默认组件；齿轮用于配置。顺序越靠上优先级越高，仅调整脚本 MOD 的顺序。</li><li>游戏运行时保存选择，退出所有游戏窗口后应用；下次启动本地服务加载脚本。</li></ol>
+              <p>脚本 MOD 管理假人 Lua 行为和服务端事件奖励。PVF、图片、声音和视频请放到资源 MOD；旧 Mods 目录中的单一类型包仍会按内容归类。</p>
+              <h3>停用与更新</h3><p>保持包 ID 和组件 ID 不变可保留配置。先停用并等待应用，再移走文件并点击刷新，不再使用的 MOD 缓存会自动清理，配置保留。停用事件奖励只停止后续发放，已经发放的奖励保留。请勿手动删除 .dnf115-mods，当前使用内容的恢复备份仍需保留。</p>
+            </section>
+            <section data-mod-help-page="make" hidden>
+              <h3>脚本 MOD 包结构</h3><pre>my-script-mod/
+  mod.json
+  behaviors/
+    town.lua</pre>
+              <p>在 mod.json 声明 <code>kind: "script"</code>，只填写 <code>server</code>，不填写 files / pvf 资源操作。假人示例见 <code>ModExamples/robot-town/</code>，事件奖励见 <code>ModExamples/server-milestones/</code>。</p>
+              <p>假人使用 server.apiVersion 3，包内自带角色资料、外观、库存及 Lua 行为。资料库使用 kind: "library"，可被多个脚本 MOD 依赖。将包内文件一起压缩为 .dnfmod，清单位于压缩包根目录或唯一一层目录。</p>
+              <h3>依赖与优先级</h3><p>需要配套 PVF 时单独制作资源包，用 requires 声明其 ID。相同 conflictKey 的事件规则由列表上方优先；更新版本不会使同一角色、同一规则重复领取奖励。</p>
+            </section>
+            <section data-mod-help-page="config" hidden>
+              <h3>生命周期与事件</h3><p>支持 <code>Enter / Start / Update / Exit / Destroy</code>，并兼容 <code>Destory</code> 拼写。聊天和组队事件可驱动假人的响应、入队跟随与离队日常行为。</p>
+              <p>支持聊天、移动、跟随、换装、跨区域、计时、广播和持久存储。交易或赠送需要单独勾选权限；更新包内容后须重新确认。可在本页查看假人运行状态、日志和停用数据。</p>
+              <p>城镇示例：robot-town；资料库：robot-library；交易与赠送：robot-merchant。完整接口见 <code>ROBOT_LUA_V2_115CN.md</code>。当前验收仅开放城镇行为，进入副本选择前假人离队留城。</p>
+              <h3>组件与战斗接口</h3><p>齿轮中可选择作者声明的组件，保存后生效。组件和包 ID 更新时保持不变。战斗选择接口保留 1（原生 AI）和 2（自定义）；当前独立假人的原生战斗仍未接通，自定义战斗在本地不开放。</p>
+            </section>
+          </div>
+        </div>
+        <div id="mod-help-actions" class="mod-config-actions" hidden><button id="mod-help-close" class="panel-button red">知道了</button></div>
+        <div class="mod-config-actions"><button id="mod-defaults" class="panel-button">恢复默认</button><button id="mod-config-cancel" class="panel-button">取消</button><button id="mod-config-save" class="panel-button red">保存</button></div>
+      </div>
+    </div>
+    <div id="save-account-restore" class="account-editor" role="dialog" aria-modal="true" aria-labelledby="save-account-restore-title" hidden>
+      <div class="account-editor-box"><header class="settings-header"><h2 id="save-account-restore-title">恢复存档中的账号</h2><button class="settings-close" data-panel-command="cancel-account-restore" aria-label="关闭账号恢复">×</button></header>
+        <div class="save-account-body"><p id="restore-source" class="panel-hint"></p>
+          <label>来源账号<select id="restore-account-select" class="assist-input" aria-label="备份中的来源账号"></select></label>
+          <label>目标账号<input id="restore-account-name" class="assist-input" maxlength="10" inputmode="numeric" aria-label="恢复到本地的目标账号"></label>
+          <label id="restore-account-password-row" hidden>新密码<input id="restore-account-password" class="assist-input" type="password" maxlength="64" autocomplete="new-password" placeholder="设置 4~64 位密码，无需原密码" aria-label="恢复后的新密码"></label>
+          <p id="restore-account-hint" class="panel-hint">选择备份中的来源账号，再填写要恢复到的本地目标账号。</p>
+          <div id="restore-character-list" class="restore-character-list"></div>
+          <p id="restore-account-error" class="assist-error" role="alert"></p>
+          <div class="panel-actions"><button class="panel-button red" data-panel-command="restore-account" disabled>恢复并加入双开</button><button class="panel-button" data-panel-command="cancel-account-restore">取消</button></div>
+          <details class="restore-options"><summary>恢复范围与其他选项</summary><p id="restore-scope" class="panel-hint"></p><p class="panel-hint">只想导入账号时无需使用下面的选项。整份恢复会替换当前所有账号。</p><button class="panel-button" data-panel-command="restore-whole">整份恢复…</button></details>
+        </div>
+      </div>
+    </div>
+    <div id="account-editor" class="account-editor" role="dialog" aria-modal="true" aria-labelledby="account-editor-title" hidden>
+      <div class="account-editor-box"><header class="settings-header"><h2 id="account-editor-title">添加小号</h2><button id="account-cancel-x" class="settings-close" aria-label="关闭添加小号">×</button></header>
+      <form id="account-form" autocomplete="off"><p class="account-type">本地账号</p><label>账号<input id="alt-account" class="assist-input" maxlength="10" inputmode="numeric" placeholder="请输入本地账号" required></label><label>密码<input id="alt-password" class="assist-input" type="password" maxlength="64" placeholder="请输入密码" autocomplete="new-password" required></label><label>备注<input id="alt-name" class="assist-input" maxlength="20" placeholder="可选，例如：材料小号"></label><p id="account-error" class="assist-error" role="alert"></p><div class="panel-actions"><button id="account-save" class="panel-button red" type="submit">保存</button><button id="account-cancel" class="panel-button" type="button">取消</button></div></form></div>
+    </div>
+    </dialog>
+  </div>
+  <footer class="author-credit">DNF · 黎明之光 · S7<span data-author-version></span></footer>
+  <div id="toast" role="status" hidden></div>
+</main>
+<dialog id="news-dialog" class="news-reader" aria-label="更新公告">
+  <header><span>资讯中心</span><i></i><strong id="news-heading">更新公告</strong><div class="news-fonts"><span>字号</span><button data-reading-size="16" aria-label="小字号">小</button><button data-reading-size="18" aria-label="中字号" aria-pressed="true">中</button><button data-reading-size="21" aria-label="大字号">大</button></div><button id="news-close" aria-label="关闭公告" autofocus>×</button></header>
+  <div class="news-reader-body"><aside><h3 id="news-directory-heading">公告目录</h3><nav id="news-versions" aria-label="公告目录"></nav></aside><div class="news-reader-content"><iframe id="news-article" title="更新公告正文" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe><p id="news-empty" hidden></p><footer><button id="news-previous">← 上一篇公告</button><button id="news-next">下一篇公告 →</button></footer></div></div>
+</dialog>
+
+</body>
+</html>

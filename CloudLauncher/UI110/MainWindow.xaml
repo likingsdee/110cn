@@ -1,0 +1,194 @@
+<Window x:Class="DNF110.CloudLauncher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DNF110 云服登录器" Width="1024" Height="589"
+        MaxWidth="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Width}"
+        MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei" FontSize="14"
+        Background="#0B091B" Icon="Assets/launcher.ico" KeyDown="Window_KeyDown">
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+        <Grid x:Name="Root" Width="1200" Height="690" ClipToBounds="True">
+            <!-- 110CN 原厂暗金背景与角色立绘 -->
+            <Image Source="Assets/Native/winbg.png" IsHitTestVisible="False" />
+            <Image Source="Assets/Native/gamerole.png" Width="480" Height="624"
+                   HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5,6,0,0" IsHitTestVisible="False" />
+
+            <!-- 顶栏可拖拽区域 -->
+            <Grid Height="106" VerticalAlignment="Top" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <StackPanel Margin="501,43,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+                    <TextBlock Text="DNF110" FontFamily="Georgia" FontSize="33" FontWeight="Bold" Foreground="#E2D3B2" />
+                    <TextBlock Text="云服直连登录器" Foreground="#A5A5B7" FontSize="13" Margin="1,7,0,0" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="690,54,0,0">
+                    <Button x:Name="CheckServerButton" Content="检查服务器" Click="CheckServerButton_Click" Margin="0,0,8,0" />
+                    <Button x:Name="SettingsButton" Content="设置" Click="SettingsButton_Click" />
+                </StackPanel>
+            </Grid>
+            <Button x:Name="UpdateButton" Content="检查更新" Click="UpdateButton_Click"
+                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="690,87,0,0" />
+
+            <!-- 右侧登录底板、Logo 与原厂窗口控制按钮 -->
+            <Image Source="Assets/Native/aside-bg.png" Width="329" Height="608"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,27,12,0" IsHitTestVisible="False" />
+            <Image Source="Assets/Native/dnf-logo.png" Width="149" Height="103"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,105,0" IsHitTestVisible="False" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0">
+                <Button Width="29" Height="29" Padding="0" Click="MinimizeButton_Click" AutomationProperties.Name="最小化">
+                    <Image>
+                        <Image.Style>
+                            <Style TargetType="Image">
+                                <Setter Property="Source" Value="{StaticResource MinimizeNormal}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                        <Setter Property="Source" Value="{StaticResource MinimizeHover}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsPressed, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                        <Setter Property="Source" Value="{StaticResource MinimizePressed}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Image.Style>
+                    </Image>
+                </Button>
+                <Button Width="29" Height="29" Padding="0" Click="CloseButton_Click" AutomationProperties.Name="关闭登录器">
+                    <Image>
+                        <Image.Style>
+                            <Style TargetType="Image">
+                                <Setter Property="Source" Value="{StaticResource CloseNormal}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                        <Setter Property="Source" Value="{StaticResource CloseHover}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsPressed, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                        <Setter Property="Source" Value="{StaticResource ClosePressed}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Image.Style>
+                    </Image>
+                </Button>
+            </StackPanel>
+
+            <!-- 右侧：账号登录与注册 -->
+            <StackPanel Width="236" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,152,58,0">
+                <TextBlock Text="账号登录" FontSize="20" Foreground="#DDD9D2" HorizontalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,26">
+                    <Ellipse x:Name="ServerDot" Width="6" Height="6" Fill="#A19B8E" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="ServerText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="216" />
+                </StackPanel>
+                <Label Content="账号（3~32位字母/数字/下划线）" Target="{Binding ElementName=AccountInput}" Padding="0,0,0,7" Foreground="#BFC0CD" FontSize="12.5" />
+                <TextBox x:Name="AccountInput" MaxLength="32" AutomationProperties.Name="账号" TextChanged="AccountInput_TextChanged" KeyDown="Input_KeyDown" />
+                <Label Content="密码（8~128位字符）" Target="{Binding ElementName=PasswordInput}" Padding="0,16,0,7" Foreground="#BFC0CD" FontSize="12.5" />
+                <PasswordBox x:Name="PasswordInput" MaxLength="128" AutomationProperties.Name="密码" KeyDown="Input_KeyDown" />
+                <Grid Margin="0,15,0,22">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="RememberAccountCheck" Content="记住账号" IsChecked="True" Click="RememberAccount_Click" />
+                        <CheckBox x:Name="RememberPasswordCheck" Content="记住密码" Margin="10,0,0,0" Click="RememberPassword_Click" />
+                    </StackPanel>
+                    <Button x:Name="RegisterButton" Content="注册账号" Foreground="{StaticResource GoldBrush}" HorizontalAlignment="Right" Padding="0,3" Click="RegisterButton_Click" />
+                </Grid>
+                <Button x:Name="StartButton" Content="登录游戏" Style="{StaticResource NativeLoginButton}" Click="StartButton_Click" IsDefault="True" AutomationProperties.Name="登录游戏" />
+                <Border Height="1" Background="#454357" Margin="0,24,0,17" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="游戏目录" FontSize="12" Foreground="#9293A8" />
+                        <TextBlock x:Name="ClientPathText" Text="请选择 DNF.exe 所在目录" FontSize="12" Foreground="#C1C0CE" TextTrimming="CharacterEllipsis" Margin="0,6,8,0" />
+                    </StackPanel>
+                    <Button x:Name="BrowseButton" Grid.Column="1" Content="选择" Padding="9,7" VerticalAlignment="Center" Click="BrowseButton_Click" />
+                </Grid>
+            </StackPanel>
+
+            <!-- 中间：版本信息与客户端环境 -->
+            <Grid HorizontalAlignment="Left" VerticalAlignment="Top" Margin="501,179,0,0" Width="319">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button Grid.Row="0" x:Name="JarButton" Content="冒险助手" Style="{StaticResource QuietButton}"
+                        HorizontalAlignment="Right" Click="JarButton_Click" ToolTip="在游戏中按 ~ 呼出助手，可批量开罐或分解背包装备" />
+                <TextBlock Grid.Row="0" HorizontalAlignment="Left" Text="110CN 云服公告" FontSize="21" Foreground="#D5C7A7" />
+                <Grid Grid.Row="1" Margin="0,16,0,18" Height="5">
+                    <Rectangle Height="1" Fill="#777184" VerticalAlignment="Center" />
+                    <Rectangle Width="5" Height="5" Fill="#B0A38C" HorizontalAlignment="Left" RenderTransformOrigin="0.5,0.5">
+                        <Rectangle.RenderTransform>
+                            <RotateTransform Angle="45" />
+                        </Rectangle.RenderTransform>
+                    </Rectangle>
+                </Grid>
+
+                <!-- 客户端环境状态卡（仅检测与移出 ACE，绝不触碰 DNF.exe） -->
+                <Border Grid.Row="2" Background="#66141126" BorderBrush="#48425E" BorderThickness="1" Padding="12,10" Margin="0,0,0,16">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                            <Ellipse x:Name="ClientDot" Width="7" Height="7" Fill="#A19B8E" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock x:Name="ClientSummaryText" Text="尚未选择客户端目录" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock x:Name="ClientDetailText" Text="请选择包含 DNF.exe 与 Script.pvf 的 110CN 客户端目录。" FontSize="12" Foreground="#A8A3B8" TextWrapping="Wrap" LineHeight="19" />
+                        <StackPanel x:Name="AceActionPanel" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                            <Button x:Name="RemoveAceButton" Content="一键移出 ACE" Style="{StaticResource SubtleOutlineButton}" Margin="0,0,8,0" Click="RemoveAceButton_Click" />
+                            <Button x:Name="RestoreAceButton" Content="还原 ACE 备份" Style="{StaticResource SubtleOutlineButton}" Click="RestoreAceButton_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 版本特性列表 -->
+                <StackPanel Grid.Row="3" Margin="0,0,0,14">
+                    <Grid Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <TextBlock Text="·" Foreground="{StaticResource GoldBrush}" />
+                        <TextBlock Grid.Column="1" Text="全 110 级版本内容：弓箭手新职业、105/110 装备成长与装备库、自定义词条与贴膜。" Foreground="#D1CDDB" FontSize="13" TextWrapping="Wrap" LineHeight="21" />
+                    </Grid>
+                    <Grid Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <TextBlock Text="·" Foreground="{StaticResource GoldBrush}" />
+                        <TextBlock Grid.Column="1" Text="全军团与团本开放：伊斯大陆四小龙、次元回廊、幽暗岛、机械崛起开战与巴卡尔攻坚战。" Foreground="#D1CDDB" FontSize="13" TextWrapping="Wrap" LineHeight="21" />
+                    </Grid>
+                    <Grid Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <TextBlock Text="·" Foreground="{StaticResource GoldBrush}" />
+                        <TextBlock Grid.Column="1" Text="原生直连架构：无 DLL 注入、零转发延迟，启动游戏后可随时关闭登录器。" Foreground="#D1CDDB" FontSize="13" TextWrapping="Wrap" LineHeight="21" />
+                    </Grid>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <TextBlock Text="·" Foreground="{StaticResource GoldBrush}" />
+                        <TextBlock Grid.Column="1" Text="首次游玩请在右侧输入账号密码，点击金色“注册账号”，注册成功后点“登录游戏”。" Foreground="#D1CDDB" FontSize="13" TextWrapping="Wrap" LineHeight="21" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Grid.Row="4" Orientation="Horizontal">
+                    <CheckBox x:Name="AutoUpdateCheck" Content="自动检查更新" FontSize="12" IsChecked="True" Margin="0,0,14,0" />
+                    <CheckBox x:Name="CloseAfterLaunchCheck" Content="启动后关闭" FontSize="12" Margin="0,0,14,0" />
+                    <CheckBox x:Name="ShowDpsCheck" Content="DPS 统计" FontSize="12" ToolTip="窗口模式下按击杀更新队伍伤害，关闭登录器后仍显示" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 底部状态与进度条 -->
+            <Grid Height="54" VerticalAlignment="Bottom" Margin="32,0,32,4">
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition Height="2" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" Text="请选择游戏目录，然后注册或登录账号" Foreground="#BEBACD" FontSize="13" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="0,0,25,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CancelButton" Content="取消操作" Click="CancelButton_Click" Visibility="Collapsed" Margin="0,0,16,0" />
+                    <TextBlock x:Name="LauncherVersionText" Text="DNF110 v1.0.0" Foreground="#6C687D" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+                <ProgressBar x:Name="ProgressBar" Grid.Row="1" Grid.ColumnSpan="2" Height="2" BorderThickness="0"
+                             Background="Transparent" Foreground="#C9B47F" IsIndeterminate="False" Visibility="Collapsed" />
+            </Grid>
+        </Grid>
+    </Viewbox>
+</Window>

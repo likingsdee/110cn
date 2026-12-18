@@ -1,0 +1,76 @@
+# Dedicated config: do not include the distribution's sites-enabled/default.
+user @@NGINX_USER@@;
+worker_processes 1;
+pid /run/dnf100-gm-public/nginx.pid;
+error_log syslog:server=unix:/dev/log,facility=local6,tag=gm_public warn;
+events { worker_connections 256; }
+http {
+    server_tokens off;
+    default_type application/octet-stream;
+    # Omit query strings, credentials, headers and response bodies from access logs.
+    log_format gm_public '$remote_addr $request_method $uri $status $body_bytes_sent';
+    access_log syslog:server=unix:/dev/log,facility=local6,tag=gm_public,nohostname gm_public;
+    client_body_temp_path /var/lib/dnf100-gm-public/body;
+    proxy_temp_path /var/lib/dnf100-gm-public/proxy;
+    limit_req_zone $binary_remote_addr zone=gm_public_requests:1m rate=10r/s;
+    limit_conn_zone $binary_remote_addr zone=gm_public_connections:1m;
+    map $http_host $gm_public_host_ok {
+        default 0;
+@@HOST_ENTRIES@@
+    }
+    map $http_origin $gm_public_origin_ok {
+        default 0;
+        "" 1;
+        "@@PUBLIC_ORIGIN@@" 1;
+    }
+    map $http_origin $gm_public_upstream_origin {
+        default "http://127.0.0.1:17871";
+        "" "";
+    }
+    server {
+        listen @@PUBLIC_PORT@@ ssl default_server;
+        server_name @@PUBLIC_IP@@;
+        ssl_certificate /etc/dnf100-gm-public/server.crt;
+        ssl_certificate_key /etc/dnf100-gm-public/server.key;
+        ssl_protocols @@TLS_PROTOCOLS@@;
+        ssl_session_cache shared:gm_public_tls:1m;
+        ssl_session_timeout 10m;
+        ssl_session_tickets off;
+        if ($gm_public_host_ok = 0) { return 403; }
+        if ($gm_public_origin_ok = 0) { return 403; }
+        auth_basic "DNF100 GM";
+        auth_basic_user_file /etc/dnf100-gm-public/htpasswd;
+        client_max_body_size 8k;
+        client_body_timeout 10s;
+        client_header_timeout 10s;
+        keepalive_timeout 15s;
+        send_timeout 15s;
+        limit_req zone=gm_public_requests burst=30 nodelay;
+        limit_req_status 429;
+        limit_conn gm_public_connections 10;
+        limit_conn_status 429;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        location / {
+            proxy_pass http://127.0.0.1:17871;
+            proxy_http_version 1.1;
+            proxy_set_header Host "127.0.0.1:17871";
+            proxy_set_header Origin $gm_public_upstream_origin;
+            proxy_set_header Authorization "";
+            proxy_set_header Connection "";
+            proxy_set_header Forwarded "";
+            proxy_set_header X-Forwarded-Host "";
+            proxy_set_header X-Forwarded-Proto "";
+            proxy_set_header X-Forwarded-For "";
+            # X-GM-Token remains an end-to-end request header.
+            proxy_connect_timeout 3s;
+            proxy_read_timeout 60s;
+            proxy_send_timeout 15s;
+            proxy_buffering off;
+            proxy_hide_header Cache-Control;
+            proxy_hide_header X-Content-Type-Options;
+        }
+    }
+}

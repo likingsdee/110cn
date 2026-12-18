@@ -1,0 +1,31 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 907,
+      "name_cn": "装备徽章镶嵌或替换",
+      "name_en": "ENUM_CMDPACKET_USE_EMBLEM_FOR_EQUIPMENT",
+      "domain": "inventory_assets",
+      "logical_len": "8 + 7*n B; n=U8@6, 1..2; Khazad 8B aligned",
+      "expects_ack": 1,
+      "client_rvas": ["0x5591540", "0x55918f2", "0x55919d5", "0x55919f2"],
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EquipmentCraft.cs::EquipmentEmblemHandler",
+      "wire_layout": "U16LE targetSlot + U32LE equipmentTemplate + U8 n + n*(U16LE sourceBagSlot + U32LE emblemTemplate + U8 socketIndex) + U8 isCarried at 7+7*n. isCarried=0 -> native list 3 worn; isCarried=1 -> ordinary main bag list 0.",
+      "notes": "请求按目标容器、槽位和模板三项核对。穿戴目标成功后发 N14 list=3 单条 188B 装备刷新，再发 ACK907 和 N13 背包刷新。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B：RVA 0x55915dd..0x55915e2取得目标栏，0x55919d5..0x55919f2写 U8(targetList!=3)。2026-11-30 云端 07:46:17 UTC C907 实包 1300837BFA05022A01DE4C2600002A01DE4C26000100，线上装备资产与实际110CN PVF交叉核对。"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x55919d5",
+      "name": "dnf110_write_emblem_carried_flag_55919d5",
+      "domain": "inventory_assets",
+      "summary_cn": "徽章请求共同尾字段写入段，cmp dword [rsp+0x30],3；相等时写0，否则写1。C907 按0识别穿戴栏、按1识别主背包。",
+      "key_offsets": "[rsp+0x30]=原生目标栏，RVA 0x55919d5 比较 3，0x55919e4 cmove，0x55919f2 call U8 writer",
+      "related_opcodes": ["C907"],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B；objdump PE64 有界反汇编及线上 C907 实包尾值 0。"
+    }
+  ]
+}

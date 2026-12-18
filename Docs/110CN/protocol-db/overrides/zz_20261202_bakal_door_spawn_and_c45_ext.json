@@ -1,0 +1,36 @@
+{
+  "functions": [
+    {
+      "rva": "0x49f21b0",
+      "name": "PackMoveMapOption18B",
+      "module": "DungeonRoomManager (C45 生产)",
+      "domain": "dungeon_combat",
+      "summary": "与 UnpackN29MoveMapOption18B(0x4a016c0) 严格互逆的 18B ST_MOVE_MAP_OPTION 打包器：C45 尾段(0x39f1d82..0x39f1dda) 将过门方向 r13b (+4 dir1) 与自定义落地坐标 (+6..+17 spawnXYZ/widthXYZ) 打包写入 C45 +100..+117。",
+      "related_packets": "C45, N29",
+      "key_offsets": "+0=moveType(u8), +1=fadeFlag(u8), +4=dir1(i8,0xFF->5), +5=dir2(i8,0xFF->5), +6..+11=spawnXYZ(3*i16,-1默认), +12..+17=widthXYZ(3*i16)",
+      "verified_source": "110CN DNF.exe RVA 0x49f21b0 / 0x39f1d82..0x39f1dda 静态反汇编"
+    },
+    {
+      "rva": "0x49f6e0b",
+      "name": "CNRDMap::PlaceFirstRoomSpawn",
+      "module": "DungeonRoomManager (首房出生落位)",
+      "domain": "dungeon_combat",
+      "summary": "跨副本进入首房(previousRoom==NULL)的角色落位逻辑：先调 0x39e18a0 取目标 .map 默认出生点，再检查 N29 +13..+30 解包后的 [mgr+0xb74/+0xb78/+0xb7c] (spawnX/Y/Z != -1) 与 [mgr+0xb80/+0xb84/+0xb88] (widthX/Y/Z > 0) 覆写角色坐标；若服务端未将 C2061 的 spawnX/Y/widthX/Y 写入首房 N29 RoomExtension，人物将退回目标房默认出生点(如最右边)。",
+      "related_packets": "C2061, N29",
+      "key_offsets": "0x49f6eb9 [r13+0xb74]=spawnX, 0x49f6ec9 [r13+0xb80]=widthX, 0x49f6ee8 [r13+0xb78]=spawnY, 0x49f6ef8 [r13+0xb84]=widthY",
+      "verified_source": "110CN DNF.exe RVA 0x49f6e0b..0x49f6f44 & 0x11fdcc8..0x11fdd10 静态反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_door_spawn_and_c45_room_extension_passthrough",
+      "domain": "bakal_legion",
+      "title": "巴卡尔跨图过门 C2061 门坐标落位与同副本 C45 18B RoomExtension 透传铁律",
+      "sequence_notes": "1) 巴卡尔跨副本过门(如营地/走廊/节点间上下左右门)由 DNF.exe 0x11fdcc8->0x58efb00 读取 PVF [move dungeon info] 8 字段并发送 C2061(dungeonId, diff, startRoomX, startRoomY, spawnX, spawnY, widthX, widthY)。服务端 HandleDirectMoveAsync 在实际落入首房 (Room.X, Room.Y) 与客户端请求 (req.StartRoomX, req.StartRoomY) 完全一致且坐标非全 0 时，调用 Client110DungeonPackets.BuildRoomExtensionForSpawn 打包 18B ST_MOVE_MAP_OPTION 写入队长与跟随队友首房 N29 +13..+30，供客户端 0x49f6eb9 精确落位至对应门前；若触发死房规避/冰龙直达(1,1)/正殿改房或全 0 坐标则自动回退 DefaultRoomExtension。2) 同副本过门 C45(0x39f1d82..0x39f1dda) 在 +100..+117 携带 18B ST_MOVE_MAP_OPTION，服务端 Client110DungeonModule.Flow 与 Client110BakalRaidModule(自身/独立切房队友广播/非独立切房全队同步)均须原样透传至 N29 +13..+30。",
+      "pitfalls": "1) 丢弃 C2061 的 SpawnPixelX/Y/WidthX/Y 会导致客户端首房 N29 收到 spawnX/Y=-1，走 0x49f6e84->0x39e18a0 回落目标图默认出生点(常见表现为从下面门走出却落到下个房间的最右边)。2) 若对已被服务端重定向改房的 C2061 强套旧房间像素坐标会导致落点越界/卡墙，必须校验 actualRoom==(req.StartRoomX, req.StartRoomY)。",
+      "related_packets": "C2061, C45, N29",
+      "related_rvas": "0x58efb00, 0x11fdd10, 0x4a016c0, 0x49f21b0, 0x49f6e0b, 0x39f1d82",
+      "verified_source": "110CN DNF.exe RVA 0x4a016c0/0x49f21b0/0x49f6e0b/0x11fdd10 + Client110DungeonPackets.cs + Client110DungeonModule.Flow.cs + Client110BakalRaidModule.Coordinator.Battle.cs + Client110BakalRaidTests.cs"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+Server/tests/Serve100.Tests/Fixtures/** -text
+
+# Preserve the exact bytes recorded by the matched resource manifest.
+Server/Data/channel_info.etc -text -diff -merge -filter
+Server/Data/Pvf/Script.pvf -text -diff -merge -filter
+Server/Data/Pvf/sk.dat -text -diff -merge -filter
+Server/Data/Pvf/Client100Profile.json -text -diff -merge -filter

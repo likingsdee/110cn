@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><ServerGarbageCollection>true</ServerGarbageCollection>
+    <TieredCompilation>false</TieredCompilation>
+    <PublishReadyToRun Condition="'$(PublishReadyToRun)' == '' and '$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ChinaOperatorIp/*.txt" LogicalName="ChinaOperatorIp.%(Filename)" />
+    <Content Include="GmWeb/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Serve100.Protocol/Serve100.Protocol.csproj" />
+    <ProjectReference Include="../Serve100.Game/Serve100.Game.csproj" />
+    <ProjectReference Include="../Serve100.Infrastructure/Serve100.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

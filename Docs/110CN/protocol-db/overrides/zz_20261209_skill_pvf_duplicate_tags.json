@@ -1,0 +1,15 @@
+{
+  "domain": "skills_prefs",
+  "flows": [
+    {
+      "flow_id": "client110_skill_pvf_duplicate_tags_and_jump_active",
+      "domain": "skills_prefs",
+      "title": "110CN 全职业技能 PVF 重复声明与隐式主动技能解析避坑",
+      "sequence_summary": "全17职业 Script.pvf 技能目录解析存在8个真实可学技能因严格单块校验被归入 _unsupported，导致 C29 技能学习返回 ACK29 Error=21(0x15, StringTable 0x116c3 不存在的技能)：(1) 蓝拳95三觉主动 292 正义铁拳(Priest/AggressiveJudgement.skl)重复两段 [enable by third awakening quest] 2 1；(2) 元素爆破95三觉主动 146 聚魔轰击(ATMage/ConvergenceReact.skl)重复两段 [purchase cost] 100；(3) 驱魔35主动 49 狂乱锤击(Priest/RepeatedSmash.skl)顺序声明两段 [purchase cost](10 -> 40，110CN 按流式覆盖取40)；(4) 男弹药 109 聚合弹、男法 3 冰晶坠、216 强化地炎、218 强化冰魄剑重复完全一致的 [type]；(5) 逐风者 139 九霄风雷(ATMage/ViolentStorm.skl)省略 [type] 且 [executable states] 含 [jump]。",
+      "pitfalls": "修改 LocalSkillCatalog.Parse 后必须递增磁盘缓存命名空间(skill-definition-v3 -> skill-definition-v4)，否则旧 runtime/cache 里的负缓存 PreparedSkill(null, ...) 会继续命中导致修复不生效。仅对完全一致的重复标签去重、仅在 110CN 下对顺序覆盖的合法 [purchase cost] 取最后声明块；真正冲突的 [type]/[enable by third awakening quest] 以及 100 级不同 [purchase cost] 仍严格拒绝。",
+      "related_opcodes": ["C29", "ACK29", "N19"],
+      "related_rvas": ["0x3f73250"],
+      "verified_source": "110CN Script.pvf 全17职业扫描(3998定义/16非可学废弃项); LocalSkillCatalog.cs(skill-definition-v4); LocalGameplayRulesTests.AdvancementSkills & ImplicitActiveSkill"
+    }
+  ]
+}

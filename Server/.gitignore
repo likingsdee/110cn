@@ -1,0 +1,13 @@
+artifacts/
+runtime/
+config/local.json
+**/bin/
+**/obj/
+*.db
+*.db-shm
+*.db-wal
+*.pvf
+*.dmp
+.vs/
+
+# Matched PVF is a required local input; never include it in Git.

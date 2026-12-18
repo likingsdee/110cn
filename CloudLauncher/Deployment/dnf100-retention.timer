@@ -1,0 +1,11 @@
+[Unit]
+Description=Check DNF100 cloud disk and expired logs every minute
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=60s
+AccuracySec=1s
+Unit=dnf100-retention.service
+
+[Install]
+WantedBy=timers.target

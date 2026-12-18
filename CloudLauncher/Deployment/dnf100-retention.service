@@ -1,0 +1,11 @@
+[Unit]
+Description=DNF100 test cloud six-hour binlog retention and disk guard
+After=network.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/bin/bash /opt/dnf100-cloud/maintenance/run-runtime-python.sh /opt/dnf100-cloud/maintenance/cloud-retention.py --config /opt/dnf100-cloud/maintenance/retention.json --state /opt/dnf100-cloud/maintenance/state.json
+TimeoutStartSec=150
+Nice=10

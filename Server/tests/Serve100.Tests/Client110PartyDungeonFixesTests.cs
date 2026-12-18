@@ -1,0 +1,548 @@
+using System.Buffers.Binary;
+using System.Collections.Immutable;
+using Serve100.Game;
+using Serve100.Host;
+using Serve100.Protocol;
+
+namespace Serve100.Tests;
+
+/// <summary>
+/// 2026-12-09 110CN 组队副本四大线上缺陷专项回归测试：
+/// 1) LocalPartyDungeonGuardExecutor 放行无副作用只读/状态包（C1709 等）与 110CN 特殊频道（如 ch88 盖波加）消耗品，其余写命令返回类型化拒绝（绝不抛 LocalSharedDungeonCommandRejectedException 狂弹 N488）；
+/// 2) 110CN 组队共享副本 C43 拾取通过 ResolvePickupCommand110 将 16 位 SceneSlot 逆映射回 32 位真实 ObjectKey，陈旧槽位静默回错误码 21（而非误报 4）；
+/// 3) 三人 110CN 组队副本内队长退队（C13）与踢人（C14）严格保留原稳定槽位不压缩，并按原子顺序下发 N10 -> N9(kind=2, 29+14*n B) -> N26，绝不重发 N9(kind=0) 或 N11；
+/// 4) 共享副本非 personal 事件仅部分成员有资产变更时自动补齐其余成员只读基线提交（不再抛 Shared guild event omitted a participant write 断线），且 C45 透传 18B RoomExtension、仅发起者收 ACK45。
+/// </summary>
+internal static partial class Client110PartyDungeonFixesTests
+{
+    private static readonly string HashA = new('A', 64);
+
+    private static readonly string[] StatKeys =
+    [
+        "hp_max", "mp_max", "strength", "vitality", "intelligence", "spirit",
+        "fire_resistance", "water_resistance", "dark_resistance", "light_resistance",
+        "inventory_limit", "hp_regen_speed", "mp_regen_speed", "move_speed",
+        "attack_speed", "cast_speed", "hit_recovery", "jump_power", "weight"
+    ];
+
+    public static IEnumerable<(string, Func<Task>)> Cases()
+    {
+        yield return ("110CN PartyGuard whitelists C1709/read-only commands, allows ch88 special-channel consumables, and returns typed refusals without N488 throws",
+            GuardWhitelistsBenignCommandsAndAllowsClient110SpecialChannelConsumables);
+        yield return ("110CN Shared dungeon C43 pickup maps 16-bit SceneSlot to 32-bit ObjectKey and silently rejects stale slots with error 21",
+            SharedDungeon110C43PickupResolvesSceneSlotAndSilentlyRejectsStaleSlot);
+        yield return ("110CN Three-player in-dungeon leave (C13) and kick (C14) preserve stable slots and emit N10 -> N9(kind=2) -> N26 without N9(kind=0)/N11",
+            ThreePlayerInDungeonLeaveAndKickPreserveStableSlotsWithN10N9Kind2N26);
+        yield return ("110CN Shared guild event fills read-only baseline for unchanged peers and C45 forwards 18B RoomExtension with requester-only ACK45",
+            SharedGuildEventReadOnlyBaselineCommitAndC45ExtensionRequesterOnlyAck);
+        foreach (var extra in Batch20261210Cases())
+            yield return extra;
+    }
+
+    // -------------------------------------------------------------------------
+    // Case 1: Guard 白名单、110CN 特殊频道判定、全量类型化拒绝（杜绝 N488 弹窗刷屏）
+    // -------------------------------------------------------------------------
+
+    private static async Task GuardWhitelistsBenignCommandsAndAllowsClient110SpecialChannelConsumables()
+    {
+        var passed = new List<Type>();
+        var inner = new RecordingExecutor(passed);
+        var guard = new LocalPartyDungeonGuardExecutor(inner);
+        await using var session = new GameSession(16, guard);
+
+        var ch = new LocalCharacter(1, 0, "GuardHero", 0, 110, 0, 0,
+            new LocalCharacterStats(ImmutableDictionary<string, long>.Empty),
+            100, 100, 100, 100, 0, 0, HashA, 0);
+        var account = new LocalAccountSnapshot("guard-acc", session.Id, 1, LocalEntryPhase.TownReady, [ch], ch, 1, true);
+        var assets = new LocalAssetsSnapshot(session.Id, 1, 1, 1, []);
+        var room = new LocalDungeonRoom(0, 0, 100008821u, []);
+        var def = new LocalDungeonDefinition(100003322u, 110, 0, 0, 0, room) { Rooms = [room] };
+        var sharedRun = new LocalDungeonState(session.Id, account.Epoch, ch.Id, LocalDungeonPhase.Ready, 100, [def.Id], def, 123)
+        {
+            RunId = Guid.NewGuid(),
+            Room = room,
+            SharedPartyGeneration = Guid.NewGuid(),
+            PartyMemberCount = 2,
+            Client110SpecialLobbyEntry = true
+        };
+        var specialChannel = new LocalChannelState(LocalChannelKind.Town, true) { SpecialChannelId = 88 };
+
+        await session.SubmitAsync(new SeedStates([account, assets, sharedRun, specialChannel]));
+
+        // 1) 白名单无副作用/只读命令 + 110CN 特殊频道（ch88 盖波加）副本喝药，全部应透传到 inner
+        SessionCommand[] allowed =
+        [
+            new LocalCommunityStatusCommand(1, 0, true),
+            new LocalTownRecoveryConfirmedCommand(),
+            new LocalInventoryExpiryCommand(),
+            new LocalClient110ItemLockExpireCommand(1_700_000_000L),
+            new LocalClient110BagSortLockCommand(0, 1, true),
+            new LocalClient110FriendCommand(LocalClient110FriendAction.List, 1),
+            new LocalAdventureRequest(LocalAdventureOperation.Profile, LocalAdventureDirectory.Empty),
+            new LocalAdventureRequest(LocalAdventureOperation.Candidates, LocalAdventureDirectory.Empty),
+            new LocalPotionUseCommand(1, 0, 0, 0, 2600001u)
+        ];
+
+        passed.Clear();
+        foreach (var cmd in allowed)
+        {
+            var result = await session.SubmitAsync(cmd);
+            Check.Equal("Ok", result.Outcome?.Status);
+        }
+        Check.Equal(allowed.Length, passed.Count);
+
+        // 2) 非白名单写命令必须返回类型化拒绝，绝不可抛 LocalSharedDungeonCommandRejectedException
+        SessionCommand[] typedRefusals =
+        [
+            new LocalBattlePassMissionClaimAllCommand(),
+            new LocalClient110FriendCommand(LocalClient110FriendAction.Add, 1, "Other"),
+            new LocalAdventureRequest(LocalAdventureOperation.CheckName, LocalAdventureDirectory.Empty, Name: "NewTeam"),
+            new LocalPlayerMailRecipientCommand(2, "Other"),
+            new LocalClient110AccountFlagUpgradeCommand(1, 0, 3),
+            new LocalClient110BakalWeaponEffectCommand(4, 0, 1, 2),
+            new LocalClient110EquipmentSpecificitySaveCommand(5, 1, 1, 10, 0, 0, 0, 0, 0),
+            new LocalRestoreTownVitalsCommand(),
+            new LocalClient110ItemLockCommand(0, 1, LocalItemLockOperation.Lock, 1_700_000_000L),
+            new LocalRaidBiddingClaimNextCommand(),
+            new LocalRaidBiddingBidCommand(0, 100_000, 1),
+            new LocalAuraEmblemMoveCommand(1, 65, 490713676u, 2, 401590288u, 3, 401590238u)
+        ];
+
+        passed.Clear();
+        foreach (var cmd in typedRefusals)
+        {
+            var result = await session.SubmitAsync(cmd);
+            Check.True(result.Outcome is not null && result.Outcome.Status != "Ok",
+                $"Command {cmd.GetType().Name} must return typed guard refusal");
+        }
+        Check.Equal(0, passed.Count);
+    }
+
+    // -------------------------------------------------------------------------
+    // Case 2: 110CN 组队共享副本 C43 拾取（SceneSlot -> 32位 ObjectKey）及陈旧槽位静默 21
+    // -------------------------------------------------------------------------
+
+    private static async Task SharedDungeon110C43PickupResolvesSceneSlotAndSilentlyRejectsStaleSlot()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(playerCount: 2, withGuaranteedDrop: true);
+        await f.EnterAndLoadFirstRoomAsync();
+
+        // 击杀 0 号房怪物，通过真实 LocalDungeonCombatExecutor 产出 GroundDrops（含 32位 ObjectKey + 16位 SceneSlot）
+        var runBeforeKill = f.Coordinator.For(f.Leader)!.Run;
+        ushort mobActor = LocalDungeonNavigation.ActorBase(runBeforeKill);
+        var killRes = await f.Coordinator.ExecuteAsync(f.Leader, LocalGuildPartyDungeonTests.Death(mobActor, f.Leader.Character));
+        Check.True(killRes.Accepted, killRes.Reason ?? "Monster kill rejected");
+
+        var liveRun = f.Players[0].Session.Snapshot.Get<LocalDungeonState>()!;
+        Check.True(liveRun.GroundDrops.Count > 0, "Monster kill must produce at least one ground drop");
+        var drop = liveRun.GroundDrops.Values.First();
+        Check.True(drop.Reward.Template is not null, "Guaranteed drop must have item template");
+        Check.True(drop.ObjectKey > ushort.MaxValue || drop.ObjectKey != drop.SceneSlot,
+            "32-bit ObjectKey should be distinct from 16-bit SceneSlot");
+
+        // 通过真实 LocalGuildDungeonModule.Client110SharedCombatRoutes 发送 110CN 格式的 C43（4B 内为 16位 SceneSlot）
+        var guildModule = new LocalGuildDungeonModule(
+            f.Coordinator, new LocalGuildPartyDungeonTests.Store(f.Core.Store),
+            new LocalGuildPartyDungeonTests.Catalog(), new LocalGuildPartyDungeonTests.Quests());
+        var routes = new RouteRegistry(guildModule.Client110SharedCombatRoutes(
+            [new KeyValuePair<RouteKey, IFrameHandler>(
+                new RouteKey(TransportKind.Game, PacketDirection.ClientToServer, 1, 43),
+                new StubInnerHandler())]));
+        Check.True(routes.TryGet(new RouteKey(TransportKind.Game, PacketDirection.ClientToServer, 1, 43), out var c43Handler));
+
+        byte[] BuildC43(ushort sceneSlot)
+        {
+            byte[] body = new byte[20];
+            BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(0, 4), sceneSlot);
+            return body;
+        }
+
+        // 2a) 有效 SceneSlot 拾取 -> 逆映射真实 ObjectKey 入包，收 ACK43([1]) + N39(SceneSlot) + N14
+        f.ClearFrames();
+        var pickupRes = await c43Handler!.HandleAsync(ClientPacket(43, BuildC43(drop.SceneSlot), seq: 301), f.Contexts[0], CancellationToken.None);
+        Check.True(pickupRes.Outcome.Contains("Accepted", StringComparison.Ordinal) || pickupRes.Outcome.Contains("Picked", StringComparison.Ordinal),
+            $"Unexpected pickup outcome: {pickupRes.Outcome}");
+
+        var ack43Ok = f.Sent[0].Single(p => p.Class == 1 && p.Opcode == 43);
+        Check.Bytes([1], ack43Ok.Body);
+        var n39 = f.Sent[0].Single(p => p.Class == 0 && p.Opcode == 39);
+        Check.Equal(drop.SceneSlot, BinaryPrimitives.ReadUInt16LittleEndian(n39.Body.AsSpan(0, 2)));
+        Check.True(f.Sent[0].Any(p => p.Class == 0 && p.Opcode == 14), "Pickup must project N14 inventory update");
+
+        var afterAssets = f.Players[0].Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        Check.True(afterAssets.Items.Any(item => item.Template.TemplateId == drop.Reward.Template!.TemplateId),
+            "Picked item must exist in player inventory");
+
+        // 2b) 重复拾取同一已消失 SceneSlot -> 静默返回错误码 21（而非 4 堆叠上限弹窗）
+        f.ClearFrames();
+        var staleRes = await c43Handler.HandleAsync(ClientPacket(43, BuildC43(drop.SceneSlot), seq: 302), f.Contexts[0], CancellationToken.None);
+        Check.True(staleRes.Outcome.Contains("Rejected", StringComparison.Ordinal));
+        var ack43Stale = f.Sent[0].Single(p => p.Class == 1 && p.Opcode == 43);
+        Check.Bytes([0, 21, 0], ack43Stale.Body);
+    }
+
+    // -------------------------------------------------------------------------
+    // Case 3: 三人 110CN 副本内退队（C13 队长离队换房主）与踢人（C14）保留原槽位 + N10->N9(kind=2)->N26
+    // -------------------------------------------------------------------------
+
+    private static async Task ThreePlayerInDungeonLeaveAndKickPreserveStableSlotsWithN10N9Kind2N26()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(playerCount: 3, withGuaranteedDrop: false);
+        await f.EnterAndLoadFirstRoomAsync();
+
+        var initialRoster = f.Core.World.For(f.Leader)!;
+        Check.Equal(3, initialRoster.Members.Length);
+        Check.Equal((byte)0, initialRoster.Members[0].Slot);
+        Check.Equal((byte)1, initialRoster.Members[1].Slot);
+        Check.Equal((byte)2, initialRoster.Members[2].Slot);
+
+        // 3a) 原队长 P0(slot 0) 在副本战斗态发 C13 退队
+        f.ClearFrames();
+        var leaveRes = await f.SendAsync(0, 13, new byte[4], seq: 401);
+        Check.Equal("LocalPartyDungeonMemberDeparted", leaveRes.Outcome);
+
+        var rosterAfterLeave = f.Core.World.For(f.Players[1].Identity)!;
+        Check.Equal(2, rosterAfterLeave.Members.Length);
+        Check.Equal(f.Players[1].Session.Id, rosterAfterLeave.Leader);
+        // 关键验证：剩余队友严格保持原稳定槽位 1 和 2（绝不压缩为 0, 1）
+        Check.Equal((byte)1, rosterAfterLeave.Members[0].Slot);
+        Check.Equal((byte)2, rosterAfterLeave.Members[1].Slot);
+
+        foreach (int survivor in new[] { 1, 2 })
+        {
+            AssertActiveDungeonUpdateSequence110(
+                f.Sent[survivor],
+                expectedLeftSlot: 0,
+                expectedWalkoutReason: 0,
+                expectedLeaderSlot: 1,
+                expectedRemainingSlots: [1, 2]);
+        }
+
+        // 3b) 新队长 P1(slot 1) 在副本内发 C14 踢出 P2(slot 2)
+        f.ClearFrames();
+        var kickRes = await f.SendAsync(1, 14, [2], seq: 402);
+        Check.Equal("LocalPartyDungeonMemberDeparted", kickRes.Outcome);
+
+        var rosterAfterKick = f.Core.World.For(f.Players[1].Identity)!;
+        Check.Equal(1, rosterAfterKick.Members.Length);
+        Check.Equal((byte)1, rosterAfterKick.Members[0].Slot);
+
+        AssertActiveDungeonUpdateSequence110(
+            f.Sent[1],
+            expectedLeftSlot: 2,
+            expectedWalkoutReason: 1,
+            expectedLeaderSlot: 1,
+            expectedRemainingSlots: [1]);
+        // 确认踢人时不会重复发第二次 N26
+        Check.Equal(1, f.Sent[1].Count(p => p.Class == 0 && p.Opcode == 26));
+    }
+
+    private static void AssertActiveDungeonUpdateSequence110(
+        List<WirePacket> frames,
+        byte expectedLeftSlot,
+        byte expectedWalkoutReason,
+        byte expectedLeaderSlot,
+        byte[] expectedRemainingSlots)
+    {
+        int n10Idx = frames.FindIndex(p => p.Class == 0 && p.Opcode == Client110PartyPackets.WalkoutNoticeOpcode);
+        int n9Idx = frames.FindIndex(p => p.Class == 0 && p.Opcode == 9 && p.Body.Length >= 10 && p.Body[9] == 2);
+        int n26Idx = frames.FindIndex(p => p.Class == 0 && p.Opcode == 26);
+
+        Check.True(n10Idx >= 0, "Missing N10 walkout notice");
+        Check.True(n9Idx > n10Idx, "N9(kind=2) must arrive strictly after N10");
+        Check.True(n26Idx > n9Idx, "N26 host update must arrive strictly after N9(kind=2)");
+
+        // 严禁在副本中发 N9(kind=0) FullSync 或 N11 端点重置
+        Check.True(!frames.Any(p => p.Class == 0 && p.Opcode == 9 && (p.Body.Length < 10 || p.Body[9] != 2)),
+            "Must never emit N9(kind=0) FullSync in active dungeon");
+        Check.True(!frames.Any(p => p.Class == 0 && p.Opcode == 11),
+            "Must never emit N11 endpoint reset in active dungeon");
+
+        // N10 = 2B [leftSlot, reason]
+        Check.Bytes([expectedLeftSlot, expectedWalkoutReason], frames[n10Idx].Body);
+
+        // N9(kind=2) 精确长度 = 29 + 14 * n；+12 为 memberCount，成员从 +13 起每条 14B，尾部 16B 中 +1 为 leaderSlot
+        byte[] n9 = frames[n9Idx].Body;
+        Check.Equal(29 + 14 * expectedRemainingSlots.Length, n9.Length);
+        Check.Equal((byte)2, n9[9]);
+        Check.Equal((byte)expectedRemainingSlots.Length, n9[12]);
+        for (int i = 0; i < expectedRemainingSlots.Length; i++)
+        {
+            Check.Equal(expectedRemainingSlots[i], n9[13 + i * 14]);
+        }
+        int postOffset = 13 + 14 * expectedRemainingSlots.Length;
+        Check.Equal(expectedLeaderSlot, n9[postOffset + 2]);
+
+        // N26 房主槽位匹配
+        Check.Equal(expectedLeaderSlot, frames[n26Idx].Body[0]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Case 4: 共享事件只读基线自动补齐（不抛 InvalidDataException）+ C45 18B 透传 & 仅发起者 ACK45
+    // -------------------------------------------------------------------------
+
+    private static async Task SharedGuildEventReadOnlyBaselineCommitAndC45ExtensionRequesterOnlyAck()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(
+            playerCount: 2,
+            withGuaranteedDrop: false,
+            wrapPlanner: (inner, assets) => new SingleMemberPlanCombatExecutor(inner, assets));
+        await f.EnterAndLoadFirstRoomAsync();
+
+        // 4a) 击杀怪物时，仅 Leader 调用 PrepareGameplayChangeAsync 产生 capture.Plan，队友 Plan == null；
+        // 修复前 LocalPartyDungeonCoordinator.Guild.cs 会直接抛 InvalidDataException("Shared guild event omitted a participant write") 踢断连接！
+        // 修复后应自动为队友补齐只读基线并原子提交成功。
+        var runBeforeKill = f.Coordinator.For(f.Leader)!.Run;
+        ushort mobActor = LocalDungeonNavigation.ActorBase(runBeforeKill);
+        var killRes = await f.Coordinator.ExecuteAsync(f.Leader, LocalGuildPartyDungeonTests.Death(mobActor, f.Leader.Character));
+        Check.True(killRes.Accepted, killRes.Reason ?? "Single-member-plan shared guild event must succeed with read-only baseline");
+        Check.True(f.Players.All(p => p.Session.Snapshot.Get<LocalDungeonState>()!.DeadActors.Contains(mobActor)));
+
+        // 4b) 110CN 共享 C45 携带自定义 18B RoomExtension：双方 N29 均原样透传该 18B，且仅发起者 P0 收到 ACK45（P1 绝无虚假 ACK45）
+        byte[] customExt = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+        byte[] c45 = new byte[Client110DungeonPackets.MoveRoomRequestBytes];
+        c45[0] = 1; // target X = 1
+        c45[1] = 0; // target Y = 0
+        customExt.CopyTo(c45.AsSpan(100, 18));
+
+        f.ClearFrames();
+        var moveRes = await f.SendAsync(0, 45, c45, seq: 501);
+        Check.Equal("LocalPartyDungeonRoomStarted", moveRes.Outcome);
+
+        foreach (int i in new[] { 0, 1 })
+        {
+            var n29 = f.Sent[i].Single(p => p.Class == 0 && p.Opcode == 29).Body;
+            Check.Equal((byte)1, n29[0]);
+            Check.Equal((byte)0, n29[1]);
+            Check.Bytes(customExt, n29.AsSpan(13, 18).ToArray());
+        }
+        Check.Equal(1, f.Sent[0].Count(p => p.Class == 1 && p.Opcode == 45));
+        Check.Equal(0, f.Sent[1].Count(p => p.Class == 1 && p.Opcode == 45));
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private static WirePacket ClientPacket(ushort opcode, byte[] body, ushort seq)
+        => new(TransportKind.Game, PacketDirection.ClientToServer, 1, opcode, seq, false, body, []);
+
+    private static LocalItemAsset MakeWornWeapon(ushort slot = 12) => new(
+        Guid.NewGuid(),
+        new LocalItemTemplate(100200u, LocalItemKind.Weapon, 9, 64, 12, 1, 35, 1, ushort.MaxValue, HashA)
+        {
+            WeaponQualification = LocalWeaponQualification.None
+        },
+        1,
+        3,
+        slot,
+        new LocalItemAttributes(55555, 35),
+        ImmutableArray.Create(new byte[119]),
+        []);
+
+    private sealed record SeedStates(ImmutableArray<IModuleState> States) : SessionCommand;
+
+    private sealed class RecordingExecutor(List<Type> recorded) : ICommandExecutor
+    {
+        public ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken token)
+        {
+            if (command is SeedStates seed)
+                return ValueTask.FromResult(new CommandEffect("Seed", new SeedOutcome(seed.States)));
+            recorded.Add(command.GetType());
+            return ValueTask.FromResult(new CommandEffect("RecordedInner", new OkOutcome()));
+        }
+
+        private sealed record SeedOutcome(ImmutableArray<IModuleState> StateChanges) : IModuleOutcome
+        {
+            public string Status => "Seeded";
+        }
+
+        private sealed record OkOutcome : IModuleOutcome
+        {
+            public string Status => "Ok";
+            public ImmutableArray<IModuleState> StateChanges => [];
+        }
+    }
+
+    private sealed class StubInnerHandler : IFrameHandler
+    {
+        public ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+            => ValueTask.FromResult(new RouteResult("StubInner", null));
+    }
+
+    private sealed class GuaranteedDropCatalog : ILocalDungeonDropCatalog
+    {
+        private static readonly LocalItemTemplate MaterialTemplate =
+            new(2600001u, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 100, 0, 1, ushort.MaxValue, HashA);
+
+        public string Hash => HashA;
+
+        public ImmutableArray<LocalDungeonDropReward> Roll(LocalDungeonState run, ushort actor, LocalDungeonMonster monster)
+            => [new(0, MaterialTemplate)];
+    }
+
+    /// <summary>
+    /// 模拟仅 1 名成员有资产写 Plan、另一名成员无写 Plan 的共享战斗事件，
+    /// 验证 LocalPartyDungeonCoordinator.Guild.cs 会自动为无变更成员补齐只读基线提交而不抛断线异常。
+    /// </summary>
+    private sealed class SingleMemberPlanCombatExecutor(ICommandExecutor inner, ILocalAssetsStore assetsStore) : ICommandExecutor
+    {
+        public async ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken token)
+        {
+            var effect = await inner.ExecuteAsync(command, context, token);
+            if (command is LocalDungeonDeathCommand death
+                && effect.Outcome is LocalDungeonCombatOutcome { Result: LocalDungeonCombatStatus.Accepted } combat
+                && combat.Account.Selected?.Id == death.ReportedOwnerKey
+                && effect.Prepared is null)
+            {
+                var currentAssets = await assetsStore.ReadAssetsAsync(combat.Account, token);
+                using var _ = await assetsStore.PrepareGameplayChangeAsync(
+                    combat.Account, currentAssets, combat.Account.Selected!, currentAssets, token);
+            }
+            return effect;
+        }
+    }
+
+    private sealed class MultiPartyDungeonFixture : IAsyncDisposable
+    {
+        public LocalPartyDungeonCoordinatorTests.Fixture Core { get; }
+        public LocalPartyDungeonCoordinator Coordinator { get; }
+        public LocalPartyDungeonHost Host { get; }
+        public LocalPartyModule Module { get; }
+        public List<LocalPartyDungeonCoordinatorTests.Player> Players => Core.Players;
+        public LocalPartyIdentity Leader => Core.Leader;
+        public List<RouteContext> Contexts { get; } = [];
+        public List<WirePacket>[] Sent { get; }
+
+        private MultiPartyDungeonFixture(
+            LocalPartyDungeonCoordinatorTests.Fixture core,
+            LocalPartyDungeonCoordinator coordinator,
+            int playerCount)
+        {
+            Core = core;
+            Coordinator = coordinator;
+            Host = new LocalPartyDungeonHost(core.World, coordinator);
+            Module = new LocalPartyModule(core.World, Host);
+            Sent = Enumerable.Range(0, playerCount).Select(_ => new List<WirePacket>()).ToArray();
+        }
+
+        public static async Task<MultiPartyDungeonFixture> CreateAsync(
+            int playerCount,
+            bool withGuaranteedDrop,
+            Func<ICommandExecutor, ILocalAssetsStore, ICommandExecutor>? wrapPlanner = null)
+        {
+            var core = await LocalPartyDungeonCoordinatorTests.Fixture.Create(
+                playerCount,
+                channel: 19,
+                decorate: (store, inner) => new PartySessionExecutor(store, inner));
+            var fullStats = new LocalCharacterStats(
+                StatKeys.ToImmutableDictionary(key => key, key => key is "hp_max" or "mp_max" ? 100L : 1L));
+            foreach (var player in core.Players)
+            {
+                var weapon = MakeWornWeapon(slot: 12);
+                var beforeAssets = core.Store.Accounts[player.Account.Account].Assets;
+                var nextAssets = LocalItemRules.WithItems(beforeAssets, [weapon]) with { Revision = beforeAssets.Revision + 1 };
+                var nextChar = player.Account.Selected! with { Stats = fullStats };
+                var nextAccount = LocalAssetsRules.ProposedGameplayAccount(player.Account, beforeAssets, nextChar, nextAssets);
+                LocalAssetsRules.Validate(nextAssets, nextAccount);
+                core.Store.Accounts[nextAccount.Account] = new(nextAccount, nextAssets);
+                await player.Publish(nextAccount, nextAssets);
+            }
+
+            var rooms = core.Catalog.Definition.Rooms
+                .Select(r => r with { Monsters = r.Monsters.Select(m => m with { BlocksRoom = true }).ToImmutableArray() })
+                .ToImmutableArray();
+            core.Catalog.Definition = core.Catalog.Definition with { ResourceHash = HashA, Start = rooms[0], Rooms = rooms };
+
+            var quests = new LocalGuildPartyDungeonTests.Quests();
+            ILocalDungeonDropCatalog drops = withGuaranteedDrop
+                ? new GuaranteedDropCatalog()
+                : new LocalGuildPartyDungeonTests.Drops();
+
+            ICommandExecutor Planner(ILocalAssetsStore assets, ILocalGuildDungeonStore guild)
+            {
+                ICommandExecutor executor = new LocalDungeonExecutor(
+                    core.Store, new LocalPartyDungeonCoordinatorTests.Towns(), core.Catalog,
+                    new FoundationExecutor(), assets, quests, clientDelegatedCombat: true);
+                executor = new LocalDungeonCombatExecutor(
+                    assets, quests,
+                    new LocalGuildPartyDungeonTests.Progression(),
+                    new LocalGuildPartyDungeonTests.Experience(),
+                    executor, enabled: true,
+                    drops,
+                    enableServerQuestDropRolls: false, nativeDropOnly: true);
+                if (wrapPlanner is not null)
+                    executor = wrapPlanner(executor, assets);
+                executor = new LocalDungeonPickupExecutor(assets, executor);
+                executor = new LocalRevivalExecutor(assets, executor);
+                return new LocalDungeonSettlementExecutor(core.Store, assets, executor);
+            }
+
+            var coordinator = new LocalPartyDungeonCoordinator(
+                core.World, core.Store, core.Store, core.Store,
+                new LocalPartyDungeonCoordinatorTests.Towns(), core.Catalog, quests,
+                peerReady: _ => true,
+                timeProvider: core.Clock,
+                guildEventPlannerFactory: Planner);
+
+            var f = new MultiPartyDungeonFixture(core, coordinator, playerCount);
+            for (int i = 0; i < playerCount; i++)
+            {
+                int idx = i;
+                f.Contexts.Add(new RouteContext(
+                    core.Players[idx].Session,
+                    (raw, _) =>
+                    {
+                        f.Sent[idx].Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+                        return ValueTask.CompletedTask;
+                    },
+                    (_, _) => ValueTask.CompletedTask)
+                {
+                    ChannelId = 19,
+                    Client110Bridge = true,
+                    NativeChannelInformation = true,
+                    NativePartyNotices = true,
+                    NativePeerKey = checked((uint)(3001 + idx)),
+                    OnlinePeers = () => f.Contexts,
+                    TrySendBatch = (frames, guard) =>
+                    {
+                        if (!guard()) return false;
+                        foreach (var raw in frames)
+                            f.Sent[idx].Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+                        return true;
+                    }
+                });
+            }
+            return f;
+        }
+
+        public async Task EnterAndLoadFirstRoomAsync()
+        {
+            Check.Equal("LocalPartyDungeonSelectorOpened", (await SendAsync(0, 15, new byte[4], seq: 10)).Outcome);
+            byte[] enterBody = new PacketWriter(21)
+                .U32(42u).U8(0).U16(0).U8(0).U8(0).U16(ushort.MaxValue)
+                .U32(0).U8(0).U32(0).U8(0)
+                .Bytes();
+            Check.Equal("LocalPartyDungeonEntryStarted", (await SendAsync(0, 16, enterBody, seq: 11)).Outcome);
+            for (int i = 0; i < Players.Count; i++)
+                await SendAsync(i, 37, new byte[8], seq: (ushort)(20 + i));
+            Check.True(Players.All(p => p.Session.Snapshot.Get<LocalDungeonState>()!.Phase == LocalDungeonPhase.Ready));
+            ClearFrames();
+        }
+
+        public ValueTask<RouteResult> SendAsync(int playerIndex, ushort opcode, byte[] body, ushort seq)
+            => Module.HandleAsync(ClientPacket(opcode, body, seq), null, Contexts[playerIndex], CancellationToken.None);
+
+        public void ClearFrames()
+        {
+            foreach (var list in Sent)
+                list.Clear();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try { await Host.DisposeAsync(); }
+            finally { await Core.DisposeAsync(); }
+        }
+    }
+}

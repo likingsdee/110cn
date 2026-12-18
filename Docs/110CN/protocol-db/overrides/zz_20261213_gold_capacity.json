@@ -1,0 +1,41 @@
+{
+  "domain": "inventory_assets",
+  "functions": [
+    {
+      "rva": "0x3d4cd3b",
+      "name": "wallet_expansion_amount_labels",
+      "class_or_module": "金币扩容面板",
+      "summary_cn": "110CN 47.0.16.0 原版将 0..7 阶段加 4 传给词条 71466、71467，再加 1 传给 71468、71469。达到 8 档则不再显示下一档。",
+      "related_opcodes": [
+        "C972",
+        "N938"
+      ],
+      "key_offsets": "阶段字节 RVA 0xbd767c9，当前档 0x3d4cd4a 8d6804，下档 0x3d4ce88 和 0x3d4cef5 448d4501。",
+      "domain": "inventory_assets"
+    },
+    {
+      "rva": "0x3fa18b7",
+      "name": "wallet_expansion_success_labels",
+      "class_or_module": "金币扩容结果",
+      "summary_cn": "110CN 原版成功提示 72013、72014 同取新的扩容阶段，各自以阶段加 4 为单位亿。",
+      "related_opcodes": [
+        "C972",
+        "N938"
+      ],
+      "key_offsets": "0x3fa18cb 和 0x3fa193f 的 448d4304。原版 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，基址 0x140000000，Capstone 5 x64 静态核对。",
+      "domain": "inventory_assets"
+    },
+    {
+      "rva": "0x526f8b3",
+      "name": "gold_expansion_stage_cap_lookup",
+      "class_or_module": "金币档位上限",
+      "summary_cn": "匹配客户端原版阶段 0 回退 4 亿，非零阶段按一基下标访问 5 亿至 12 亿的八个整型金额。",
+      "key_offsets": "0x526f8b3 488d0db68ab103 8b0481 与 0x5275628、0x5277a9d 读取 0x8d88374，同阶段读取点 0xd2ad6c、0x1265f23 分别使用 0x76e3f34、0x77d6964。",
+      "domain": "inventory_assets",
+      "related_opcodes": [
+        "C972",
+        "N938"
+      ]
+    }
+  ]
+}

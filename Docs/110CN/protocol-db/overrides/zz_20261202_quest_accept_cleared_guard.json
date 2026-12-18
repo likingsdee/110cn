@@ -1,0 +1,49 @@
+{
+  "domain": "quest_adventure",
+  "functions": [
+    {
+      "rva": "0x3ebbf20",
+      "name": "QuestAccept_WriteC31",
+      "summary_cn": "按传入的 quest ID 发送 C31。存在网络对象时初始化 opcode 31，依次写入 U16(31) 和 U16(questId)，再调用发送器。该函数内不检查任务进度。",
+      "related_opcodes": ["C31"],
+      "key_offsets": "0x3ebbf37 载入31；0x3ebbf47 初始化；0x3ebbf57 写31；0x3ebbf67 写questId；0x3ebbf6c 发送",
+      "verified_source": "110CN DNF.exe SHA-256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，映像基址0x140000000，原始PE字节静态反汇编"
+    },
+    {
+      "rva": "0x3c5d3b0",
+      "name": "QuestAccept_CheckBeforeSending",
+      "summary_cn": "C31 的调用路径之一。先检查 0x3c347b0 的任务类型及活动容量，再调用 0x3c4abe0 查任务管理器完成表。完成表命中后直接返回，不进入 0x3ebbf20。该路径还能依据独立条件退回或暂缓发送，个别拒绝分支没有网络请求。",
+      "related_opcodes": ["C31", "N342"],
+      "key_offsets": "0x3c5d3f3 活动资格检查；0x3c5d405 完成表查询；0x3c5d40c 非零时返回；0x3c5d835 发送C31",
+      "verified_source": "110CN DNF.exe SHA-256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原始PE字节静态反汇编"
+    },
+    {
+      "rva": "0x3c4abe0",
+      "name": "QuestManager_ContainsClearedQuest",
+      "summary_cn": "按 32 位任务 ID 查任务管理器内的完成表。C31 流程 0x3c5d405 及另一调用路径 0x31d1670 使用它阻止重复接取。",
+      "related_opcodes": ["C31", "N342"],
+      "key_offsets": "表对象+0x1b0，头+0x1c0，桶+0x1d8，掩码+0x1f0，结点任务键+0x10；0x3c4ac94 返回是否找到",
+      "verified_source": "110CN DNF.exe SHA-256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，0x3c4abe0、0x3c2e030、0x3fd1b6c 原始字节"
+    },
+    {
+      "rva": "0x3c2e030",
+      "name": "QuestManager_RegisterClearedQuest",
+      "summary_cn": "N342 遍历已完成 ID 时把 ID 插入任务管理器的完成表。该表与接取前 0x3c4abe0 的查询共用。以区域解锁为由把未完成任务写进 N342，会让客户端视该 ID 已完成并抑制接取发送。",
+      "related_opcodes": ["N342", "C31"],
+      "key_offsets": "N342 0x3fd1ad0–0x3fd1af8构建40000字节位表；0x3fd1b6c 调用；0x3c2e045 定位表+0x1b0；0x3c2e051 插入；0x3c2e05d 写任务ID",
+      "verified_source": "110CN DNF.exe SHA-256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原始PE字节静态反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "quest_n342_completed_guard_before_c31",
+      "domain": "quest_adventure",
+      "title": "已完成任务通知对接取发送的影响",
+      "sequence_summary": "N342 已完成 ID → 0x3fd1a50 读取 → 0x3fd1b6c 传入任务管理器完成表 → 0x3c5d405 接取前查表 → 若命中则不发 C31",
+      "pitfalls": "N21 候选与 N342 完成证据必须一致。当前 110CN PVF 的 relaxed 城镇目录在 14、15、16、20 级均生成包含 3155 的区域许可候选。它是有前置 3154 的实际 epic 任务，区域许可不得代写其 N342 完成事实。仅更新 N21 无法解除完成表命中。原始客户端调用的实机分支与重连效果需以当前会话验证。",
+      "related_opcodes": ["N21", "N342", "C31"],
+      "related_rvas": ["0x3fd1a50", "0x3c2e030", "0x3c4abe0", "0x3c5d3b0", "0x3ebbf20"],
+      "verified_source": "110CN DNF.exe SHA-256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编，加同版 Script.pvf 的 CollectUnlockQuestIds 纯资源输出"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "domain": "commerce_mall",
+  "flows": [
+    {
+      "flow_id": "client110_archer_2024_rare_avatar_box_cache_version_bump",
+      "domain": "commerce_mall",
+      "title": "110CN 旅人(弓箭手 Job=16) 开启 2024 春节晴空之岚稀有装扮礼盒(490714331/490714332/490714378)持久化缓存版本升级铁律",
+      "sequence_summary": "1) 2024 春节晴空之岚稀有装扮礼盒（490714331 套装、490714332 1 部位自选、490714378 可交易套装）的 PVF [usable job] 为 5 职业子集 `[swordman] [demonic swordman] [at swordman] [demonic lancer] [archer]`，低 16 位掩码 UsableJobs=0x2A01 (10753 != 0xFFFF)，弓箭手(Job=16)在 C160 开包时完全依赖 LocalItemTemplate.ArcherPermitted=true 放行。\n2) C160 开包在 LocalCommerceExecutor 中优先命中 LocalPvfGiftBoxCatalog（读取 gift-template-* 持久化缓存）。历史上新增 ArcherPermitted 字段时未升级 110CN 持久化缓存键，导致云服 pvf-prepared-v1.bin 中存量 53,640 条 gift-template-v5、25,774 条 ordinary-template-110-v6 及旧批次 cash-avatar-boxes-v2 均缺省 ArcherPermitted，反序列化永久为 false，引发旅人开启 490714331/490714378 时在 LocalGiftFailure.CheckSource 连续抛出 GiftFailure=6 (\"Gift box job requirement is unmet\")。\n3) 修复：同步升级三处 110CN 持久化缓存键——LocalPvfGiftBoxCatalog `gift-template-v5`→`gift-template-v6`、LocalCashAvatarCatalog.Boxes `cash-avatar-boxes-v2`→`cash-avatar-boxes-v3`、LocalPvfItemTemplates `ordinary-template-110-v6`→`ordinary-template-110-v7`。升级后启动自动重建持久化缓存并携带 ArcherPermitted=true；玩家背包已存量的旧模板（ArcherPermitted=false）由 LocalItemRules.SameBoxSourceTemplate 与 LocalGiftBoxRules.CheckSource(allowArcher: definition.Template.ArcherPermitted) 兼容直接放行。\n4) 区分：2024 新春第 6 期稀有装扮礼盒（490714344/490714345）在 PVF 原生 [usable job] 仅覆盖旧 16 职业、无弓箭手类别，属于官方原生限制；晴空之岚礼盒弓箭手分类 cat(3,0) 含全部 10 件装扮（417550104..417600026），UsableJobs 及全部可选属性 Abilities 掩码均为 0xFFFF。",
+      "pitfalls": "凡给 LocalItemTemplate 或任何写入 PvfPreparationCache (pvf-prepared-v1.bin) 的持久化 DTO 新增非默认行为字段（如 ArcherPermitted），必须同步递增对应所有 .Cached(...) 的版本后缀（gift-template-v* / ordinary-template-110-v* / cash-avatar-boxes-v*），绝不能依赖手工清缓存，否则生产环境旧 pvf-prepared-v1.bin 会将新字段永久反序列化为默认值。",
+      "related_opcodes": ["C160", "ACK160", "N14", "N13"],
+      "related_rvas": [],
+      "verified_source": "云服日志 5bd0d0c6fa9a413cbb374732b8b11d6d + 云服 /opt/dnf100/game/runtime/cache/pvf-prepared-v1.bin 实扫 + 110CN Script.pvf (490714331/490714332/490714378/490714344/490714345) + LocalPvfGiftBoxCatalog.cs + LocalCashAvatarCatalog.Boxes.cs + LocalPvfItemTemplates.cs + Client110StartupCacheTests.cs"
+    }
+  ]
+}

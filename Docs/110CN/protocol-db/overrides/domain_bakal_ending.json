@@ -1,0 +1,62 @@
+{
+  "domain": "bakal_legion",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 651,
+      "name_cn": "攻坚影片跳过请求或播放结束确认",
+      "name_en": "ENUM_CMDPACKET_RAID_MOVIE_SKIP",
+      "logical_len": "1",
+      "expects_ack": 1,
+      "client_rvas": ["0x443a385", "0x37d9da0", "0x4438c79", "0x37d9ea0", "0x4439e29", "0x37d9df0"],
+      "wire_layout": "U8(kind): 0=请求跳过，1=播放自然结束或确认跳过",
+      "notes": "此包用于最终 AVI，100003165 地图内最后一击由演出房 100007772 的客户端脚本自动播放，通过终结怪 109015394 的副本击杀上报或实际退出流程收尾。影片界面的跳过按键只发送 0。自然收尾和确认跳过都发送 1，并清理本机影片标志。确认弹窗取消或关闭不发送 1。开战 C1645 属于播放器的另一模式，不能代替巴卡尔 C651。",
+      "verified_source": "DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 651,
+      "name_cn": "攻坚影片跳过请求或播放结束应答",
+      "name_en": "ACK651_RaidMovieSkip",
+      "logical_len": "成功 1B；失败 3B",
+      "client_rvas": ["0x45ca255", "0x45ca296", "0x147650"],
+      "wire_layout": "成功 U8(1)；失败 U8(0)+U16(errorCode)",
+      "notes": "Class1 公共 ACK 分发先读 result，失败读 errorCode。C651 的专用回调直接返回，成功也需要公共 result 字节。",
+      "verified_source": "DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 586,
+      "name_cn": "攻坚影片跳过确认提示",
+      "name_en": "ENUM_NOTIPACKET_RAID_MOVIE_SKIP",
+      "logical_len": "0",
+      "client_rvas": ["0x39a8f70", "0x37d9b50", "0x443a0a0", "0x4439de0"],
+      "wire_layout": "空逻辑体",
+      "notes": "通知消费者不读取包体。当前影片对象已启用跳过且播放窗 0x642 存在时，打开本地确认窗 0x692 并设置影片窗口的确认中标志。确认回调等于 0 时客户端才发 C651(1)，取消或关闭不发送。仅对请求跳过的成员下发可以保留其他成员的播放控制。",
+      "verified_source": "DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x37d9b20",
+      "name": "RaidMovie_RequestCloseFromRaidState",
+      "class_or_module": "RaidMovie",
+      "summary_cn": "N574 消费者在 0x39ad1bd 排除 state=3 后，经 0x5231a30 取得 UIManager+0x28848 的影片对象；若 0x37d9b40 判断其 state(+0x558)非零，则在 0x39ad1ee 调用本函数。本函数令 edx=3 并尾调用 0x37d9fc0；后者写 state=3，若影片窗口 0x642 已存在则调用 0x52488a0 关闭。它是状态通知触发的影片关闭路径，不能将 N574 刷新视为没有展示副作用。影片阶段内的普通 N574 刷新有关闭副作用。N574(3) 走独立的启动分支。完整播放、关闭及 C651 回报仍待客户端实机验收。",
+      "related_opcodes": ["N574", "N588", "C651"],
+      "key_offsets": "UIManager+0x28848 影片共享指针；movie+0x558 状态；0x37d9fc0 的 state=3 关闭 0x642",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b；0x39ad1bd..0x39ad1f3、0x5231a30..0x5231a81、0x37d9b20..0x37d9b29、0x37d9fc0..0x37da09d 静态反汇编；非实机根因结论"
+    },
+    {
+      "rva": "0x522b840",
+      "name": "RaidMovie_CreateAndQueue",
+      "class_or_module": "RaidMovie",
+      "summary_cn": "N588 成功、phase=0、RaidType=8 的 0x39aadcc 分支生成最终 AVI MachineRevolution_01.avi 的路径。0x39aa5dc 调用本函数，创建 UIManager+0x28848 的影片对象并保持 movie+0x558=0。0x37d9f60 只写路径和影片标志。随后 N574(3) 的 0x39ad869 调用 0x37da0a0，令未播放对象进入 state=1，再由 0x37d9a40 检查窗口 0xDB/0xDC 均未打开，且 UIManager+0x28838 的另一影片对象未处于播放态，通过后令 state=2。路径非空时 0x37d9d37 打开 0x642，置为团本影片模式 1。该链路未见城镇门槛；通用 0x9b 窗口分支的 Stage 检查不适用于此处。在回营并完成恢复投影后下发影片属于本服目标流程。",
+      "related_opcodes": ["N588", "N574", "C651"],
+      "key_offsets": "movie+0x558 状态；+0x578 路径长度；+0x588/+0x589/+0x58a=1；+0x58b=0；播放模式 1",
+      "verified_source": "DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编"
+    }
+  ]
+}

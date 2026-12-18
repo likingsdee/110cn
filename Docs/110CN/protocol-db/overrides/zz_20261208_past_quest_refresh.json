@@ -1,0 +1,26 @@
+{
+  "functions": [
+    {
+      "rva": "0x3c36240",
+      "name": "QuestManager_ClearCompletedLookup",
+      "class_or_module": "QuestManager",
+      "domain": "quests_npc",
+      "summary_cn": "将this加0x1b0后尾跳0x505eb0，清空完成任务查询容器。该容器偏移与已证实的3c4abe0完成查询、3c2e030登记一致。N561消费者3fcbc40在第一组普通活动任务count为0时从3fcbc4d调用它；在N342后发空N561会移除刚登记的完成查询事实。",
+      "related_opcodes": ["N561", "N342", "C1449", "C1726"],
+      "key_offsets": "3c36240: 4881C1B0010000E964FC8CFC; 3fcbc40: 837DC000750C; 3fcbc4d: E8EEA5C6FF; QuestManager+0x1b0 completed lookup",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B, ImageBase0x140000000; Capstone5.0.7/pefile2024.8.26 targeted original-byte disassembly 2026-12-08; configured REA runtime unavailable, no Ghidra result"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_past_quest_empty_active_cleared_refresh_order",
+      "domain": "quests_npc",
+      "title": "完成过去任务及章节跳过必须在空活动列表后恢复完成查询表",
+      "sequence_summary": "C1422目标0成功ACK后C1449提交过去任务；C1726沿原有ACK提交章节跳过。两者提交成功/重复读取后复用进城顺序N561活动列表→N21任务手册→N342完成标记。N561普通列表count0会调用3c36240清空QuestManager+0x1b0；最终N342通过3c2e030重新登记持久完成ID。",
+      "pitfalls": "旧N342→空N561→N21顺序会清掉客户端完成查询表，城镇入口在发C15前提示未接受特定任务；重选角色的N561→N21→N342顺序能恢复。不能通过去掉服务端accepted quest/maze门禁、伪造其他任务完成或添加1449 ACK修复。源码与独立消费者模型验证包序，游戏内入口效果仍需用户验收。",
+      "related_opcodes": ["C1422", "C1449", "C1726", "N561", "N21", "N342", "C15"],
+      "related_rvas": ["0x3fcb9a0", "0x3fcbc40", "0x3c36240", "0x3fd1a50", "0x3c2e030", "0x3c4abe0"],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; matched original bytes at3fcbc40/3fcbc4d/3c36240; 2026-12-08 user screenshot+reselect restores report; cloud frames run043323ba302745a9a71d3fae4d9a73ff; Client110QuestsCommerceModule.cs; Client110RuntimeFixesTests.Client110PastQuestsRestoreClearedCacheAfterEmptyActiveList"
+    }
+  ]
+}

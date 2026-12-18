@@ -1,0 +1,110 @@
+{
+  "source": "DNF launcher 1.0.0.33 / resources/app.asar.unpacked/dist/main/renderer/assets",
+  "files": [
+    {
+      "file": "assets/app-logo-login-mqasHnSv.png",
+      "sha256": "bbb8810b17ad2e8c4518ca067c83a0d408a9f38736caee4164eb51867f98cf77",
+      "bytes": 8743
+    },
+    {
+      "file": "assets/bg-button-login-large-CtbQl0Uk.png",
+      "sha256": "a60f63e9adba7611b77bf103ff9bf72f8707b407a6cc0578ed604cbf23a64e8a",
+      "bytes": 27220
+    },
+    {
+      "file": "assets/bg-button-login-large-hover-wQoJw7qg.png",
+      "sha256": "67bd34dddf438a67a59389b049863235a27e15fa62a79362afd7421840409667",
+      "bytes": 26991
+    },
+    {
+      "file": "assets/bg-default-Bg1qvOgr.jpg",
+      "sha256": "e18151032399b30d256e12cd351db8dd59f2037a8937b4f522253bb167e66418",
+      "bytes": 353010
+    },
+    {
+      "file": "assets/bg-news-DJGUAJ_B.png",
+      "sha256": "f0e6209c9532d8c4444911c09cf46f3b2d2578fa55e5c5204e1db7e7f92b88cc",
+      "bytes": 1961
+    },
+    {
+      "file": "assets/default-avatar-DoKtAENr.png",
+      "sha256": "1024f0709c695e9cb02f17e5be07d892c1653a9b44289f09fad62fbc80cb2365",
+      "bytes": 880
+    },
+    {
+      "file": "assets/FZLANTINGHEI-M-GBK-14DcdIHv.woff2",
+      "sha256": "3b938d20020ffaef406fe2406dd3ff10a158aff8a2b3c70ef6df4331982bed0d",
+      "bytes": 371972
+    },
+    {
+      "file": "assets/FZLTXIHJW-CI3c3DJQ.woff2",
+      "sha256": "5bf5242560baf4236686342c7f24cd4614938c4e84640cab2e20464e34ff5db7",
+      "bytes": 1170976
+    },
+    {
+      "file": "assets/FZLTZCHJW-BvvE3hJz.woff2",
+      "sha256": "a06807f153c364b6d7aba0fe54ed173037e31f8ab69c41d48f325f7eaac8a840",
+      "bytes": 1013200
+    },
+    {
+      "file": "assets/GILROY-BLACK-6-kSxqSYo8.woff2",
+      "sha256": "c581138ead18cd530140005e201cbde5ab61b874ac64b3a53ce6ecd1c9708185",
+      "bytes": 27732
+    },
+    {
+      "file": "assets/icon-collection-header-CqPWxZDl.png",
+      "sha256": "e40cd03960b88edffe4fe5072fb1bfdbb84761dba24c9eb9b1c59453184db8e2",
+      "bytes": 3512
+    },
+    {
+      "file": "assets/icon-default-user-avatar-BsxKX3e3.png",
+      "sha256": "c4a1c9623d98f25b48cc896b11c4dbcd7b6cafbdae3e017d9e249c02f192c13c",
+      "bytes": 662
+    },
+    {
+      "file": "assets/icon-loginfo-menu-change-DbIaQofh.png",
+      "sha256": "b275050b73d01cef94c79b9a1b0abab8a2dfb31de1b900a1aa1d0a0b8bda0976",
+      "bytes": 249
+    },
+    {
+      "file": "assets/icon-loginfo-menu-feedback-D67q7bjq.png",
+      "sha256": "d4c24361c6366af61184f98849769a0b6ef38b5b9c2fe8e03d575c8584a60467",
+      "bytes": 275
+    },
+    {
+      "file": "assets/icon-loginfo-menu-logout-Cm2g3hBq.png",
+      "sha256": "c7813884daf58c1e145c1f8a9e3b1cb41178443ddebf445e2d8eb8c4af4aa8ff",
+      "bytes": 261
+    },
+    {
+      "file": "assets/icon-loginfo-menu-message-CHXIw2_B.png",
+      "sha256": "54577f9e357cc7242d576dfa133ef6f5b99721a0f6afa44069f56f9a4af42d1e",
+      "bytes": 273
+    },
+    {
+      "file": "assets/icon-loginfo-menu-repair-CLnlzYLi.png",
+      "sha256": "ec41f76fff3d03877f9634a9d169196b7c1807ae4a924d10bc5ae32db576019e",
+      "bytes": 454
+    },
+    {
+      "file": "assets/icon-loginfo-menu-setting-Cu9NfJ5l.png",
+      "sha256": "92534f9306c804088da7a10e4e592dc69af31e0ae6a51c34e9fc86fa5182f5ce",
+      "bytes": 444
+    },
+    {
+      "file": "assets/icon-toolbox-menu-tool-DuO_wWLx.png",
+      "sha256": "719c29f96701f1a38c3a84b8f8b7b8cd42618e0d95ddb741d02fd8dcdbeeba0f",
+      "bytes": 479
+    },
+    {
+      "file": "assets/icon-toolbox-wrench-NIwi5Nqa.svg",
+      "sha256": "ff36a171d0a76469abfedac596419ef23b7e7c5160bb4398884fc41a36e0c3e0",
+      "bytes": 2406
+    },
+    {
+      "file": "assets/ruiziruixiannufangheijian-BvFO9VVC.woff2",
+      "sha256": "687c0ab1684d607f1f0e9a6b7960865e08fa73d071b3d0213bbe75732a9ec6d2",
+      "bytes": 587988
+    }
+  ]
+}

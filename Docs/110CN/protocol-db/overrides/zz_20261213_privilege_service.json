@@ -1,0 +1,77 @@
+{
+  "domain": "commerce_mall",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1631,
+      "name_cn": "礼遇角色状态",
+      "client_rvas": [
+        "0x231f810"
+      ],
+      "wire_layout": "角色预览状态定长 12B，末 DWORD > 0 才置位角色标记，不采用 95 版角色名册布局。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态反汇编。RVA 0x231f825（ba0c000000）、0x231f840（e82b317003）调用 ReadBytes，写入 g_Privilege+0x1a，比较 +0x22。",
+      "logical_len": "12B"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1632,
+      "name_cn": "礼遇特权状态",
+      "client_rvas": [
+        "0x231f8a0"
+      ],
+      "wire_layout": "定长 26B。U32 状态（0 生效、2 未启用），U32 到期时间（服务时间秒），U8 每日登录奖励入口抑制标志，余下 17 字节本服无活动配置保持默认零。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态反汇编。RVA 0x231f8bf（8d561a）、0x231f8df（e88c307003）读取 26 字节。0x231f936 比较状态 2，非 2 时 0x231f945（ba83000000）、0x231f94a（e871c12b02）调用 0x45dbac0 置位类型 131。0x2320315..0x2320329 以 +4 减 0x45eeb80 时间，0x231fa30 比较 +8。PVF premiumlist_new.etc 的 131 对应 490711153，chn_privilegeservice.etc 未含旧签到表。",
+      "logical_len": "26B",
+      "server_status": "implemented",
+      "server_handler": "Client110MallGiftModule.ProjectPremiumContractsAsync + Client110MallGiftPackets.PrivilegeServiceNotice",
+      "notes": "本服普通频道随现有特权投影同步，决斗频道停用。白金世界地图传送使用独立 C1633。未开放旧活动领奖。"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1632,
+      "name_cn": "礼遇登录奖励应答",
+      "client_rvas": [
+        "0x231f5d0"
+      ],
+      "wire_layout": "公共 ACK 分派后固定读取 4B 私有数据，内部语义未定。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态反汇编。RVA 0x231f5d4（ba04000000）、0x231f5e6（e885337003）调用 ReadBytes。"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1633,
+      "name_cn": "白金礼遇世界地图传送",
+      "client_rvas": [
+        "0x44e91c0",
+        "0x44e9656",
+        "0x44e9684",
+        "0x44e96ab"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.PrivilegeTeleportHandler",
+      "logical_len": "22B",
+      "wire_layout": "13B 原生结构头（内容未定，不用于业务）+ U32(town) + U8(area) + U16(x) + U16(y)。16 字节对齐时共 32B，后 10 字节须为零。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x44e9656..0x44e9680 复用 C462 世界地图选点的四个 getter，8945e5、8845e9、668945ea、668945ec 分别写结构偏移 13、17、18、20。0x44e9684（bb61060000）选择 1633，0x44e96a1（488d55d8）取结构起点，0x44e96a5（41b816000000）指定 22B，0x44e96ab（e860504301）调用 WriteStruct。",
+      "notes": "仅普通城镇白金礼遇选点。服务端冷却取 etc/chn_privilegeservice.etc 的 [teleport cooltime] 秒，按角色持久化，与光环、药剂独立。"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1633,
+      "name_cn": "礼遇传送应答",
+      "client_rvas": [
+        "0x231f660",
+        "0x231f6a0"
+      ],
+      "wire_layout": "公共 ACK 成功 U8(1)、拒绝 U8(0)+U16(1)，两者均追加 8B 保留零。该消费者不取保留区值，以公共错误码 0 判成功。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态反汇编。RVA 0x231f679（8d5708）、0x231f67c（e8ef327003）调用 ReadBytes。 0x231f681（663bfb）检查公共错误码，0x231f6a0（69597ce8030000）将服务配置 +0x7c 乘以 1000，0x231f6b1（e88a605802）启动传送计时。0x231f6e0..0x231f6f0 非零错误分支，错误 2 单独显示提示，本服通用拒绝选择 1。",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsPackets.PrivilegeTeleportAck",
+      "logical_len": "成功 9B / 失败 11B",
+      "notes": "未观察客户端点击结果。服务端沿城镇移动规则在成功后依次发 N23、N24。失败不移动。"
+    }
+  ]
+}

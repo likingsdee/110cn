@@ -1,0 +1,636 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 6,
+      "name_cn": "删除角色",
+      "domain": "entry_system",
+      "logical_len": "6+nameLength",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "LocalEntryModule/LocalEntryExecutor/MySqlStateStore",
+      "wire_layout": "U16(publishedRosterIndex)+U32(nameLength)+Raw(confirmName)",
+      "notes": "索引来自 N2 Mode2 公开名册；确认名称与公告角色全称严格比较，非持久 UID。现场样本逻辑 10B，后有 6B 分组填充。",
+      "verified_source": "110CN DNF.exe E33229FD…DE22B RVA 0x5374942..0x537498A / 0x591EB50..0x591EBAD；RunId 7e879fd7e4874f4cac7a062c3b629c26；71984a3d6",
+      "client_rvas": [
+        "0x187f240",
+        "0x1880ae0",
+        "0x53748a0",
+        "0x5374a00"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 6,
+      "name_cn": "删除角色应答",
+      "domain": "entry_system",
+      "logical_len": "4(成功)/3(失败)",
+      "server_status": "implemented",
+      "server_handler": "LocalEntryModule",
+      "wire_layout": "成功 U8(1)+U8(auxFlag)+U16(publishedRosterIndex)；失败 U8(0)+U16(error)",
+      "notes": "成功附加字段 00 保留普通删除路径。原生成功进一步发出已有 C637；服务端先发 ACK6 再发完整 N2/Mode2。",
+      "verified_source": "110CN DNF.exe E33229FD…DE22B RVA 0x3F59AB0/0x3F59ADB/0x3F59C6E..0x3F59C83；71984a3d6",
+      "client_rvas": [
+        "0x3f59a60"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 781,
+      "name_cn": "请求服务器角色列表",
+      "domain": "quest_adventure",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "LocalEntryModule/LocalEntryExecutor",
+      "wire_layout": "U8(server)；配对 N705",
+      "notes": "冒险团 AdventurerWindow2018 按所选服务器请求本账号角色。本服组 01 使用登录账号角色；其他服务器空列表。",
+      "verified_source": "RVA 0x278EC04..0x278EC16 / 0x278CFD3..0x278CFEA；RunId 7e879fd7e4874f4cac7a062c3b629c26；54843c91c",
+      "client_rvas": [
+        "0x2299870",
+        "0x278cbc0",
+        "0x4aed1b0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 705,
+      "name_cn": "服务器角色列表",
+      "domain": "entry_system",
+      "logical_len": "2+sum(12+nameLength)",
+      "server_status": "implemented",
+      "server_handler": "Client110EntryPackets.ServerCharacterList",
+      "wire_layout": "U8(server)+U8(count)+[DSTR(name)+U8(secondaryListFlag)+U16(level)+U8(job)+U8(grow)+U8(awakening)+U8(panelGate)+U8(group)]*count",
+      "notes": "首标志非零附加到次级名称集合。末字段非零按组折叠，常规角色使用 00。panelGate FF 跳过专用面板；正常候选 00。客户端按真实等级筛选，职业和转职、觉醒传给职业名格式化器。",
+      "verified_source": "RVA 0x400D670/0x400DAF6/0x2781A20/0x278CE15/0x278C23C..0x278C248/0x4AEE0BA；54843c91c",
+      "client_rvas": [
+        "0x400d670",
+        "0x2781a20",
+        "0x278bdf0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2152,
+      "name_cn": "烈焰烙印武器特效登记",
+      "name_en": "ENUM_CMDPAKCET_USE_WEAPON_EFFECT_SKIN_REGISTER",
+      "domain": "inventory_assets",
+      "logical_len": "18",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x5256e30",
+        "0x5257f07",
+        "0x5256748",
+        "0x183d670"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110GrowthModule.BakalWeaponEffectHandler",
+      "wire_layout": "Raw(13B未使用工作区) + U8目标列表 + U16目标槽 + U16添加券槽；Xor32 补齐2B",
+      "notes": "原生 action 164。PVF 10351956 [weapon special skin register] 0，[unlimited waste]，赛丽亚旅馆用，券保留。现场 030C004100 为 list3/slot12/ticket slot65。N14 item row[187] bit2 -> 原生装备 CD+0xE1 bit2。",
+      "verified_source": "110CN DNF.exe RVA 5257f07..5257f59, 5256748, 183d670, 44794f6..44794fd; 5 frames; Script.pvf stackable/10351001/10351956.stk"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2152,
+      "name_cn": "烈焰烙印武器特效登记应答",
+      "name_en": "ENUM_CMDPAKCET_USE_WEAPON_EFFECT_SKIN_REGISTER",
+      "domain": "inventory_assets",
+      "logical_len": "1(成功)/3(失败)",
+      "client_rvas": [
+        "0x3faa530"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110GrowthModule.BakalWeaponEffectHandler",
+      "wire_layout": "成功 U8(1); 失败 U8(0)+U16(error)",
+      "notes": "成功分支不改原生武器对象，已提交武器先走 N14。原生识别 error 3/17/101/191/299，当前拒绝统一使用3。",
+      "verified_source": "110CN DNF.exe RVA 0x3faa530..0x3faa5a1; Client110GrowthModule.WeaponEffect.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1800,
+      "name_cn": "打开阿拉德冒险角色列表",
+      "domain": "quest_adventure",
+      "logical_len": "1",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U8(value)",
+      "notes": "发送器 0x1a67789..0x1a677af 写入一个 U8 并发送。0 或本地冒险团候选服务器组由现有业务 owner 校验。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a676a0 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a676a0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1800,
+      "name_cn": "阿拉德冒险角色列表应答",
+      "domain": "quest_adventure",
+      "logical_len": "1/3",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "成功 U8(1); 失败 U8(0)+U16(error)",
+      "notes": "成功应答前先同步已提交的区域、角色、佣兵、征服、预设、技能、收藏容器、每日状态和冒险团资料。客户端识别错误 3/195。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a5fd30 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a5fd30"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1880,
+      "name_cn": "阿拉德冒险角色列表",
+      "domain": "quest_adventure",
+      "logical_len": "8+69*N",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U32(mode)+U32(count)+Raw(0x45)*count",
+      "notes": "mode=0 表示全量列表。每行读入 69 字节到紧凑结构。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a610d0 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a610d0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1881,
+      "name_cn": "阿拉德冒险区域进度",
+      "domain": "quest_adventure",
+      "logical_len": "24+19*N",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "I32(limitedRegion)+U32(limitedClears)+I32(normalUnlocked)+I32(hardUnlocked)+I32(kingUnlocked)+U32(count)+[I32(id)+I32(normal)+I32(hard)+I32(king)+3*U8(attributes)]*count",
+      "notes": "连续读取五个 32 位状态字段写入 +0x8e8..+0x8f8，再读行数；每行连读四个 U32 和三字节属性。保留 110PVF 王者区域与离散限制地图。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a61860 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a61860"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1882,
+      "name_cn": "阿拉德冒险佣兵列表",
+      "domain": "quest_adventure",
+      "logical_len": "8+69*N",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U32(mode)+U32(count)+Raw(0x45)*count",
+      "notes": "mode=0/1 分别处理全量与更新，两个分支均读 69 字节行。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a61e30 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a61e30"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1878,
+      "name_cn": "阿拉德冒险技能",
+      "domain": "quest_adventure",
+      "logical_len": "12",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U32(remaining)+4*I16(rank)",
+      "notes": "四级计数器逐项扩展为 I32 保存到 +0x80c..+0x818。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a61060 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a61060"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1879,
+      "name_cn": "阿拉德冒险队列预设",
+      "domain": "quest_adventure",
+      "logical_len": "4+73*N",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U32(count)+Raw(0x49)*count",
+      "notes": "每条读 73 字节，按索引写入预设容器。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a60e80 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a60e80"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1883,
+      "name_cn": "阿拉德冒险账号状态",
+      "domain": "quest_adventure",
+      "logical_len": "11",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "U32(capsules)+U32(goldPickCount)+3*U8(flags)",
+      "notes": "两个 U32 后读三个单字节标志，末字节同步每日奖励是否已领取。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a61d70 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a61d70"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1969,
+      "name_cn": "阿拉德冒险三征服区域快照",
+      "domain": "quest_adventure",
+      "logical_len": "12028",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "I32(selectedZone)+Raw(0x2ef8)",
+      "notes": "0x1a60d1d 读取选区，0x1a60d3e 读 12024 字节；相比 100 增加第三组 4008 字节。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a60cc0 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a60cc0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1970,
+      "name_cn": "阿拉德冒险征服次数",
+      "domain": "quest_adventure",
+      "logical_len": "2048",
+      "server_status": "implemented",
+      "server_handler": "LocalAradRuntimeModule",
+      "wire_layout": "Raw(0x800)",
+      "notes": "消费端 0x1a60e03 写入读取长度 0x800。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a60db0 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a60db0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1805,
+      "name_cn": "领取阿拉德冒险每日奖励",
+      "domain": "quest_adventure",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "LocalAradDailyModule",
+      "wire_layout": "空正文",
+      "notes": "发送器 0x1a67b64 初始化 C1805 后直接发送。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a67a90 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a67a90"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1805,
+      "name_cn": "阿拉德冒险每日奖励应答",
+      "domain": "quest_adventure",
+      "logical_len": "5/3",
+      "server_status": "implemented",
+      "server_handler": "LocalAradDailyModule",
+      "wire_layout": "成功 U8(1)+U32(award); 失败 U8(0)+U16(error)",
+      "notes": "成功分支读取 U32 奖励数量，0 则直接返回。",
+      "verified_source": "110CN DNF.exe E33229FD… RVA 0x1a60a50 + 实际110CN Script.pvf / C1800 本地回归",
+      "client_rvas": [
+        "0x1a60a50"
+      ]
+    },
+    {
+      "opcode": 1709,
+      "direction": "C2S",
+      "name_cn": "设置社交在线状态",
+      "logical_len": "1",
+      "expects_ack": 1,
+      "wire_layout": "U8(state); 已见 1/2/4/5",
+      "notes": "RVA 0x2d69a9c 的三项 UI 选择映射为 1/2/4；0x3268654 触发 1→5，0x3268617 触发 5→1。slot 1 明文块长 8，完整尾必须为零。",
+      "client_rvas": [
+        "0x24ab360",
+        "0x2d69a9c",
+        "0x3268654",
+        "0x3268617"
+      ],
+      "transport": "game",
+      "domain": "social_chat",
+      "server_status": "implemented",
+      "server_handler": "Client110CommunityStatusModule",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B"
+    },
+    {
+      "opcode": 1709,
+      "direction": "ACK",
+      "name_cn": "设置社交在线状态应答",
+      "logical_len": "1(成功)/3(拒绝)",
+      "wire_layout": "桥接成功 U8(1); 拒绝 U8(0)+U16(3)",
+      "notes": "原生回调 0x147650 直接返回。ACK 不承载业务状态，当前选角绑定的状态由 N1742 推送。",
+      "client_rvas": [
+        "0x147650"
+      ],
+      "transport": "game",
+      "domain": "social_chat",
+      "server_status": "implemented",
+      "server_handler": "Client110CommunityStatusModule",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B"
+    },
+    {
+      "opcode": 1742,
+      "direction": "NOTI",
+      "name_cn": "社交状态改变通知",
+      "logical_len": "32",
+      "wire_layout": "U8(serverGroup)+Raw(CP936(name),30)+U8(state)",
+      "notes": "0x3fff1fe 读取 32 字节；0x24aabe0 按名称及服务器查找后写记录 +0xec。另通知 0x4ac0470 和 0x4a67110 更新名单；后者命中后更新 +0x1ac。服务端仅通知本人及当前已授权队伍和公会关系，进城同步同一关系的在线状态。",
+      "client_rvas": [
+        "0x3fff1a0",
+        "0x24aabe0",
+        "0x4ac0470",
+        "0x4a67110"
+      ],
+      "transport": "game",
+      "domain": "social_chat",
+      "server_status": "implemented",
+      "server_handler": "Client110CommunityStatusModule",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1758,
+      "name_cn": "回归任务操作",
+      "name_en": "ENUM_CMDPACKET_RETURN_SYSTEM",
+      "domain": "return_system",
+      "logical_len": "21",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1c1a1e0",
+        "0x1c1bd80",
+        "0x1c1bdf0",
+        "0x1c1be60",
+        "0x1c1bed0",
+        "0x1c19a74",
+        "0x1c1a61b"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule.Handler",
+      "wire_layout": "13字节前缀 + I32操作 + I32参数。加密正文可补齐至24字节。op=1欢迎/4普通任务领取/6文字命令报告/7界面报告/10服务器证据报告/11每日领取/12累计领取(索引0..2)/13面板打开。",
+      "notes": "现场7帧为10/243（新人符文任务），回归按等价ID218复核真实装备。op6仅回归204/205，op7仅回归201/222，校验PVF类型、等级和活动资格。",
+      "verified_source": "110CN DNF.exe sender RVAs; 0x20b04e4/0x20b12b7/0x20b12e7/0x20b13b1/0x20b1502; 7 frames"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1758,
+      "name_cn": "回归任务操作应答",
+      "name_en": "ENUM_CMDPACKET_RETURN_SYSTEM",
+      "domain": "return_system",
+      "logical_len": "13成功/15失败",
+      "client_rvas": [
+        "0x1c19040"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule.Handler",
+      "wire_layout": "共同结果前缀后固定12字节。RVA 0x1c19040从网络复制12字节且不继续解释。",
+      "verified_source": "110CN DNF.exe RVA 0x1c19040..0x1c19060"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1807,
+      "name_cn": "回归活动状态",
+      "domain": "return_system",
+      "logical_len": "18",
+      "client_rvas": [
+        "0x1c194e0",
+        "0x1c1bce0",
+        "0x1c1bcd0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule",
+      "wire_layout": "I32类别 + 8B保留 + U32截止epoch秒 + U16首开状态。",
+      "verified_source": "110CN DNF.exe RVA 0x1c194e0,0x1c1bce0,0x1c1bcd0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1808,
+      "name_cn": "回归活动任务表",
+      "domain": "return_system",
+      "logical_len": "1200",
+      "client_rvas": [
+        "0x1c19770",
+        "0x1c1af60",
+        "0x1c1b5f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule",
+      "wire_layout": "100行 * (I32任务ID + I32进度 + I32状态)。空行补零。",
+      "verified_source": "110CN DNF.exe RVA 0x1c19770/0x1c1af60/0x1c1b5f0; claim consumer 0x20b139e"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1977,
+      "name_cn": "回归每日任务",
+      "domain": "return_system",
+      "logical_len": "10",
+      "client_rvas": [
+        "0x1c195f0",
+        "0x20b3530"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule",
+      "wire_layout": "U32每日任务ID + U16进度 + U32状态",
+      "verified_source": "110CN DNF.exe RVA 0x1c195f0/0x20b3530"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1978,
+      "name_cn": "回归累计奖励",
+      "domain": "return_system",
+      "logical_len": "14",
+      "client_rvas": [
+        "0x1c193f0",
+        "0x20b57b0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110ReturnModule",
+      "wire_layout": "U16已完成任务数 + U32三档领奖状态[3]",
+      "verified_source": "110CN DNF.exe RVA 0x1c193f0/0x20b57b0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1981,
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "name_cn": "畅玩任务操作",
+      "domain": "main_mission_system",
+      "logical_len": "21",
+      "client_rvas": [
+        "0x149bb10",
+        "0xd3fdde",
+        "0xd3fe51"
+      ],
+      "wire_layout": "13B前缀 + I32操作 + I32参数。原生两个分组分别发1/2和3/4。前组参数为槽位0..3，后组为UI当前索引。",
+      "verified_source": "D3FDDE/D3FE51 UI handlers and 149BB10 native packet sender",
+      "server_status": "missing",
+      "expects_ack": 1
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1981,
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "name_cn": "畅玩任务操作应答",
+      "domain": "main_mission_system",
+      "logical_len": "13成功；失败长度待证",
+      "client_rvas": [
+        "0x1499070"
+      ],
+      "wire_layout": "共同成功头后固定12B，首I32关联客户端等待操作，第二I32为结果错误码，末4B语义待证。共同失败头走单独分支。",
+      "verified_source": "1499070..14992ad native callback",
+      "server_status": "missing"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2172,
+      "name_en": "ENUM_NOTIPACKET_WEEKLY_MISSION_SYSTEM_INFO",
+      "name_cn": "畅玩每周任务状态",
+      "domain": "main_mission_system",
+      "logical_len": "169",
+      "client_rvas": [
+        "0x1499560"
+      ],
+      "wire_layout": "固定169B周任务状态，字段仍需实包或完整消费追踪。",
+      "verified_source": "14995f4 fixed-size read; 1499645 state application",
+      "server_status": "missing"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2173,
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_SYSTEM_INFO",
+      "name_cn": "畅玩每日任务状态",
+      "domain": "main_mission_system",
+      "logical_len": "182",
+      "client_rvas": [
+        "0x1499350"
+      ],
+      "wire_layout": "固定182B日任务状态，字段仍需实包或完整消费追踪。",
+      "verified_source": "14993f4 fixed-size read; 149944a state application",
+      "server_status": "missing"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2268,
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_RESET_DAILY",
+      "name_cn": "畅玩每日任务重置",
+      "domain": "main_mission_system",
+      "logical_len": "接收回调无正文读取",
+      "client_rvas": [
+        "0x14992e0"
+      ],
+      "wire_layout": "直接清空每日活动的部分客户端状态，未确证发送方正文有无。",
+      "verified_source": "14992e0..149934b native callback",
+      "server_status": "missing"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1982,
+      "name_cn": "冒险团成就请求",
+      "name_en": "ENUM_CMDPACKET_ACHIEVEMENTS_REQUEST",
+      "domain": "quest_adventure",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1609aa0"
+      ],
+      "server_status": "missing",
+      "notes": "AdventurerAchievementUi/AdventurerAchievementManager；回归221和新人246需要等级100及1000 achievements point。PVF etc/adventurersystem/achievements.etc 提供类别、等级阈值和旧挑战迁移，真实成就阶段计分与历史迁移仍需补齐。与C1981畅玩及C847旧账号成就独立。",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; ACK1982 RVA 0x1244710; Script.pvf 3F6E8928F907A52608102A9AFE81181001884243F1079E3944F79183DAF6E2D2"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2176,
+      "name_cn": "自身冒险团成就数据",
+      "name_en": "ENUM_NOTIPACKET_ACHIEVEMENTS_DATA",
+      "domain": "quest_adventure",
+      "client_rvas": [
+        "0x1245120",
+        "0x1245493",
+        "0x1245a74",
+        "0x1245a9d"
+      ],
+      "server_status": "missing",
+      "notes": "CL=0，管理器自身分支。先读32位计数和每项三个32位值，再读第二组计数及记录；尾部32位与16位值存管理器+0xB8/+0xBC。字段语义与第二组布局未完整核实。",
+      "verified_source": "同版DNF.exe定向反汇编，achievement-ack-noti.asm"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2177,
+      "name_cn": "其他玩家冒险团成就数据",
+      "name_en": "ENUM_NOTIPACKET_ACHIEVEMENTS_DATA_OTHER",
+      "domain": "quest_adventure",
+      "client_rvas": [
+        "0x1245140",
+        "0x1245427",
+        "0x1245450"
+      ],
+      "server_status": "missing",
+      "notes": "CL=1，管理器其他人分支；尾部32位与16位值存+0x168/+0x16C。字段语义未完整核实。",
+      "verified_source": "同版DNF.exe定向反汇编，achievement-ack-noti.asm"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2178,
+      "name_cn": "冒险团成就类别升级",
+      "name_en": "ENUM_NOTIPACKET_UPGRADE_ACHIEVEMENT_CATEGORY_LV",
+      "domain": "quest_adventure",
+      "client_rvas": [
+        "0x1245be0"
+      ],
+      "server_status": "missing",
+      "notes": "入口读取两个16位字段，完整语义待核实。",
+      "verified_source": "同版DNF.exe定向反汇编，N2178.asm"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x5257f07",
+      "name": "send_C2152_weapon_effect_registration",
+      "class_or_module": "CNRDInterfaceManager::checkMouseTask",
+      "summary_cn": "原生 action 164 发送18字节，仅初始化列表、武器槽和添加券槽。",
+      "related_opcodes": [
+        "C2152"
+      ],
+      "key_offsets": "13=list 14=weapon slot 16=ticket slot",
+      "domain": "inventory_assets"
+    },
+    {
+      "rva": "0x183d670",
+      "name": "validate_weapon_special_skin_registration",
+      "class_or_module": "weapon special skin",
+      "summary_cn": "检查武器、券的效果类型、登记位；类别 9 的常见目标检查三个有效词条。",
+      "related_opcodes": [
+        "C2152",
+        "N14"
+      ],
+      "key_offsets": "装备 CD+0xE1 bit2；N14 item row[187] bit2 -> 0x44794f6..0x44794fd",
+      "domain": "inventory_assets"
+    }
+  ],
+  "flows": []
+}

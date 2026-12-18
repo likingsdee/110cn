@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DNF100Launcher</AssemblyName>
+    <Version>1.0.0</Version>
+    <!-- Keep local build caches excluded when BaseIntermediateOutputPath/BaseOutputPath move elsewhere. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;Work/**;artifacts/**</DefaultItemExcludes>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildProjectDirectory)=/_/ClientTools/Launcher</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../CloudLauncher/Updates/CloudDirectPorts.cs" Link="CloudDirectPorts.cs" />
+    <Compile Include="../../CloudLauncher/Updates/CloudAdmissionLifetime.cs" Link="CloudAdmissionLifetime.cs" />
+    <PackageReference Include="Iced" Version="1.21.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+{
+  "flows": [
+    {
+      "id": "client110_midsummer2024_weather_event_and_warmup_ordering",
+      "domain": "events_misc",
+      "title": "110CN 2024「测神界天气 赢晴空好礼」(C1934) 启动必载与后台预热串行顺序铁律",
+      "summary_cn": "1) 110CN 下的「测神界天气 赢晴空好礼」(Event 2599, C1934 / ACK1934 / N2105) 复用 LocalMidsummer2021Catalog 解析 live/else/chn/2024/0111_purchasepackage/eventpurchasepackage.evt（门票 490714226 迷雾测量仪、20 格奖池、4 轮彩虹奖、3 次重置），必须在 FoundationService 开服前同步执行 Prepare(items) 并按静态 summerRoots 预热礼盒/时装盒；2) 110CN 后台预热 postListenWarmupWork 中，BattlePassExperience / MileageResources / BackgroundResources 均依赖 commerce.GiftTemplateIds，必须在 commerce.PrepareGiftBoxes(staticGiftRoots, items) 完成后串行执行。",
+      "pitfalls_cn": "1) 严禁将 Midsummer2021.Prepare 包进 if(!isClient110)，否则 110CN 启动后 _definition 恒为 null，玩家点击迷雾测量仪发 C1934(Action=0) 全部报 Midsummer complete resources have not been prepared 且界面无反应；2) 严禁将 BattlePassExperience/MileageResources/BackgroundResources 与 commerce.PrepareGiftBoxes(staticGiftRoots) 放入同一 Parallel.Invoke 并行竞态执行，否则礼盒内包含的战令经验药/积分券/背景券会漏扫。",
+      "related_opcodes": ["C1934", "ACK1934", "N2105", "N108"],
+      "related_rvas": ["0x118b530", "0x118b6a0"],
+      "verified_level": "curated",
+      "verified_source": "云服实时帧日志 frames.jsonl (cloud:64 C1934 Midsummer complete resources have not been prepared); Script.pvf live/else/chn/2024/0111_purchasepackage/eventpurchasepackage.evt; FoundationService.cs; LocalMidsummer2021Catalog.cs"
+    }
+  ]
+}

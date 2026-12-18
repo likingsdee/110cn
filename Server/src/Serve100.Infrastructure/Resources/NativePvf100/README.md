@@ -1,0 +1,13 @@
+# NativePvf100资源读取
+
+保留原DNF-100CN-PVF / DNF-100CNGM来源代码、LICENSE、SOURCE-SHA256与Copyright (c) 2026 rewio署名。本项目导入后的namespace和外部只读profile传入等改动由SourceOrigin及主仓库提交记录；SOURCE-SHA256继续记录原上游身份。
+
+PvfArchive.Load/Open在封装分支接受显式外部profile路径，长度上限64KiB。真实配置不嵌入源码或程序集；资源只读。该子库许可不延伸到外部解码材料和游戏资产。
+
+当前Runtime通过PvfResourceProvider使用它。使用方法和外部路径见根Docs/Setup，合成资源与Profile回归见Tests。
+
+本地缓存适配参考Serve100提交fd59e68的Server/Serve100/GameWorld/ResourceReadCache.cs、ResourceCatalog.cs与NativePvf100/PvfArchive.cs。通用缓存置于Infrastructure/Resources；块LRU改为同键共享在途、容量/条目/加载数受限，读取/解包在缓存元数据锁外。Provider以读租约排空后关闭归档；归档Load固定一次，不复用对象加载另一PVF。保留原格式/封装/profile和校验算法，仅将条目区间相加改为long避免整数溢出。公开Read复制块内容，调用方不持有缓存byte[]。
+
+这是对既有fae508c导入解析器的本地适配，不是原pin的逐字节副本，也不代表上游提供了这些缓存/生命周期合同。SOURCE-SHA256保留原上游记录，另列参考Serve100快照及当前本地适配摘要；根许可与第三方通知继续适用，不能从邻近LICENSE推导缓存或整仓的新授权。
+
+商务启动目录额外使用本地`DecodeTextBounded`，在原生脚本每次追加token前检查明确的字符上限，拒绝不完整token及过大的解码结果。其格式和原本公开解码输出保持一致；这是本项目对大商城表的预算适配。固定Serve100 fd59e68参考及原上游摘要保留不变，当前适配文件的canonical LF UTF-8摘要已更新于SOURCE-SHA256。

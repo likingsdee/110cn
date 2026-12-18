@@ -1,0 +1,69 @@
+{
+  "functions": [
+    {
+      "rva": "0x58bf310",
+      "name": "client110_town_scene_load",
+      "class_or_module": "TownMap / QuestManager",
+      "domain": "town",
+      "summary_cn": "N24 的当前 Town/Area 由城镇场景加载器交给地图选择器。相位由客户端城镇规则与缓存解析。",
+      "related_opcodes": [
+        "N24",
+        "N342"
+      ],
+      "key_offsets": "N24 0x3ffd576 -> 0x58bf310; 0x58bf557 calls 0x58b4bb0",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; town-N24.asm; town-58bf310.asm"
+    },
+    {
+      "rva": "0x58b4bb0",
+      "name": "client110_town_map_resolve_phase",
+      "class_or_module": "TownMap / QuestManager",
+      "domain": "town",
+      "summary_cn": "更新已完成任务与事件等相位条件，按选中的相位和区域取地图。无匹配变体时查默认地图。",
+      "related_opcodes": [
+        "N24",
+        "N342"
+      ],
+      "key_offsets": "0x58b4be2 refresh kind 2; town+0x2c8 phase cache, +0x2d8/+0x2dc selected condition; town definition +0x1a8 condition rows and +0x198 map rows; 0x58b4d48 phase; 0x58b4d73..0x58b4dbf area | phase<<16; 0x58b4e69 base",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; phase-58b4bb0.asm"
+    },
+    {
+      "rva": "0x58acd3d",
+      "name": "client110_town_phase_refresh_completed_quests",
+      "class_or_module": "TownMap / QuestManager",
+      "domain": "town",
+      "summary_cn": "kind 2 遍历城镇完成任务条件。调用 N342 持久填充的任务完成表查询，记录满足条件中序号更大的相位。",
+      "related_opcodes": [
+        "N24",
+        "N342"
+      ],
+      "key_offsets": "0x58aca70 kind 2 dispatch @0x58acabd; 0x58acdf8 kind check; 0x58acdfe and 0x58ace45 phase index compare/update; 0x58ace0f tests quest ID with 0x3c4abe0; 0x58ace18..0x58ace3a cache update",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; phase-58aca70.asm; phase-58ace0f.asm"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_town_map_completed_quest_phase",
+      "title": "110CN 城镇地图完成任务相位选择",
+      "domain": "town",
+      "sequence_summary": "N342 → 任务完成表 +0x1b0 → N24 使用 Town/Area 调用地图加载 → 已完成任务条件中选中更高相位 → 根据 Area 与 phase 选择地图变体。",
+      "pitfalls": "N342 只清零本帧 40000B 的临时位表，任务完成表与已锁定的城镇相位缓存另存；补发一包省略旧 ID 的 N342 无已证实的撤销能力。Town40 原生 PVF 的 6352→phase0、12312→phase3 会替换 Area3 基图；低等级角色获伪完成标记时可出现后期场景。真实完成来源需保留。",
+      "related_opcodes": [
+        "N24",
+        "N342"
+      ],
+      "related_rvas": [
+        "0x3fd1a50",
+        "0x3fd1b6c",
+        "0x3c2e030",
+        "0x3c4abe0",
+        "0x3ffd576",
+        "0x58bf310",
+        "0x58b4bb0",
+        "0x58aca70",
+        "0x58acd3d",
+        "0x58ace0f"
+      ],
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; Town40原生地图相位.md; 匹配 PVF town40.txt"
+    }
+  ]
+}

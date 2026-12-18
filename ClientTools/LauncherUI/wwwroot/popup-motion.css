@@ -1,0 +1,48 @@
+/* Keep centering and reader DPI scaling in the same transform, before popup scaling. */
+.settings-modal{--popup-position:translate(-50%,-50%)}
+.news-reader{--popup-position:translate(-50%,-50%) scale(var(--reader-scale,1))}
+#toast{--popup-position:translateX(-50%)}
+#toolbox-panel,.launch-menu{transform-origin:bottom right}
+#render-options{transform-origin:top right}
+/* Custom properties inherit: the picker lives inside .settings-modal and must not take its centering translate. */
+.profession-picker{transform-origin:top center;--popup-position:translate(0)}
+
+/* Discrete display/overlay transitions preserve the closing frame after hidden/close().
+   State, focus and native commands still change immediately; there is no delayed close callback. */
+@supports (transition-behavior:allow-discrete) and (interactivity:inert){
+  .settings-modal,.news-reader,#toolbox-panel,.launch-menu,#render-options,.profession-picker,#toast{
+    opacity:0;
+    transform:var(--popup-position,translate(0)) scale(.94);
+    transition:opacity 140ms ease-in,transform 140ms ease-in,display 140ms allow-discrete,overlay 140ms allow-discrete;
+  }
+  .settings-modal[open],.news-reader[open],#toolbox-panel:not([hidden]),.launch-menu:not([hidden]),#render-options:not([hidden]),.profession-picker:not([hidden]),#toast:not([hidden]){
+    opacity:1;
+    transform:var(--popup-position,translate(0)) scale(1);
+    transition-duration:220ms;
+    transition-timing-function:cubic-bezier(.16,1,.3,1);
+  }
+  #panel-layer,.account-editor,.news-reader::backdrop{
+    opacity:0;
+    transition:opacity 140ms ease-in,display 140ms allow-discrete,overlay 140ms allow-discrete;
+  }
+  #panel-layer:not([hidden]),.account-editor:not([hidden]),.news-reader[open]::backdrop{opacity:1;transition-duration:220ms}
+  .account-editor-box,.mod-config-box{transform:scale(.94);transition:transform 140ms ease-in}
+  .account-editor:not([hidden])>.account-editor-box,.account-editor:not([hidden])>.mod-config-box{transform:scale(1);transition:transform 220ms cubic-bezier(.16,1,.3,1)}
+  @starting-style{
+    .settings-modal[open],.news-reader[open],#toolbox-panel:not([hidden]),.launch-menu:not([hidden]),#render-options:not([hidden]),.profession-picker:not([hidden]),#toast:not([hidden]){opacity:0;transform:var(--popup-position,translate(0)) scale(.94)}
+    #panel-layer:not([hidden]),.account-editor:not([hidden]),.news-reader[open]::backdrop{opacity:0}
+    .account-editor:not([hidden])>.account-editor-box,.account-editor:not([hidden])>.mod-config-box{transform:scale(.94)}
+  }
+}
+/* Keep outgoing pixels without keeping outgoing controls in hit testing or keyboard focus. */
+#panel-layer[hidden],.account-editor[hidden],.settings-modal:not([open]),.news-reader:not([open]),#toolbox-panel[hidden],.launch-menu[hidden],#render-options[hidden],.profession-picker[hidden],#toast[hidden]{pointer-events:none;interactivity:inert}
+.news-reader:not([open])::backdrop{pointer-events:none}
+@supports not ((transition-behavior:allow-discrete) and (interactivity:inert)){
+  .settings-modal[open],.news-reader[open],#toolbox-panel:not([hidden]),.launch-menu:not([hidden]),#render-options:not([hidden]),.profession-picker:not([hidden]),#toast:not([hidden]),.account-editor:not([hidden])>.account-editor-box,.account-editor:not([hidden])>.mod-config-box{animation:popup-enter 220ms cubic-bezier(.16,1,.3,1)}
+}
+@keyframes popup-enter{from{opacity:0;transform:var(--popup-position,translate(0)) scale(.94)}to{opacity:1;transform:var(--popup-position,translate(0)) scale(1)}}
+.volume-popover{transform:translateX(-50%) scale(.94);transform-origin:top center;transition:opacity 140ms ease,transform 140ms ease,visibility 140ms}
+.volume-control:hover .volume-popover,.volume-control.dragging .volume-popover,[data-input=keyboard] .volume-control:focus-within .volume-popover{transform:translateX(-50%) scale(1)}
+@media (prefers-reduced-motion:reduce){
+  .settings-modal,.news-reader,.news-reader::backdrop,#panel-layer,.account-editor,.account-editor-box,.mod-config-box,#toolbox-panel,.launch-menu,#render-options,.profession-picker,#toast,.volume-popover{transition:none!important;animation:none!important}
+}

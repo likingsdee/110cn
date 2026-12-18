@@ -1,0 +1,15 @@
+{
+  "flows": [
+    {
+      "id": "client110_mistgear_pure_vs_hazy_disassembly_rules",
+      "domain": "entry_assets",
+      "title": "110CN 星辰百变纯净装与 Group 19 朦胧融合隔离及分解防刷铁律",
+      "summary_cn": "1) Script.pvf etc/disjoint.etc [pure mist gear result] 明确规定仅纯净星辰百变装备（IsMistGear=true 且非 Group 19 融合态）分解产出 1 个 10344903（星辰百变部件）；2) Group 19 朦胧星辰百变（etc/equipmentupgradesystem.etc [index] 19 / mistgearupgrade.etc，消耗 250000 金币 + 10344903）属于融合态，应通过 C1739 提炼退还 1 个 10344903；3) NPC 分解（C26）与副职业分解机（个人/摆摊）统一拒绝直接分解带 Amalgamation 的装备，并对纯净星辰百变统一返还 1 个 10344903。",
+      "pitfalls_cn": "致命防刷红线：1) 属性等级转移(C2012)与一键换装(C2082)互换 Amalgamation 时，必须同步将 Group 19 的 IsMistGear 视觉标志迁走并清零源装，严禁源装残留 IsMistGear=true 导致 B 提炼退 1 个 + A 分解再给 1 个的 1 变 2 无限刷部件漏洞；2) 禁止将 Group 19 赋予到纯净星辰百变上，也禁止通过转移将 Group 19 挂到纯净星辰百变上；3) C1561 变换与自定义词条图鉴收录仅认纯净星辰百变（LocalMistGearRules.IsPureMistGear），严禁 Group 19 朦胧百变冒充纯净百变。",
+      "related_opcodes": ["C26", "ACK26", "C1561", "ACK1561", "C1738", "ACK1738", "C1739", "ACK1739", "C2012", "C2082"],
+      "related_rvas": ["0x1ae6770", "0x1ae6b60", "0x3f7fcd0", "0x447adc0"],
+      "verified_level": "curated",
+      "verified_source": "Script.pvf etc/disjoint.etc & etc/equipmentupgradesystem.etc & etc/newrandomoption/mistgearupgrade.etc; LocalEpic110Options.cs; LocalClient110Growth.cs; LocalClient110Growth.EquipmentBook.cs; LocalCommerceExecutor.cs; LocalExpertJobDisassemblyOperations.cs; Client110EquipmentBookTests.cs"
+    }
+  ]
+}

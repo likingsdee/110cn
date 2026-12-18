@@ -1,0 +1,66 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2361,
+      "name_cn": "代号：盖波加总状态通知",
+      "name_en": "ENUM_NOTIPACKET_CODE_NAME_GAEBOLG_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "130",
+      "expects_ack": 0,
+      "client_rvas": ["0xa9d7c0", "0xa95ea0", "0xa96080", "0xa95980", "0xa95667", "0xa92f10", "0xa98640", "0xa92f00", "0xa84440", "0xa83730", "0xa955f0"],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2361GaeBolgInfo",
+      "wire_layout": "I32(stageIndex @+0x00 -> [mgr+0x28]: -1/0..3) + I32(state @+0x04: 1..7) + U32(subState @+0x08: 1=胜利) + U32(remainTimeSec @+0x0C) + U32(currentDifficulty @+0x10: 0..3, 4=未选) + U32(totalScore @+0x14) + I32(extraScoreOrRank @+0x18) + U32(retryCount @+0x1C) + U32(myPartySlot @+0x20 -> [mgr+0x2c]: 0..3 本人小队槽位) + U32(enterDeadlineTs @+0x24) + U32(elapsedTimeSec @+0x28) + U32(uiPhaseParam @+0x2C) + U8(isStageCleared @+0x30 -> [mgr+0x30]: 0=作战中/1=本层已清进电梯) + U32(specialStageParam @+0x31) + U8(isClearedHerz @+0x35 -> [mgr+0x144]) + U32[4](stageDifficulties @+0x36..+0x45: 5=未选) + I32[3](activeSecurityDevices @+0x46..+0x51 -> [mgr+0x70] vector: 当前层安全装置 ID 0..13, 未激活 -1) + I32[12](memberAdviceIds12 @+0x52..+0x81 -> [mgr+0x90..+0xbf]: 4名队员×F1~F3三阶段七战神支援卡 Buff ID 1..36, 未选 -1) [130B]",
+      "notes": "2026-12-01 DNF.exe 反汇编实证纠偏：1) +0x46..+0x51 (3×I32 -> [mgr+0x70]) 是当前层安全装置（0xa95667 调 0x1461eba80 查 [security device info] + 0xa8f7c0 挂被动，0xa90380/0xa98640 调 0x1461ebb10 加怪物阶段属性）；2) +0x52..+0x81 (4×3×I32 -> [mgr+0x90..+0xbf]) 才是 4 名队员 × F1~F3 七战神支援卡 Buff（0xa96080 调 0x1461eb6b0 查 [meister advice info] 生效每阶段 Buff，0xa95980 查 [myPartySlot][stageIndex]==-1 决定自动发 C2099(1)，0xa92f10 统计全队选卡进度）；3) +0x20 ([mgr+0x2c]) 为收包玩家本人的 PartySlot(0..3)，多人广播必须按成员各自槽位编码；4) +0x30 ([mgr+0x30]) 为 isStageCleared（F1~F3 电梯通关置 1，C2061 跨层清 0）；5) F4 通关切 state=5 保活等候区 (Town 170 Area 2) 翻牌后，一旦离区 (C36 Area!=2)、离队/建队 (C13/C12) 或重登进频道 (C4) 必须立即重置 state=7 避免角色死锁无法无限二刷。",
+      "verified_source": "DNF.exe RVA 0xa95ea0/0xa96080/0xa95980/0xa95667/0xa90380/0xa92f10/0xa98640 反汇编 + Script.pvf codenamegaebolg.cos + LIVE Run 850a1700 + Client110AdvancedDungeonPackets.cs + Client110AdvancedDungeonModule.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0xa95980",
+      "name": "GaeBolg_ElevatorTriggerAdviceOrSync",
+      "domain": "advanced_dungeon",
+      "role": "电梯计分板图 (100008831/100008834/100008837) 触发器：检查 memberAdviceIds[[mgr+0x2c]][[mgr+0x28]] (即 N2361[+0x52 + 12*myPartySlot + 4*stageIndex]) == -1，等于 -1 才自动发 C2099(action=1, val=0) 弹七战神 3 选 1 Buff 窗，否则发 P2P 0xfc (0xa9db70) 同步。",
+      "verified_source": "DNF.exe RVA 0xa95980 反汇编 + LIVE Run 850a1700"
+    },
+    {
+      "rva": "0xa96080",
+      "name": "GaeBolg_ApplyMemberAdviceBuffs",
+      "domain": "advanced_dungeon",
+      "role": "N2361[+0x52..+0x81] (4×3) 消费者：写入 [mgr+0x90..+0xbf] 并记录 [mgr+0x2c]=myPartySlot，调用 0x1461eb6b0 查 [meister advice info] 应用全队及本人每阶段七战神属性 Buff 与被动。",
+      "verified_source": "DNF.exe RVA 0xa96080..0xa967bd 反汇编"
+    },
+    {
+      "rva": "0xa92f10",
+      "name": "GaeBolg_HasPendingPartyAdviceSelection",
+      "domain": "advanced_dungeon",
+      "role": "检查 [mgr+0x30] (isStageCleared) 与 4 个队员槽位 (+0x90/+0x9c/+0xa8/+0xb4 按 stageIndex 步进 4B) 非 -1 数量是否小于小队总人数，判断电梯间是否仍有队友未选完支援卡。",
+      "verified_source": "DNF.exe RVA 0xa92f10..0xa92fa1 反汇编"
+    },
+    {
+      "rva": "0xa98640",
+      "name": "GaeBolg_ApplyStageMonsterSecurityBuffs",
+      "domain": "advanced_dungeon",
+      "role": "由 VTable+0xd8 (0xa93d80) 在怪物生成时调用：遍历 [mgr+0x70] vector (N2361[+0x46..+0x51] 当前层 3 个安全装置)，调 0x1461ebb10 查 [security device stat buff info] 并按 stageIndex + isStageCleared 施加怪物 HP/攻击/韧性阶段 Buff。",
+      "verified_source": "DNF.exe RVA 0xa93d80 / 0xa98640 反汇编"
+    },
+    {
+      "rva": "0xa9db70",
+      "name": "GaeBolg_SendP2PAdviceSync0xFC",
+      "domain": "advanced_dungeon",
+      "role": "发送 0xfc (P2P 子协议，r8d=2) 向队友同步已选的七战神支援卡 ID，注册接收处理在 0xa9dbd0 -> 0xa9d8e0 -> 0xa973d0。",
+      "verified_source": "DNF.exe RVA 0xa9db70 / 0xa9dbd0 反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "gaebolg_unlimited_replay_and_stage_buffs_invariants",
+      "domain": "advanced_dungeon",
+      "title": "代号：盖波加无限次重开与每阶段安全装置/七战神Buff精确对齐铁律",
+      "sequence_summary": "1) 无限入场与领奖：Client110DungeonModule.TownAndMechanics.cs 固定满额投影 N537(100003322/100003325, 3, 3) 与 N1734(1)，并在 C1645/C35/C36/C12/C13 复位时同步重推；2) 解除 F4 通关 state=5 死锁：F4 通关在 Town 170 Area 2 保活 state=5, subState=1 展示 0x22e 结算窗，一旦玩家离开等候区 (C36 Area!=2)、离队/建队 (C13/C12) 或重新选角进频道 (C4)，立即 ResetGaeBolgLocked() 推 state=7 允许同角色连续开下一轮；3) 每阶段 Buff 对齐：N2361[+0x20]=myPartySlot(按成员广播)、[+0x30]=isStageCleared(F1~F3 电梯通关置 1，C2061 跨层清 0)、[+0x46..+0x51]=当前层 3 个安全装置、[+0x52..+0x81]=4×3 队员七战神支援卡 Buff(跨层保留至本轮结束)。",
+      "verified_source": "DNF.exe 0xa95ea0/0xa95980/0xa96080/0xa92f10/0xa98640 + LIVE Run 850a1700 + Client110AdvancedDungeonPackets.cs + Client110AdvancedDungeonModule.cs + Client110DungeonModule.TownAndMechanics.cs + Client110AdvancedAndNoblesseTests.cs"
+    }
+  ]
+}

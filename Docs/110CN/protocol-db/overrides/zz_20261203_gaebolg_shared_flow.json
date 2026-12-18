@@ -1,0 +1,13 @@
+{
+  "flows": [
+    {
+      "flow_id": "gaebolg_shared_elevator_admission_and_exit_110cn",
+      "domain": "advanced_dungeon",
+      "title": "盖波加共享小队电梯准入、续层入口与最终退出",
+      "sequence_summary": "频道88 C15/C16先按专属当前阶段和难度重映射，再经LocalPartyDungeonHost调用既有共享owner；F3/F4难度保留原生Maze1映射。C2061只从已清除的100008831/100008834/100008837电梯进入下一层，全队原子准入确定提交后推进N2361并发送ACK2061/N27/N28/N29，安装新Run的共享加载超时。C42和已通关F4的C1645共同回等候区170/2，然后投影state5/N2362。",
+      "pitfalls": "只在Host内层改写C15/C16会被外层共享组队路由提前消费，导致重进错层；先提交Select再Enter会在拒绝时丢失原Run与地面掉落。不能只更新共享专属阶段而不确认真实入场成功；不能逐人SubmitReturn到SharedGuard然后误报胜利回城。C1645和C42不新增ACK，失败保持原状态，不借回城重复生成奖励。正常共享小队复用既有原子存储，历史独立owner兼容路径保留分成员失败/同Run重试边界。",
+      "related_opcodes": ["C15", "C16", "C42", "C1645", "C2061", "ACK2061", "N27", "N28", "N29", "N2361", "N2362"],
+      "verified_source": "既有110CN协议表与实际PVF电梯地图；LocalPartyModule/LocalPartyDungeonHost/Client110AdvancedDungeonModule/LocalPartyDungeonCoordinator；Client110AdvancedAndNoblesseTests.GaeBolgAdmission.cs和GaeBolgSharedExit.cs的真实外层路由及多owner回归。未新增原生字段推断，客户端UI未观测。"
+    }
+  ]
+}

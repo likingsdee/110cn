@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>同步服务端最新代码</title>
+  <link rel="stylesheet" href="sync.css">
+</head>
+<body>
+  <header>
+    <div><span class="eyebrow">服务端源码管理</span><h1>同步服务端最新代码</h1></div>
+    <span id="sync-mode" class="badge">正在读取本机信息</span>
+  </header>
+  <main>
+    <p id="sync-unavailable" class="notice" hidden>当前为发布包模式，没有可同步的源码仓库。请在登录器的“关于 / 更新”中检查发布包更新。</p>
+    <section class="card">
+      <h2>当前环境</h2>
+      <dl class="environment">
+        <div class="wide"><dt>项目目录</dt><dd id="sync-root">—</dd></div>
+        <div><dt>本地分支</dt><dd id="sync-branch">—</dd></div>
+        <div><dt>同步来源</dt><dd id="sync-tracking">—</dd></div>
+        <div><dt>服务端状态</dt><dd id="sync-server">—</dd></div>
+        <div><dt>登录器版本</dt><dd id="sync-version">—</dd></div>
+        <div class="wide"><dt>客户端目录</dt><dd id="sync-client">—</dd></div>
+        <div class="wide"><dt>本次检查开始时间</dt><dd id="sync-checked">尚未检查</dd></div>
+      </dl>
+    </section>
+    <div class="columns">
+      <section class="card"><h2>当前本地版本 <small>HEAD</small></h2><div id="origin-head"></div></section>
+      <section class="card"><h2>远端目标版本</h2><pre id="sync-target">点击“检查更新”获取最新版本。</pre></section>
+    </div>
+    <section class="card status-card" aria-live="polite">
+      <h2 id="origin-stage">读取当前 HEAD</h2>
+      <p id="origin-transition" hidden></p><p id="origin-detail"></p>
+      <progress id="origin-progress" hidden aria-label="同步进度"></progress>
+      <p id="origin-error" role="alert" hidden></p>
+      <details id="sync-error-details" hidden><summary>完整错误信息</summary><pre id="sync-error"></pre></details>
+      <p id="sync-message" role="status" hidden></p>
+    </section>
+    <div class="columns">
+      <section class="card"><h2 id="origin-incoming-title">待更新提交</h2><div id="origin-incoming-list"></div></section>
+      <section id="origin-outgoing" class="card" hidden><h2 id="origin-outgoing-title">本地独有提交</h2><p class="muted">这些提交不在远端目标中，同步前会保留恢复引用。</p><div id="origin-outgoing-list"></div></section>
+    </div>
+    <div class="columns">
+      <section class="card"><h2 id="sync-files-title">待同步文件</h2><p class="muted">本地 HEAD 与目标版本的文件差异；重命名按删除与新增显示。</p><div id="sync-files"></div></section>
+      <section class="card"><h2 id="sync-local-title">本地未提交改动</h2><p class="muted">检查时的暂存区、工作区及未跟踪文件快照，忽略文件不列入。状态依次表示暂存区 / 工作区。</p><div id="sync-local"></div></section>
+    </div>
+    <section class="card">
+      <h2>同步范围与恢复记录</h2>
+      <p>同步会将仓库源码对齐所示 origin 分支，包括服务端、登录器和配套工具。先备份本地提交和未提交文件，再编译并启动服务端与游戏；当前游戏会话会关闭。新登录器在下次打开时生效。</p>
+      <p>玩家存档、本机配置、忽略的 PVF 保留。本地独有修复不会自动合入目标版本，也不会上传到远端。</p>
+      <dl><dt>操作记录</dt><dd id="sync-receipt">尚未生成</dd><dt>原提交恢复引用</dt><dd id="sync-backup">尚未备份</dd><dt>未提交文件恢复引用</dt><dd id="sync-worktree">尚未备份</dd></dl>
+      <p class="muted">恢复前先关闭游戏和服务端，从原提交恢复引用建立恢复分支；按需使用 git stash apply --index 加上未提交文件恢复引用。不要直接覆盖正在使用的源码。</p>
+    </section>
+  </main>
+  <footer>
+    <p id="sync-hint">先检查并确认目标版本，再同步。访问 origin 可能需要为 Git 配置代理。</p>
+    <div class="actions"><button id="sync-refresh" data-panel-command="origin-check" disabled>检查更新</button><button id="origin-cancel" hidden>取消检查</button><button id="sync-apply" class="primary" data-panel-command="origin-sync" disabled>同步并编译启动</button></div>
+  </footer>
+  <script src="origin.js"></script><script src="sync.js"></script>
+</body>
+</html>

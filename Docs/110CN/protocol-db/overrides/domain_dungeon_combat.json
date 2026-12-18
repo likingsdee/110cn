@@ -1,0 +1,2019 @@
+{
+  "domain": "dungeon_combat",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2407,
+      "name_cn": "可变名望地下城门槛快照",
+      "name_en": "ENUM_NOTIPACKET_VARIABLE_FAME_DUNGEON_INFO",
+      "logical_len": "4 + 28*N",
+      "client_rvas": [
+        "0x3ff09c0",
+        "0x37d91e0",
+        "0x37d9110",
+        "0x16a8510"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntrySyncPipeline -> Client110DungeonPackets.StormCastleAdventureFame",
+      "wire_layout": "I32(rowCount) + rows { I32(dungeonId), I32(fame[5]), I32(unusedByObservedConsumer) }",
+      "notes": "消费者清空映射后读完整快照，逐行保存副本ID和五档名望，未使用行末四字节。无相应记录时查询返回999999。本服配置风暴幽城冒险门槛时同步400002193的难度1。尚无客户端运行实帧。",
+      "verified_source": "DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编；匹配PVF 400002193.dgn"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 15,
+      "name_cn": "地下城选图/开选图界面",
+      "name_en": "DungeonSelectRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "4 / 6",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: DungeonFlowHandler (op=15) -> LocalDungeonExecutor",
+      "wire_layout": "U32(targetDungeonId, 0xFFFFFFFF 归一为 0) [+ U16(0) 6B 变体]",
+      "notes": "加密槽 slot=1 (Cast5Slot, bs=8B)，Client110PacketCodec.TrySelectorLength 自动裁剪零填充：未填充 6B 且 [4..6)==0 保持 6B，8B 填充帧裁剪为 4B。已处 Selecting 态再次发非 0 target 走 SelectorAcknowledged，禁止重发 N27。",
+      "verified_source": "LocalDungeonPackets.cs:37-51; Client110PacketCodec.cs:473-481; Client110DungeonModule.Flow.cs:49-54,200-224; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 15,
+      "name_cn": "地下城选图应答",
+      "name_en": "DungeonSelectAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1 (成功) / 3 (普通失败) / 4 (err=22)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f5a490"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: SelectAccepted / SelectRejected",
+      "wire_layout": "成功: U8(1) = 1B；普通失败: U8(0) + U16(errorCode) = 3B；疲劳不足(err=22): U8(0) + U16(22) + U8(memberSlot) = 4B",
+      "notes": "110CN 消费者 0x3f5a490 成功直接返回不读尾字节；失败由公共分发器读 U16(errorCode)，仅 errorCode==22 额外读 1B memberSlot。",
+      "verified_source": "Client110DungeonPackets.cs:77-85; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1590,
+      "name_cn": "代号：希望入口选择请求",
+      "name_en": "OperationHopeSelectRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: DungeonFlowHandler (op=1590) -> LocalOperationHopeSelectCommand",
+      "wire_layout": "0B 空体",
+      "notes": "代号：希望入口前置确认包，收到 ACK1590 成功后客户端继续发 C15/C16。",
+      "verified_source": "LocalDungeonPackets.cs:32-36; Client110DungeonModule.Flow.cs:55-58,195-198"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1590,
+      "name_cn": "代号：希望入口选择应答",
+      "name_en": "OperationHopeSelectAck",
+      "domain": "dungeon_combat",
+      "logical_len": "5 (成功) / 3 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonPackets.cs :: OperationHopeSelection",
+      "wire_layout": "成功: U8(1) + U32(0xFFFFFFFF) = 5B；拒绝: [0, 0, 0] = 3B",
+      "notes": "成功分支读取有符号默认 -1 (0xFFFFFFFF) 后继续进入 C15/C16。",
+      "verified_source": "LocalDungeonPackets.cs:35-36; Client110DungeonModule.Flow.cs:181-183,195-198"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 16,
+      "name_cn": "进入地下城请求",
+      "name_en": "DungeonEnterRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "21 / 25",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: DungeonFlowHandler (op=16) -> LocalDungeonExecutor",
+      "wire_layout": "U32(dungeonId) + U8(difficulty) + U16(field5/challengeStage) + U8(field7) + U8(field8) + U16(field9) + U32(field11) + U8(field15) + U32(questHint) + U8(flag) [+ U32(nativeExtension)]",
+      "notes": "加密槽 slot=2 (CustomByteKeyRc6Slot, bs=16B)，TryDungeonEnterLength 自动裁剪零填充。110CN SupportedOptions110 放行英豪难度 (difficulty<=9) 及原生模式标记；裂缝注视者(Watcher) 因 110CN 缺 N2086..N2088 被桥接拦截返回 EnterRejected(4)。",
+      "verified_source": "Requests.cs:7-8,21-27; Client110PacketCodec.cs:668-673; Client110DungeonModule.Flow.cs:15-38,59-75; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 16,
+      "name_cn": "进入地下城应答",
+      "name_en": "DungeonEnterAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1 (成功) / 4 (失败)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f51090",
+        "0x3f528f0",
+        "0x3f550bf"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: EnterAccepted / EnterRejected",
+      "wire_layout": "成功: U8(1) = 1B；失败: U8(0) + U16(errorCode!=0) + U8(memberSlot) = 4B（err=22 疲劳不足，err=14 等级不足，err=4 通用拒绝）",
+      "notes": "【高危坑点】110CN 消费者 0x3f51090 成功仅读 1B（区别于 100 级 4B）；失败 0x3f528f0 读 4B，严禁发送 errorCode==0，否则跳转 0x3f550bf 额外消费 ReadRaw(4) 导致 8B 流错位！",
+      "verified_source": "Client110DungeonPackets.cs:87-116; protocol-index-110cn.json; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 37,
+      "name_cn": "副本房间加载完成上报",
+      "name_en": "DungeonRoomLoadedRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "8",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: DungeonFlowHandler (op=37) -> LocalDungeonLoadedCommand",
+      "wire_layout": "8B 负载（100 级兼容 8B/16B，110CN 实测固定 8B）",
+      "notes": "加密槽 slot=9 (TweakedAnubisSlot, bs=16B)，自动裁剪为 8B。进图及每次 C45 切房黑屏加载完毕后客户端自动发送，推进 Phase 由 Loading -> Ready 并触发 N37+N30+N120+N36+N3 及断点掉落 N38 恢复。",
+      "verified_source": "LocalDungeonPackets.cs:79-80; Client110DungeonModule.Flow.cs:76-79,248-306; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 37,
+      "name_cn": "副本房间加载确认",
+      "name_en": "DungeonRoomLoadedAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: ProjectDungeonFlowAsync (Loaded / LoadReplay)",
+      "wire_layout": "U8(1) = 1B",
+      "notes": "紧接下发 N37(91B) + N30(5B) + N120(2B) + N36(11B) + [断点 N38] + N3(4B)。",
+      "verified_source": "Client110DungeonModule.Flow.cs:248-280,303-306"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 45,
+      "name_cn": "地下城切房间过门请求",
+      "name_en": "DungeonMoveRoomRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "118",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x39f1935",
+        "0x39f1dda"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: DungeonFlowHandler (op=45) -> LocalDungeonMoveCommand",
+      "wire_layout": "U8(X) + U8(Y) + U32(field2) + U32(field6) + U8(layer: 0|1) + Raw[89](stats) + Raw[18](RoomExtension at +100..+117) = 118B",
+      "notes": "加密槽 slot=3 (Twofish256Slot, bs=16B)，TryMoveRoomLength 裁剪至 118B。110CN 较 100 级(100B) 新增 +100..+117 的 18B RoomExtension。多人副本中任意在线成员切房均同步推进滞后队友（含倒地 PartyFollower）。",
+      "verified_source": "Client110DungeonPackets.cs:11-18,27,322-338; Client110DungeonModule.Flow.cs:80-87; Client110BakalRaidModule.Coordinator.Battle.cs:1950-1997; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 45,
+      "name_cn": "地下城切房间应答",
+      "name_en": "DungeonMoveRoomAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1 (成功) / 3 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: SendRoomAsync / ProjectDungeonFlowAsync",
+      "wire_layout": "成功: U8(1) = 1B；拒绝: [0, 4, 0] = 3B",
+      "notes": "【多人坑点】主动发 C45 的玩家收到 ACK45 + N29 + N36；但服务端镜像推进同队滞后队友切房时，必须过滤掉伪 ACK45 (Class=1, Opcode=45)，只推 N29 + N36，防止队友客户端状态机因未发请求却收 ACK45 异常。",
+      "verified_source": "Client110DungeonModule.Flow.cs:184-186,244-246,429; Client110LegionPreBakalModule.cs:1249-1259; Client110BakalRaidModule.Coordinator.Battle.cs:1981-1991"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 191,
+      "name_cn": "副本场景控制请求",
+      "name_en": "DungeonSceneControlRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "2",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.cs :: Routes (Serialize wrapper) -> LocalDungeonSceneControlCommand",
+      "wire_layout": "U8(state: 0|1) + U8(kind: 0|1|3) = 2B",
+      "notes": "【事实勘误】C191 实际为副本场景外观/演出控制（kind=0 普通场景，kind=1 演出/黑鸦/红玉，kind=3 天空之城下层颠倒的世界），并非修理（修理为 C23）。加密槽 slot=9 (bs=16B)，自动裁剪至 2B，无 ACK191，服务端仅回显 4B N170，不推进战斗或结算进度。",
+      "verified_source": "LocalDungeonPackets.cs:81-95; LocalDungeon.cs:710-715,728-736; Client110DungeonModule.cs:102-106; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 170,
+      "name_cn": "副本场景控制回显通知",
+      "name_en": "DungeonSceneControlNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "4",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalBlackExileModule.cs / LocalPartyDungeonHost.cs -> LocalDungeonPackets.SceneControl",
+      "wire_layout": "U16(actorId) + U8(state: 0|1) + U8(kind: 0|1|3) = 4B",
+      "notes": "回应 C191 的纯外观场景控制通知，不产生任何状态变更或持久收据。",
+      "verified_source": "LocalDungeonPackets.cs:86-95; LocalPartyDungeonHost.cs:473-476"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 5,
+      "name_cn": "地下城准入权限表通知",
+      "name_en": "DungeonPermissionsNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "2 + 5*n",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonPackets.cs :: Permissions (called by Client110DungeonModule.Flow.cs)",
+      "wire_layout": "U16(count) + count * [U32(dungeonId) + U8(allowed: 0|1)]",
+      "notes": "选图(C15)与进图(C16)阶段下发，110CN 桥接过滤掉 Watcher 副本 ID。",
+      "verified_source": "LocalDungeonPackets.cs:133-141; Client110DungeonModule.Flow.cs:216-217,392"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 27,
+      "name_cn": "副本加载器激活/选图准备通知",
+      "name_en": "DungeonPreparationNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "44",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x4002cf0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: EmptyN27",
+      "wire_layout": "44B 全零（20 次固定读，所有列表计数与标志位均为 0）",
+      "notes": "110CN 消费者 0x4002cf0 固定消费 44B（非空体，区别于 100 级 47B）。用于 C15 开选图、未央入场、断点恢复(SendRecoveredEntryAsync) 及新手引导进图激活副本场景加载器。",
+      "verified_source": "Client110DungeonPackets.cs:32,122-123; Client110DungeonModule.Flow.cs:218,343,383; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 28,
+      "name_cn": "地下城进图元数据快照通知",
+      "name_en": "DungeonStateNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "41",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fb5650"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: DungeonStateN28 / EmptyN28",
+      "wire_layout": "+0..3 U32(dungeonId), +4 U8(difficulty), +5..6 U16(challengeStage), +7 U8(mazeIndex), +8 U8(bossX), +9 U8(bossY), +10 U8(hellX), +11 U8(hellY), +12 U8(hellType), +13 U8(outerCount=0), +14..15 U16(consumableLimit->+0x7f8), +16..17 U16(12->+0x800), +18 U8(flag=0), +19..22 U32(0xFFFFFFFF), +23..28 Raw[6](0), +29 U8(extraCount=0), +30 U8(mode<5), +31..32 U16(consumableLimit->+0x808), +33..36 2*U16(0), +37..40 U32(0)",
+      "notes": "110CN 固定 41B（100 级为 36B）：+18 由 2B 缩为 1B，+19..+22 必为哨兵 0xFFFFFFFF，+31..+36 新增 3xU16，且 +14/+16/+31 分别初始化 DungeonManager 规则类型 0x0B/0x0C/0x0D 药品次数上限（默认 12）。",
+      "verified_source": "Client110DungeonPackets.cs:33,125,133-192; protocol-index-110cn.json; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 29,
+      "name_cn": "110CN 房间状态与怪物生成通知",
+      "name_en": "RoomStateNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "34 (CreateRoom=0) / 41 + 22*n + 21*m (CreateRoom=1，specialFlag=groupCount=0)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fbf740"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: RoomStateN29 / RoomStateSharedN29",
+      "wire_layout": "32B 固定头: U8(X)+U8(Y)+U8(transitionMode<=2)+U32(seed)+U8(2)+U8(0)+U32(1)+Raw[18](RoomExtension at +13..+30, 默认[00*4,FF*8,00*4,00*2])+U8(CreateRoom)。CreateRoom=0 接 U8(groupCount=0)+U8(recipientSlot)=34B；CreateRoom=1 接 U32(mapId)+U8(n)+n*22B[U16(hellPhase)+U32(spawnIdx)+U16(actorKey>=402)+U32(code)+U8(level)+U8(category)+U8(0)+U8(hellFlag)+U8(0xFF)+U32(team)+U8(0)]+U8(m)+m*21B[U8(parentIndex)+U32(sceneSlot)+U32(item)+U32(amount)+U16(0)+U8(0)+U16(0)+U16(filter=0)+U8(0)]+U8(specialFlag=0)+U8(groupCount=0)+U8(recipientSlot)。附属行字段名按本服普通材料投影，未确认的尾字段保留零。",
+      "notes": "110CN 消费者 0x3fbf740 核心差异：① +13..+30 新增 18B RoomExtension；② 刷怪行由 21B 变为 22B，+16 必须显式写 0xFF 哨兵（非 SceneCompat 注入）；③ 末尾 recipientSlot 单人写 0xFF，多人共享写实际 physical slot 0..3。",
+      "verified_source": "Client110DungeonPackets.cs:36-39,52-58,194-316; protocol-index-110cn.json; symbols-110cn-export.json / BuildRoomStateN29 / overrides/zz_20261213_grandine_ground.json 0x3fc01f7,0x46a99e0,0x46c2660"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 30,
+      "name_cn": "副本房间战斗就绪通知",
+      "name_en": "RoomReadyNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "5",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Flow.cs :: ProjectDungeonFlowAsync (Loaded)",
+      "wire_layout": "Raw[5](0,0,0,0,0) = 5B",
+      "notes": "收到 C37 后下发，解除加载黑屏并允许房间内战斗交互。",
+      "verified_source": "Client110DungeonModule.Flow.cs:251; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 3,
+      "name_cn": "副本角色激活状态通知",
+      "name_en": "DungeonActorStateNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "4",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonPackets.cs :: State (called in Client110DungeonModule.Flow.cs)",
+      "wire_layout": "U8(1) + U16(actorId) + U8(1) = 4B",
+      "notes": "C37 加载完成后下发（非新手引导待完成态），通知客户端角色处于副本活跃可操作态。",
+      "verified_source": "LocalDungeonPackets.cs:211; Client110DungeonModule.Flow.cs:278-279"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1584,
+      "name_cn": "副本药品使用次数上限通知",
+      "name_en": "ConsumableUseLimitNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "4",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fbde30",
+        "0x4a4dc90",
+        "0x3cff5ce",
+        "0x47d4087",
+        "0x47d41c7"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: ConsumableUseLimitN1584",
+      "wire_layout": "U32(maxUseCount, 默认 12) = 4B",
+      "notes": "110CN 军团/团本恢复药水快捷栏次数显示 (0x3cff5ce) 与使用门控 (0x47d4087..0x47d41c7) 依赖本包：0x3fbde30 -> 0x4a4dc90 重置 [user+0xce4]=0 并置 [user+0xce8]=maxUseCount。进图时紧随 N28 下发。",
+      "verified_source": "Client110DungeonPackets.cs:126-131; Client110DungeonModule.Flow.cs:400-405"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1774,
+      "name_cn": "深渊柱/天平光效等级通知",
+      "name_en": "WisdomPreparedDropNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "2",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonPackets.cs :: WisdomPreparedDrop (called in Client110DungeonModule.Flow.cs)",
+      "wire_layout": "U8(grade) + U8(grade) = 2B（0=R普通, 3=SR史诗金光, 6=SSR神界彩光）",
+      "notes": "用于智慧的引导 (100000151) 与均衡仲裁者 (100003305，实证 0x861210/0x861290) 进图与新房创建时同步光效表现等级。",
+      "verified_source": "LocalDungeonPackets.cs:145-150; Client110DungeonModule.cs:136-147; Client110DungeonModule.Flow.cs:406-409,430-433"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 39,
+      "name_cn": "怪物死亡上报",
+      "name_en": "MonsterDeathReportRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "70+14*n / 74+14*n",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x4740bac",
+        "0x47fa10c",
+        "0x4935976",
+        "0x4371d50",
+        "0x1a9650"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: CombatHandler (op=39) -> LocalDungeonDeathCommand",
+      "wire_layout": "U32(actorKey) + U16(reportedOwnerKey) + U64(field6) + U32(field14) + U64(field18) + U32(field26) + U8(entryCount at +30) + entryCount*14B[U16(type)+U16(actor)+U64(dmg)+U16(hits)] + Raw[39](nativeTail, reason at +68 when count=0) [+ Raw[4](OpaqueTrailer)]",
+      "notes": "加密槽 slot=11 (KhazadSlot, bs=8B)。生产者写 70+14*count，实盘发送前 pre-send hook 0x4371d50 调用 0x1a9650 (tag 0x2b) 自动追加 4B OpaqueTrailer 为 74+14*count。TryMonsterDeathLength 保留 4B trailer 同时裁剪块零填充；若收到 70B 紧凑帧则由 CombatHandler 补 4B 零以对齐 Serve100.Game 规范 74+14*n。成功无 ACK39，仅拒绝发 5B ACK39。 2026-11-30 正殿二阶段未攻击提前通关的持久死亡收据确认：100003149 / map100007763 / Boss109014483 上报74B、owner=FFFF、零参与者、reason=0。此形状是转场销毁，不能套用普通高编号剧情 Boss 的击杀豁免；正殿109014482/109014483须在Loading自推进及队伍owner归一化之前静默忽略，不发N38、不标死。现场Loading与Ready迟到及后续有归属击杀已做服务端回归；客户端完整结算UI未验收。",
+      "verified_source": "Client110DungeonPackets.cs:28-29,339-394; Client110DungeonModule.Combat.cs:15-69; LocalDungeonCombat.Rules.cs:300-306; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 39,
+      "name_cn": "怪物死亡拒绝应答",
+      "name_en": "MonsterDeathRejectedAck",
+      "domain": "dungeon_combat",
+      "logical_len": "5",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f4e2a0",
+        "0x3f4e2bd"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: MonsterDeathRejected",
+      "wire_layout": "U8(0) + U16(errorCode) + U16(actorId) = 5B",
+      "notes": "仅在怪物死亡被拒绝时下发；110CN 消费者 0x3f4e2a0 经公共头读 U8(0)+U16(err)，随后 0x3f4e2bd 读 U16(actorId)。多人已镜像死亡的重复 C39 不可发本拒绝包，应幂等回发空 N38 防锁门。",
+      "verified_source": "Client110DungeonPackets.cs:396-398; Client110DungeonModule.Combat.cs:58-64; Client110BakalRaidModule.Coordinator.Battle.cs:1171-1183"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 38,
+      "name_cn": "怪物死亡地面掉落通知",
+      "name_en": "GroundDropsNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "9 (空掉落) / 9 + 200*n (普通掉落)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fc3690"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: DropsN38",
+      "wire_layout": "U16(deadActor) + U16(dropCount) + dropCount*200B[U32(objectKey) + Raw[188](ItemCore 0xBC) + U32(0) + U16(0xFFFF) + U16(ownerActorKey)] + Raw[5]([0,0,255,0,0])",
+      "notes": "110CN 消费者 0x3fc3690：每行含 188B ItemCore 与 110CN 无条件新增的 U32(0)（在两个 U16 之前），合计 200B/项，尾部 5B（100 级为 4B）。断点恢复 C37 时亦复用本包恢复未拾取掉落。",
+      "verified_source": "Client110DungeonPackets.cs:30-31,35,568-641; Client110DungeonModule.Combat.cs:87-93; Client110DungeonModule.Flow.cs:254-277"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 43,
+      "name_cn": "地面掉落物拾取请求",
+      "name_en": "GroundPickupRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "20",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x4695c57"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: PickupHandler (op=43) -> LocalDungeonPickupCommand / Batch",
+      "wire_layout": "U32(objectKey) + U8(0) + U8(field5) + U16(playerX) + U16(playerY) + U16(field10) + U16(groundX) + U16(groundY) + U16(field16) + U16(field18) = 20B",
+      "notes": "加密槽 slot=1 (Cast5Slot, bs=8B)，TryGroundPickupLength 将 24B 裁剪为 20B。支持批处理拾取并按普通增量/未央容器/公共仓分别投递 188B N14/N13。",
+      "verified_source": "Client110DungeonPackets.cs:40,424-430; LocalDungeonDropPackets.cs:32-40; Client110DungeonModule.Combat.cs:415-613"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 43,
+      "name_cn": "地面拾取应答",
+      "name_en": "GroundPickupAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1 (成功) / 3 (失败)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f4f500"
+      ],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonDropPackets.cs :: PickupAccepted / PickupRejected (called in Combat.cs)",
+      "wire_layout": "成功: U8(1) = 1B；失败: U8(0) + U16(errorCode: 4|21|22) = 3B",
+      "notes": "110CN 消费者 0x3f4f500：error 4/22 会触发 dstr[42077] 提示堆叠超限（对金币会误报 9999999 上限），因此金币上限与过期/重复拾取必须返回已验证静默错误码 21 (0x15) 并辅以 N488 公告。",
+      "verified_source": "LocalDungeonDropPackets.cs:92-101; Client110DungeonModule.Combat.cs:488-501"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 39,
+      "name_cn": "地面拾取结果通知",
+      "name_en": "GroundPickupResultNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "19 (物品) / 55 (金币)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonDropPackets.cs :: PickupResult (called in Combat.cs)",
+      "wire_layout": "公共头: U32(objectKey) + U16(picker)。物品: +Raw[8](0)+U16(picker)+U16(destSlot)+U8(0)=19B；金币: +U8(1)+U32(amount)+U8(1)+U32(0)+U32(0)+7*[U8(0)+U32(0)]=55B",
+      "notes": "拾取成功时紧随 ACK43 下发，再下发 188B N14/N13 更新背包或金币钱包。",
+      "verified_source": "LocalDungeonDropPackets.cs:77-90; Client110DungeonModule.Combat.cs:523-536"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 38,
+      "name_cn": "副本内技能/对象辅助动作上报",
+      "name_en": "DungeonCombatAuxActionRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "11",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "silent",
+      "server_handler": "Client110DungeonModule.Combat.cs :: SilentCombatActionHandler (op=38)",
+      "wire_layout": "11B 原生负载（兼容 12B 末位 0 或 15B 变体）",
+      "notes": "加密槽 slot=10 (Xor32Slot, bs=4B)，自动裁剪至 11B。无 ACK38，当前静默观测记录长度，不阻断战斗。",
+      "verified_source": "Client110DungeonModule.Combat.cs:746-761; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 18,
+      "name_cn": "物品丢弃与技能(无色)/装备材料消耗请求",
+      "name_en": "InventoryDiscardAndMaterialConsumeRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "5 + pbLen",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.cs :: DiscardHandler (op=18)",
+      "wire_layout": "U32(pbLen, 1..4096) + Raw[pbLen](protobuf payload) + U8(state)",
+      "notes": "加密槽 slot=4 (Aes128EcbSlot, bs=16B)，Client110AssetsPackets.TryDiscardRequestLength 裁剪零填充。按解析行 Action 分流：Action=1 物品丢弃，Action=2 技能材料/无色小晶块消耗 (LocalSkillMaterialConsumeCommand)，Action=3 装备材料消耗 (LocalEquipmentMaterialConsumeCommand)。在 110CN 桥接下前置调用 EnsureTownRecoveryConfirmedAsync(\"Town C18\") 作为城镇恢复懒保护。",
+      "verified_source": "Client110AssetsPackets.cs:301-309; Client110AssetsSkillsModule.cs:525-565; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 48,
+      "name_cn": "装备耐久损耗上报",
+      "name_en": "EquipmentDurabilityLossRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: DurabilityHandler (op=48)",
+      "wire_layout": "U8(wearSlot) = 1B（未裁剪线帧为 8B 零填充）",
+      "notes": "加密槽 slot=6 (KasumiSlot, bs=8B)，自动裁剪为 1B。无 ACK48；扣减生效时，普通穿戴装备下发 188B N14(list=3)，快捷栏护符(CharmWearSlot)下发 188B N14(list=0)。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:206-256; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 23,
+      "name_cn": "自动修理与 NPC 装备修理请求",
+      "name_en": "EquipmentRepairRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "8 (自动修理兼容 7B/8B)",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: RepairHandler (op=23)",
+      "wire_layout": "自动修理固定模式: [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x00 (, 0x00)] (7B/8B)；普通/快捷 NPC 修理按 LocalEquipmentRepairPackets.Read 解析 (list, slot, npc, mode, quick)",
+      "notes": "加密槽 slot=9 (TweakedAnubisSlot, bs=16B)，自动裁剪至 8B。进图或耐久下降自动触发自动修理检查。",
+      "verified_source": "Client110DungeonModule.cs:30-31; Client110DungeonModule.TownAndMechanics.cs:259-370; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 23,
+      "name_cn": "装备修理应答",
+      "name_en": "EquipmentRepairAck",
+      "domain": "dungeon_combat",
+      "logical_len": "10 (成功) / 3 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: RepairHandler (op=23)",
+      "wire_layout": "成功: LocalEquipmentRepairPackets.Repaired(gold, list, slot) = 10B；拒绝: [0, 0, 0] = 3B",
+      "notes": "成功时紧随下发 188B N13 背包全量与 188B N14(list=3) 穿戴装备耐久刷新。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:289-302,352-358"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 897,
+      "name_cn": "副本/城镇免费 HP-MP 恢复与角色服务请求",
+      "name_en": "HpMpRecoveryServiceRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "76",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: HpMpRecoveryHandler (op=897)",
+      "wire_layout": "76B 角色服务状态上报（未裁剪线帧为 80B 零填充）",
+      "notes": "加密槽 slot=1 (Cast5Slot, bs=8B)，自动裁剪至 76B。仅处理普通 HP/MP 恢复上报，其余服务槽返回 4B Unsupported。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:373-453; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 897,
+      "name_cn": "免费 HP-MP 恢复与角色服务应答",
+      "name_en": "HpMpRecoveryServiceAck",
+      "domain": "dungeon_combat",
+      "logical_len": "77 (成功) / 4 (拒绝/未支持)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: HpMpRecoveryHandler (op=897)",
+      "wire_layout": "成功: 77B 角色服务快照；不支持/拒绝: 4B LocalSevenBuffPackets.Unsupported()",
+      "notes": "恢复成功时刷新免费 HP/MP 恢复次数回执。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:412-427; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 40,
+      "name_cn": "玩家阵亡上报",
+      "name_en": "PlayerDeathReportRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "6 (标准) / 4 (罕见分支)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x48971eb",
+        "0x48973e8"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: RevivalHandler (op=40) -> LocalPlayerDeathCommand",
+      "wire_layout": "标准 6B: U16(X) + U16(Y) + U16(related)；罕见 4B: U16(X) + U16(Y)（related 默认 0）",
+      "notes": "加密槽 slot=12 (NoekeonSlot, bs=16B)，TryPlayerDeathLength 将 6B/16B 零填充帧统一裁剪至 6B，4B 保持 4B。无 ACK40，下发 4B N32 (alive=0)，多人副本同步广播给同队队友。",
+      "verified_source": "Client110DungeonPackets.cs:400-422; Client110DungeonModule.Combat.cs:626-631,689-691; Client110LegionPreBakalModule.cs:4073-4079"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 41,
+      "name_cn": "使用复活币复活请求",
+      "name_en": "CoinRevivalRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "2",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: RevivalHandler (op=41) -> LocalCoinRevivalCommand",
+      "wire_layout": "U16(targetActor) = 2B",
+      "notes": "加密槽自动裁剪至 2B (ReviveRequestBytes=2)。巴卡尔团本额外校验全团复活币上限(普通8/困难4)与个人递增冷却(15/30/45/60s)，且同队尚有活队友时不因个人复活倒计时到期踢出副本。",
+      "verified_source": "Client110DungeonPackets.cs:41; LocalRevivalPackets.cs:7-8; Client110DungeonModule.Combat.cs:632-634; Client110BakalRaidModule.Coordinator.Battle.cs:1207-1309"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 41,
+      "name_cn": "复活币复活应答",
+      "name_en": "CoinRevivalAck",
+      "domain": "dungeon_combat",
+      "logical_len": "3",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f51aa0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: ReviveAccepted / ReviveRejected",
+      "wire_layout": "成功: U8(1) + U16(actorId) = 3B；拒绝: U8(0) + U16(errorCode) = 3B",
+      "notes": "110CN 消费者 0x3f51aa0 成功严格 3B（较 100 级 4B 去掉尾部 U8(0)）。成功紧随下发 N32(4B alive=1/2) + N14(191B list=0 复活币扣减)。",
+      "verified_source": "Client110DungeonPackets.cs:490-495; Client110DungeonModule.Combat.cs:693-705; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 32,
+      "name_cn": "副本内角色生死与复活状态通知",
+      "name_en": "PlayerLifeStateNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "4",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalRevivalPackets.cs :: State / BlessingRevived (called in Combat.cs)",
+      "wire_layout": "U16(actorId) + U8(state: 0=阵亡, 1=复活币复活, 2=神圣祝福药水复活) + U8(0) = 4B",
+      "notes": "【事实勘误】N32 实为地下城内玩家阵亡/复活状态通知（非清除 Buff）。多人副本 C40/C41 时向同副本在线队友广播本包保持头像与生死状态一致。",
+      "verified_source": "LocalRevivalPackets.cs:9-10; Client110DungeonModule.Combat.cs:689-699; Client110LegionPreBakalModule.cs:1338-1359,4073-4079"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 42,
+      "name_cn": "阵亡/中途放弃撤退回城请求",
+      "name_en": "DungeonReturnRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: RevivalHandler (op=42) -> LocalDungeonReturnCommand",
+      "wire_layout": "0B 空体",
+      "notes": "【重要特性】严格无 ACK42！服务端直接提交回城并下发 N23(16B) + N24(19B) + N13(188B) + 特殊计数，挂起 LocalTownRecovery 屏障待客户端回城 C35 确认。巴卡尔多人小队非队长队员的 C42 单人撤退会被拦截防撕裂。",
+      "verified_source": "Client110DungeonModule.Combat.cs:635-638,651-652,707-718; Client110BakalRaidModule.Coordinator.Battle.cs:1311-1320; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 132,
+      "name_cn": "取消选图返回城镇请求",
+      "name_en": "CancelDungeonSelectorRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Combat.cs :: RevivalHandler (op=132) -> LocalDungeonSelectionReturnCommand",
+      "wire_layout": "0B 空体",
+      "notes": "加密槽 slot=6 (KasumiSlot, bs=8B)。在选图界面按 ESC/返回城镇发送，无 ACK132，直接下发 N23(16B) + N24(19B) 并置 SelectorOnly 城镇恢复屏障。",
+      "verified_source": "Client110DungeonModule.Combat.cs:639-642,707-718; Client110DungeonModule.TownAndMechanics.cs:33-38; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 117,
+      "name_cn": "击杀领主/对象确认进入结算请求",
+      "name_en": "BossConfirmationRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "39",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xd429a34",
+        "0xd429d02"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=117) -> LocalDungeonBossConfirmationCommand",
+      "wire_layout": "U16(reportedOwnerKey) + U16(actor) + U32(0 at +4..+7) + Raw[4] + U8(0 at +12) + Raw[26] = 39B",
+      "notes": "【事实勘误】C117 实为领主/对象击杀确认进入结算包（非伤害统计），位于 .tvm0 0xd429a34..0xd429d02，加密槽 slot=5 (SkipjackSlot, bs=8B)，自动裁剪至 39B。无 ACK117，下发 N115(4B/2B) + N31(0B)。对于不发 C117 的剧情/假 Boss 房，服务端在 C46 前由 EnsureSettlementEntryBeforePlayResult110Async 合成 39B 确认。",
+      "verified_source": "Client110DungeonPackets.cs:42; LocalDungeonSettlementPackets.cs:19-24; Client110DungeonModule.Settlement.cs:26-32,162-255; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 115,
+      "name_cn": "领主/对象确认状态通知",
+      "name_en": "BossConfirmationNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "4 (确认) / 2 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: BossConfirmed / ObjectConfirmed / ConfirmationRejected",
+      "wire_layout": "领主确认: U8(1)+U8(1)+U16(actor) = 4B；普通对象确认: U8(1)+U8(0)+U16(actor) = 4B；拒绝: [0, 0] = 2B",
+      "notes": "回应 C117 确认结果；被动任务终端不发 N115，仅领主确认后按需紧随 0B N31。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:53-57; Client110DungeonModule.Settlement.cs:257-300"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 31,
+      "name_cn": "副本通关通知",
+      "name_en": "DungeonClearedNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fb7080",
+        "0x3fb7640"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: DungeonClearedNoticeN31",
+      "wire_layout": "0B 空体",
+      "notes": "110CN 消费者 0x3fb7080..0x3fb7640 消费 0 字节，触发客户端通关动画与后续 C117/C46 结算流程。",
+      "verified_source": "Client110DungeonPackets.cs:514-515; Client110DungeonModule.Combat.cs:127; Client110DungeonModule.Settlement.cs:279; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 46,
+      "name_cn": "通关战绩与评分上报",
+      "name_en": "DungeonPlayResultRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "42+7*n / 46+7*n",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x498b694"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=46) -> LocalDungeonPlayResultCommand",
+      "wire_layout": "Raw[3] + U8(memberCount at +3) + Raw[6] + U8(rankPoint at +10) + Raw[31] + memberCount*7B [+ optional U32]（单人实测 49B）",
+      "notes": "加密槽 slot=4 (Aes128EcbSlot, bs=16B)，TryPlayResultLength 依据 body[3] 裁剪零填充。无 ACK46，正常副本下发 N34(16B)+N37(91B)+N35(277B+)+N36(11B)；110CN 军团/开战/巴卡尔/盖波加抑制普通 N34/N35 防止覆盖专属结算面板。",
+      "verified_source": "Client110DungeonPackets.cs:432-451; LocalDungeonSettlementPackets.cs:25-32; Client110DungeonModule.Settlement.cs:33-40,122-128,377-462; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 34,
+      "name_cn": "通关评分与耗时战绩通知",
+      "name_en": "SettlementPlayResultNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "16",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: PlayResult (called in Settlement.cs)",
+      "wire_layout": "U8(0) + U32(elapsedMs) + U8(0) + U8(rankPoint) + U8(1) + U8(1) + U16(characterId) + U32(elapsedMs) + U8(0) = 16B",
+      "notes": "收到 C46 后率先下发评分与通关耗时，紧接 N37 + N35 + N36。军团/开战/巴卡尔/盖波加不下发。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:59-61; Client110DungeonModule.Settlement.cs:368-369,393-394"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 35,
+      "name_cn": "通关经验与翻牌奖励表通知",
+      "name_en": "SettlementCardsNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "277 + 29*own + 8*named + 8*kind1",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3faff90",
+        "0x3fb0a49",
+        "0x3fb13b8"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: SettlementCardsN35 / SettlementWithoutCardsN35",
+      "wire_layout": "Sec1(105B 基础经验: clearExp, rankExp, 0, 0, U8(0), 22*U32) + Sec2(2B: 0,0) + Sec3(52+8*named B: 8*U32(0), 1, champ, superChamp, boss, namedCount, named*[U32 code, U32 exp]) + Sec4(8+29*own B: 8成员 Kind0 免费牌, 每项 U32(tpl)+U32(qty)+Raw[21](0)) + Sec5(20+8*kind1 B: U32(paidCost)+8成员 Kind1 8B/项+8空 Kind2) + Sec6(34B: 含 monsterTotal 与 8成员 flag) + Sec7(56B: 7空组 kinds 5,6,7,9,8,12,13 x 8成员)",
+      "notes": "110CN 消费者 0x3faff90..0x3fb13b8 较 100 级(261B) 核心差异：① Kind 0 每项在 0x3fb0a49 新增 ReadRaw(0x15) 21B 尾，故为 29B/项（Kind 1 仍为 8B/项）；② 尾部扩展为 7 个空组 x 8 成员 = 56B（无牌时总计 277B）。",
+      "verified_source": "Client110DungeonPackets.cs:45-50,644-787; Client110DungeonModule.Settlement.cs:399,418,438-452; symbols-110cn-export.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 69,
+      "name_cn": "结算评分卷轴请求",
+      "name_en": "SettlementScrollRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=69) -> LocalDungeonCardScrollCommand",
+      "wire_layout": "0B 空体",
+      "notes": "加密槽 slot=13 (Multi2Slot, bs=8B)，结算界面自动发起，回应 1B ACK69。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:33-34; Client110DungeonModule.Settlement.cs:41-44,464-466; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 69,
+      "name_cn": "结算评分卷轴应答",
+      "name_en": "SettlementScrollAck",
+      "domain": "dungeon_combat",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: Scroll",
+      "wire_layout": "U8(1) = 1B",
+      "notes": "推进客户端评分卷轴展示并继续发起 C70。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:119; Client110DungeonModule.Settlement.cs:464-466"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 70,
+      "name_cn": "结算翻牌布局请求",
+      "name_en": "SettlementCardLayoutRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=70) -> LocalDungeonCardLayoutCommand",
+      "wire_layout": "0B 空体",
+      "notes": "加密槽 slot=0 (BigEndianXteaSlot, bs=16B)。注意 C70 实为翻牌布局查询（0B），实际翻牌选择为 C71，退出/再次挑战为 C72。军团/开战本收到 C70 时补推专属奖励并推进开战状态至 Reward。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:33-34; Client110DungeonModule.Settlement.cs:45-48,468-472; Client110LegionPreBakalModule.cs:4082-4144; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 70,
+      "name_cn": "结算翻牌布局应答",
+      "name_en": "SettlementCardLayoutAck",
+      "domain": "dungeon_combat",
+      "logical_len": "17",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: CardLayout",
+      "wire_layout": "U8(1) + 8 * U16(localMember ? remainingFatigue : 0xFFFF) = 17B",
+      "notes": "紧接按需下发 1B N261 刷新再次挑战按钮状态。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:125-131; Client110DungeonModule.Settlement.cs:468-472"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 71,
+      "name_cn": "通关翻牌选择请求",
+      "name_en": "SettlementCardSelectRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "1 (自动免费牌) / 2 (手动免费或付费黄金牌)",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=71)",
+      "wire_layout": "自动免费牌 1B: U8(member 0..7)；手动翻牌 2B: U8(paid: 0=免费, 1=付费黄金牌) + U8(member 0..7)",
+      "notes": "【P1-4 消歧坑点】加密槽 slot=1 (bs=8B)，8B 零填充帧 [1,0,0,0,0,0,0,0] 在成员 0 的 2B 付费牌 [1,0] 与成员 1 的 1B 自动免费牌 [1] 之间线格式完全相同！需使用上下文感知 TryCardSelectionLength(body, expectedMember) / SettlementHandler 在免费牌未翻开且 CardMember==1 时将 [1,0] 归一为 1B [1]。",
+      "verified_source": "Client110DungeonPackets.cs:453-488; LocalDungeonSettlementPackets.cs:35-45; Client110DungeonModule.Settlement.cs:53-70"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 71,
+      "name_cn": "通关翻牌选择应答",
+      "name_en": "SettlementCardSelectAck",
+      "domain": "dungeon_combat",
+      "logical_len": "33 (免费/空付费) / 33+8*n (付费) / 35 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: FreeCard / EmptyPaidCard / PaidCard / PaidCardRejected",
+      "wire_layout": "免费/空付费 33B: U8(1)+8*[U8(freeOwner/0xFF)+U8(paidOwner/0xFF)+U8(0)+U8(0)]；付费 33+8*n B: 成员0展开 U8(cnt)+cnt*[U32(tpl)+U32(qty)]；拒绝 35B: U8(0)+U16(0)+8*4B",
+      "notes": "翻牌成功后同步投递 188B N14 奖励增量（必要时含公共仓/188B N13）以及 N1734/N12 特殊奖励剩余次数更新。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:132-174; Client110DungeonModule.Settlement.cs:328-333,474-496,521-645"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1426,
+      "name_cn": "跳过翻牌/结算加速通知",
+      "name_en": "SettlementCardSkipRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x5644ef0",
+        "0x56478a0",
+        "0x5655750",
+        "0x56559ad"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=1426) -> LocalDungeonCardSkipCommand",
+      "wire_layout": "0B 空体",
+      "notes": "无 ACK1426。在 [result board]==0 高级本（400001392 机械七战神 2 阶段 / 100002627 毁坏的寂静城 / 100003315 贵族机要：暮色）翻牌结束后由 ResultUI::Update(0x56559ad..0x5655a03) 在 SendC70(0x565cc90) 之后发出；服务端 LocalDungeonSettlement.Executor 必须对命中 UsesPvfEplpButtonMap / SupportsReturnToTownOnlyRechallenge 的副本计算 Rechallenge 并回发 N261([9]/[5])，否则 ResultUI+0x1488 锁死导致 F12 返回城镇灰掉无响应。普通白图与 100 级保持 Rechallenge=null 零回归。",
+      "verified_source": "DNF.exe RVA 0x56559ad/0x565cc90/0x565c100; PVF 400001392/100002627/100003315; LocalDungeonSettlement.Executor.cs; Client110DungeonModule.Settlement.cs; Client110AdvancedAndNoblesseTests.ClearRetry.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 261,
+      "name_cn": "结算再次挑战状态通知",
+      "name_en": "RechallengeStatusNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fd5530",
+        "0x3ff9846",
+        "0x5647d60",
+        "0x565c5c0",
+        "0x565f340",
+        "0x565fa70"
+      ],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: Rechallenge",
+      "wire_layout": "U8(state: 9=允许再次挑战, 1=疲劳不足, 5=不可再挑战) = 1B",
+      "notes": "注册于 0x3ff9846 (opcode 0x105, slot=9)，消费者 0x3fd5530。scene==3 时依次调 SetReturnToTownEnabled(1)(0x565f340)、SetRechallengeState(0x565fa70)、RefreshResultButtons(0x5647d60)，且在 [result board]==0 (0x46d2180!=0) 时调用 UnlockResultChoice(0x565c5c0) 清零 [ResultUI+0x1488]。PVF 声明 [set enable eplp button] (0=0,1=0,2=1) 的三图(400001392/100002627/100003315)须发 N261([9]) 走 PVF 按钮表点亮 F12；仅返城高级本(100003312/100003318 等)发 N261([5])。超时自动翻牌 AutoFreeCard (LocalDeathLifecycle/LocalGuildDungeonModule) 也必须在 ProjectFreeCardAsync 后补发 N261。",
+      "verified_source": "DNF.exe RVA 0x3fd5530/0x3ff9846/0x565f340/0x565fa70/0x5647d60/0x565c5c0; LocalDungeonSettlementPackets.cs; LocalDungeonSettlement.Executor.cs; LocalDeathLifecycle.cs; LocalGuildDungeonModule.cs; Client110DungeonModule.Settlement.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 301,
+      "name_cn": "惊喜黄金牌提示通知",
+      "name_en": "SurpriseCardNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: SurpriseCard",
+      "wire_layout": "0B 空体",
+      "notes": "PaidCardReward.Surprise==true 且未翻开时紧随 N35 下发。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:133-134; Client110DungeonModule.Settlement.cs:454-458"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 72,
+      "name_cn": "结算退出/再挑战/未通关撤退请求",
+      "name_en": "SettlementExitOrRetreatRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "3 (兼容 2B)",
+      "expects_ack": 1,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: SettlementHandler (op=72)",
+      "wire_layout": "U8(action: 1=执行退出/撤退, 2=预选按钮) + U8(option: 0=选图/重开, 1..3=回城等) + U8(tail, 原生43个发送点均写3B；未通关撤退为 [1,2,0])",
+      "notes": "加密槽 slot=2 (CustomByteKeyRc6Slot, bs=16B)，自动裁剪至 3B。110CN ReadExit110 归一化超范围 option 防止踢断连接。关键路由 TryMatchUnsettledRetreat110：当收到 [1,2,0] 且副本尚未进 C46（含未通关撤退、ignore default dungeon clear 跳过 C46 的退图、或刚异步回城待 C35 期间的滞后 C72）时，走 LocalDungeonReturnCommand 回城并回 ACK72([1,1,2]) + N23 + N24 + N13。",
+      "verified_source": "Client110DungeonPackets.cs:43,91-105; Client110DungeonModule.Settlement.cs:71-109,130-160,498-515; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 72,
+      "name_cn": "结算退出/撤退应答",
+      "name_en": "SettlementExitAck",
+      "domain": "dungeon_combat",
+      "logical_len": "3 (成功) / 4 (拒绝)",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonSettlementPackets.cs :: Exit / ExitRejected",
+      "wire_layout": "成功: U8(1) + U8(action) + U8(option) = 3B；拒绝: U8(0) + U16(errorCode) + U8(option) = 4B",
+      "notes": "action==1 成功退图时紧随下发 N23(16B) + N24(19B) + N13(188B) + 特殊次数投影，并挂起 LocalTownRecovery 屏障待 C35 确认。",
+      "verified_source": "LocalDungeonSettlementPackets.cs:175-177; Client110DungeonModule.Settlement.cs:95-103,335-345,498-515"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 35,
+      "name_cn": "城镇位置上报/回城恢复屏障确认",
+      "name_en": "TownPositionAndRecoveryBarrierRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "7",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: TownRecoveryHandler -> EnsureTownRecoveryConfirmedAsync",
+      "wire_layout": "U16(X) + U16(Y) + U8(gridAxis: 1..9) + U16(speed) = 7B",
+      "notes": "加密槽 slot=7 (HalfInitBlowfishSlot, bs=8B)，自动裁剪至 7B。无 ACK35。退图 C42/C72/C132 回城后，客户端首次上报 C35 触发 EnsureTownRecoveryConfirmedAsync 解除 LocalTownRecovery 屏障，完整重投影 N2(Mode0/1)+N13+188B 穿戴防裸装+N53+任务+N120。",
+      "verified_source": "LocalEntryPackets.cs:163-171; Client110DungeonModule.TownAndMechanics.cs:15-84; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 36,
+      "name_cn": "城镇切区/传送门移动请求",
+      "name_en": "TownChangeRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "25",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3a3f87a",
+        "0x58b92e9",
+        "0x58b9371"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.cs :: WrapTownRecovery -> LocalEntryModule (op=36)",
+      "wire_layout": "U32(town) + U32(area) + U16(x) + U16(y) + U8(dir) + U32(prevTown) + U16(prevArea, 0xFFFF=unset) + U32(opaqueOrNpc) + U8(body[23]) + U8(warpKind at +24) = 25B",
+      "notes": "加密槽 slot=8 (LittleEndianXteaSlot, bs=8B)，自动裁剪至 25B。110CN 较 100 级(21B) 将 area 扩为 U32 且保留 body[24] warpKind。成功发 N23+N24 并可兼作城镇恢复屏障确认触发器；失败发 11B ACK36。",
+      "verified_source": "Client110EntryPackets.cs:20,762-812; Client110DungeonModule.cs:97-101; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 36,
+      "name_cn": "城镇切区拒绝应答",
+      "name_en": "TownChangeRejectedAck",
+      "domain": "dungeon_combat",
+      "logical_len": "11",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f9ce70"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntryPackets.cs :: TownChangeRejected",
+      "wire_layout": "U8(0) + U16(0) + U32(town) + U32(area) = 11B",
+      "notes": "仅切区被拒（如未进攻坚队拦截进入巴卡尔备战营地）时发送，110CN 消费者 0x3f9ce70 在公共失败头后读取 U32(town)+U32(area)。",
+      "verified_source": "Client110EntryPackets.cs:51-53; Client110BakalRaidModule.Coordinator.Battle.cs:1092-1101"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 23,
+      "name_cn": "城镇场景区域切换通知",
+      "name_en": "TownAreaNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "16",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x400ea60"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntryPackets.cs :: Area",
+      "wire_layout": "U16(charId) + U32(town) + U32(area) + U16(x) + U16(y) + U8(dir) + U8(state) = 16B",
+      "notes": "110CN 消费者 0x400ea60，较 100 级将 town/area 拓宽为 U32。用于进城、切区及 C42/C72/C132 退图回城（含特殊频道大厅坐标回落）。",
+      "verified_source": "Client110EntryPackets.cs:108-119; Client110DungeonModule.Combat.cs:713-742; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 24,
+      "name_cn": "城镇角色位置投影快照通知",
+      "name_en": "TownSnapshotNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "10 + 9*n (单人 19B)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3ffcc30",
+        "0x3ffd870",
+        "0x4010e5f"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntryPackets.cs :: Town",
+      "wire_layout": "U32(town) + U32(area) + U16(count) + count*[U16(id)+U16(x)+U16(y)+U8(dir)+U8(state)+U8(1)]",
+      "notes": "110CN 消费者 0x3ffcc30..0x3ffd870 (Table 2 注册点 0x4010e5f)，单人 19B，紧随 N23 下发以在城镇渲染角色坐标。",
+      "verified_source": "Client110EntryPackets.cs:121-166; Client110DungeonModule.Combat.cs:715; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 36,
+      "name_cn": "角色疲劳值同步通知",
+      "name_en": "FatigueNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "11",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fd8b00"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntryPackets.cs :: Fatigue",
+      "wire_layout": "U16(fatigueUsed) + U16(fatigueLimit) + U16(0) + U16(0) + U16(0) + U8(0) = 11B",
+      "notes": "110CN 消费者 0x3fd8b00 读取 5xU16 + 1xU8 共 11B（区别于 100 级 10B）。在选图 C15、进图 C16、切房 C45、加载 C37 与结算 C46/C72 全程同步。",
+      "verified_source": "Client110EntryPackets.cs:168-174; Client110DungeonModule.Flow.cs:215,253,414,435; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 37,
+      "name_cn": "角色等级、经验与 SP/TP 属性同步通知",
+      "name_en": "CharacterStateNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "91",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fd6d45"
+      ],
+      "server_status": "implemented",
+      "server_handler": "LocalDungeonPackets.cs :: Loaded / LocalEntryModule.CharacterState",
+      "wire_layout": "U8(level) + U64(exp) + U32(0) + U16(sp) + U16(sp) + U16(tp) + U16(tp) + Raw[38](0) + U32(masteryLevel) + U64(masteryExp) + Raw[20](0) = 91B",
+      "notes": "用于 C37 加载完成、C39 击杀涨经验/升级、C46 结算经验下发。110CN 升级时 N37(0x3fd6d45) 须先于 N2 Mode0 下发以便客户端检测 oldLevel != newLevel。",
+      "verified_source": "LocalDungeonPackets.cs:206-210; Client110DungeonModule.Flow.cs:250; Client110DungeonModule.Combat.cs:109-110; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 120,
+      "name_cn": "城镇/副本场景复位就绪通知",
+      "name_en": "TownSceneNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "2",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "LocalEntryPackets.cs :: TownScene",
+      "wire_layout": "[0x00, 0x00] = 2B",
+      "notes": "用于进图收尾(C16)、房间加载收尾(C37) 及回城恢复屏障确认收尾(EnsureTownRecoveryConfirmedAsync) 的场景复位标记。",
+      "verified_source": "LocalEntryPackets.cs:314-316; Client110DungeonModule.Flow.cs:252,415; Client110DungeonModule.TownAndMechanics.cs:35,62"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 14,
+      "name_cn": "188B 背包/穿戴增量更新通知（副本链路）",
+      "name_en": "InventoryDelta188Notice",
+      "domain": "dungeon_combat",
+      "logical_len": "3 + 188*n (单行 191B)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fed210"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: ReviveCoinUpdate / Client110DungeonModule.BuildBagUpdateN14",
+      "wire_layout": "U8(list: 0=普通背包/钱包, 3=穿戴装备) + U16(count) + count * Raw[188](0xBC ItemCore)",
+      "notes": "110CN 消费者 0x3fed210。在地下城域承担 5 大关键职责：① 紧随 N2 Mode1 恢复 38 槽穿戴装备防裸装(P0-1)；② C41 复活币扣减(191B)；③ C43 拾取增量；④ C48 耐久损耗与 C23 修理刷新；⑤ C71 翻牌奖励入包。",
+      "verified_source": "Client110DungeonPackets.cs:44,497-512; Client110DungeonModule.cs:232-293; Client110DungeonModule.Flow.cs:395-398; Client110DungeonModule.TownAndMechanics.cs:227-235"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 12,
+      "name_cn": "特殊地下城剩余次数系统消息",
+      "name_en": "SpecialRemainingMessageNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "16 + msgBytes",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x4008bb0",
+        "0x4008cab"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: SpecialRemainingMessageN12",
+      "wire_layout": "U8(0) + U16(0) + U8(0) + DSTR(GBK936 msg) + U32(0 empty sender) + U32(0 extra 110CN tail)",
+      "notes": "110CN 消费者 0x4008bb0 较 100 级尾增 4B U32(0)，绝不可混发 100 级旧 N12。",
+      "verified_source": "Client110DungeonPackets.cs:517-543; Client110DungeonModule.TownAndMechanics.cs:192-202"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 537,
+      "name_cn": "副本每日/每周剩余入场计数通知",
+      "name_en": "DungeonEntryCountersNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "6",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fd3ac0",
+        "0x184c06f",
+        "0x184c8dc"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: ProjectSpecialRewards110Async -> LocalEvildomWarPackets.Counters",
+      "wire_layout": "U32(dungeonId) + U8(dailyRemaining) + U8(weeklyRemaining) = 6B",
+      "notes": "110CN 消费者 0x3fd3ac0，客户端在 0x184c06f / 0x184c8dc 读取 g_DungeonMgr+0xfee8，覆盖黑鸦/110 级高级地下城与代号：盖波加。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:100-112,143-157; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1734,
+      "name_cn": "特殊/高级地下城剩余奖励次数全量表",
+      "name_en": "SpecialRewardRemainingNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "1 + 5*n",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1b35520",
+        "0xa92236",
+        "0xa92876"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.cs :: SpecialRewardRemainingN1734",
+      "wire_layout": "U8(count, 1..255) + count * [U32(dungeonId) + U8(remaining <= 32)]",
+      "notes": "110CN 消费者 0x1b35520 全量覆盖客户端整张奖励次数表（客户端在 0xa92236 / 0xa92876 读取），服务端必须合并 100 级特殊图 + 110 级高级图 + 盖波加条目后一次性下发。",
+      "verified_source": "Client110DungeonPackets.cs:545-562; Client110DungeonModule.TownAndMechanics.cs:101,159-183"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1701,
+      "name_cn": "冥灵之塔计时器启动上报",
+      "name_en": "AbaddonTimerStartRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: AbaddonMechanicsHandler (op=1701)",
+      "wire_layout": "0B 空体",
+      "notes": "加密槽 slot=7 (bs=8B)，冥灵之塔(Gate=100) 房间开始计时上报，无 ACK。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:460-485; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1702,
+      "name_cn": "冥灵之塔超时上报",
+      "name_en": "AbaddonTimeoutRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: AbaddonMechanicsHandler (op=1702)",
+      "wire_layout": "0B 空体",
+      "notes": "冥灵之塔超时失败上报，置 Failed 态并阻断后续切房。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:460-485; LocalDungeon.cs:1105"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1703,
+      "name_cn": "冥灵之塔怪物 HP 进度上报",
+      "name_en": "AbaddonHpReportRequest",
+      "domain": "dungeon_combat",
+      "logical_len": "18",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: AbaddonMechanicsHandler (op=1703)",
+      "wire_layout": "18B (kind, actor, monster, hp；未裁剪线帧为 32B 零填充)",
+      "notes": "加密槽 slot=9 (bs=16B)，NormalizeAbaddonHpBody18 裁剪 32B 零填充至 18B。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:465-496; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1722,
+      "name_cn": "冥灵之塔账户角色进度视图通知",
+      "name_en": "AbaddonAccountViewNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "变长",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1ced000"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: SendAbaddonView110Async -> LocalAbaddonPackets.First",
+      "wire_layout": "LocalAbaddonPackets.First 账号角色层数/登记/奖励视图",
+      "notes": "110CN 消费者 0x1ced000 与 100 级兼容；注意 N1772 在 110CN 中 NOT_FOUND，严禁下发。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:498-519; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1723,
+      "name_cn": "冥灵之塔层奖励邮件提示通知",
+      "name_en": "AbaddonMailRewardNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "变长",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.TownAndMechanics.cs :: ProjectAbaddonMail110Async",
+      "wire_layout": "LocalAbaddonMechanicsPackets.Mailed(templateId, count)",
+      "notes": "配合 N99 邮件红点通知下发层通关邮件附件提示。",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:521-554; protocol-index-110cn.json"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1724,
+      "name_cn": "冥灵之塔通关成绩通知",
+      "name_en": "AbaddonClearResultNotice",
+      "domain": "dungeon_combat",
+      "logical_len": "变长",
+      "expects_ack": 0,
+      "client_rvas": [],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.Settlement.cs :: ProjectSettlementAsync -> LocalAbaddonMechanicsPackets.Result",
+      "wire_layout": "LocalAbaddonMechanicsPackets.Result(bestTime, elapsedTime)",
+      "notes": "冥灵之塔结算时紧随 N35(无牌 277B) + N36 下发最佳与本次耗时。",
+      "verified_source": "Client110DungeonModule.Settlement.cs:397-408"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3f5a490",
+      "name": "dnf110_op15_ack_consumer_selectaccepted_3f5a490",
+      "class_or_module": "ACK15 / DungeonSelect",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK15 选图应答消费者：成功读取 1B [1] 即返回；失败公共头读 U16(errorCode)，仅 errorCode==22 追加读 U8(memberSlot)。",
+      "related_opcodes": [
+        15
+      ],
+      "key_offsets": "success=1B; fail=3B (err==22 -> 4B +U8 slot)",
+      "verified_source": "Client110DungeonPackets.cs:77-85; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3f51090",
+      "name": "dnf110_op16_ack_consumer_enteraccepted_3f51090",
+      "class_or_module": "ACK16 / DungeonEnter",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK16 进图成功应答消费者：收到 1B [1] 后直接切入副本加载状态，不读取任何尾字节。",
+      "related_opcodes": [
+        16
+      ],
+      "key_offsets": "body=[1] (1B)",
+      "verified_source": "Client110DungeonPackets.cs:87-88; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3f528f0",
+      "name": "dnf110_op16_ack_consumer_enterrejected_3f528f0",
+      "class_or_module": "ACK16 / DungeonEnter",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK16 进图失败应答消费者：公共分发器读 U8(0)+U16(errorCode) 后本函数读取 U8(memberSlot)，合计 4B。",
+      "related_opcodes": [
+        16
+      ],
+      "key_offsets": "+0 U8(0), +1..2 U16(errorCode), +3 U8(memberSlot)",
+      "verified_source": "Client110DungeonPackets.cs:90,107-112; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3f550bf",
+      "name": "dnf110_common_field_read_enterrejected_3f550bf",
+      "class_or_module": "ACK16 / DungeonEnter",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK16 errorCode==0 陷阱分支：会额外消费 ReadRaw(4) 使总长度变为 8B，服务端必须禁止下发 errorCode==0。",
+      "related_opcodes": [
+        16
+      ],
+      "key_offsets": "errorCode==0 -> extra ReadRaw(4) (total 8B)",
+      "verified_source": "Client110DungeonPackets.cs:106-111; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x4002cf0",
+      "name": "dnf110_op27_noti_consumer_emptypartymonstersbytes_4002cf0",
+      "class_or_module": "NOTI27 / DungeonPrep",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N27 副本场景加载器准备消费者：执行 20 次固定读，所有列表与标志为 0 时严格消费 44 字节。",
+      "related_opcodes": [
+        27
+      ],
+      "key_offsets": "20 fixed reads = 44B zero body",
+      "verified_source": "Client110DungeonPackets.cs:32,122-123; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fb5650",
+      "name": "dnf110_op28_noti_consumer_emptydungeonstatebytes_3fb5650",
+      "class_or_module": "NOTI28 / DungeonState",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N28 进图元数据消费者：读取 41B 副本配置，将 +14/+16/+31 写入 DungeonManager 药品次数上限，+18 为 1B 标志，+19..+22 为 0xFFFFFFFF 哨兵。",
+      "related_opcodes": [
+        28
+      ],
+      "key_offsets": "+14->DungeonManager+0x7f8; +16->+0x800; +18 U8; +19..22 0xFFFFFFFF; +31->+0x808; +31..36 3*U16",
+      "verified_source": "Client110DungeonPackets.cs:33,125,133-192; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fbde30",
+      "name": "dnf110_op1584_noti_consumer_consumableuselimit",
+      "class_or_module": "NOTI1584 / ConsumableLimit",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N1584 (0x630) 消费者：读取 4B U32(maxUseCount) 并转调 0x4a4dc90 刷新玩家副本药品可用次数上限。",
+      "related_opcodes": [
+        1584
+      ],
+      "key_offsets": "+0..3 U32(maxUseCount)",
+      "verified_source": "Client110DungeonPackets.cs:126-131"
+    },
+    {
+      "rva": "0x4a4dc90",
+      "name": "dnf110_user_set_consumable_use_limit",
+      "class_or_module": "CUser / ConsumableLimit",
+      "domain": "dungeon_combat",
+      "summary_cn": "写入玩家对象药品次数上限：重置 [user+0xce4]=0 (usedCount) 并设置 [user+0xce8]=maxUseCount。",
+      "related_opcodes": [
+        1584
+      ],
+      "key_offsets": "[user+0xce4]=0; [user+0xce8]=maxUseCount",
+      "verified_source": "Client110DungeonPackets.cs:126-130"
+    },
+    {
+      "rva": "0x3cff5ce",
+      "name": "dnf110_quickslot_potion_limit_display",
+      "class_or_module": "UI / QuickSlot",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN 军团/团本恢复药水快捷栏剩余使用次数显示逻辑，读取 [user+0xce4/+0xce8]。",
+      "related_opcodes": [
+        1584
+      ],
+      "key_offsets": "reads [user+0xce4], [user+0xce8]",
+      "verified_source": "Client110DungeonPackets.cs:129"
+    },
+    {
+      "rva": "0x47d4087",
+      "name": "dnf110_legion_raid_potion_use_gate",
+      "class_or_module": "Combat / ConsumableGate",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN 军团/团本恢复药水使用次数门控（0x47d4087..0x47d41c7），校验 [user+0xce4] < [user+0xce8]。",
+      "related_opcodes": [
+        1584
+      ],
+      "key_offsets": "range 0x47d4087..0x47d41c7; checks [user+0xce4] vs [user+0xce8]",
+      "verified_source": "Client110DungeonPackets.cs:129"
+    },
+    {
+      "rva": "0x3fbf740",
+      "name": "dnf110_op29_noti_consumer_roomcachedbytes_3fbf740",
+      "class_or_module": "NOTI29 / RoomState",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N29 房间与刷怪消费者：32B 固定头含 +13..+30 的 18B RoomExtension；CreateRoom=0 消费 34B，CreateRoom=1 在无附加分组及特殊尾时消费 41+22*n+21*m B（n 刷怪行，m 建筑附属物品行） 且每刷怪行 +16 读显式 0xFF。",
+      "related_opcodes": [
+        29
+      ],
+      "key_offsets": "+13..30 RoomExtension(18B); +31 CreateRoom; spawn row 22B with +16 U8(0xFF)",
+      "verified_source": "Client110DungeonPackets.cs:36-39,194-316; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fca626",
+      "name": "dnf110_op2_noti_consumer_mode1_clear_worn_3fca626",
+      "class_or_module": "NOTI2 / ActorMode1",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N2 Mode1 穿戴槽清空循环（0x3fca626..0x3fca67f）：当 worn count=0 时销毁全部 38 个穿戴槽位并重置符文护石绑定，必须紧随补发 188B N14(list=3) 防止裸装进图(P0-1)。",
+      "related_opcodes": [
+        2,
+        14,
+        16
+      ],
+      "key_offsets": "loop 0x3fca626..0x3fca67f clears 38 worn slots",
+      "verified_source": "Client110DungeonModule.Flow.cs:395-398; Client110DungeonModule.Weiyang.cs:59-64; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x39f1935",
+      "name": "dnf110_op45_c2s_producer_moveroomrequestbytes_39f1935",
+      "class_or_module": "C45 / MoveRoom",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C45 切房间生产者（0x39f1935..0x39f1dda）：写入固定 118B = 100B 房间统计 + +100..+117 的 18B RoomExtension。",
+      "related_opcodes": [
+        45
+      ],
+      "key_offsets": "+0 X; +1 Y; +10 Layer; +100..117 RoomExtension(18B); total=118B",
+      "verified_source": "Client110DungeonPackets.cs:27,322-334; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x4740bac",
+      "name": "dnf110_op39_c2s_producer_monsterkillbasebytes_4740bac",
+      "class_or_module": "C39 / MonsterDeath",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C39 怪物死亡上报生产者 1：写入 70 + 14*count 字节核心载荷（4B OpaqueTrailer 由后续发包 hook 追加）。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "+0 U32(actor); +4 U16(owner); +30 U8(count); +31 entries(14B*count); +68(when cnt=0) reason",
+      "verified_source": "Client110DungeonPackets.cs:28-29,339-341; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x47fa10c",
+      "name": "dnf110_op39_c2s_producer_monsterkillbasebytes_47fa10c",
+      "class_or_module": "C39 / MonsterDeath",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C39 怪物死亡上报生产者 2：写入 70 + 14*count 字节核心载荷。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "70 + 14*count B base payload",
+      "verified_source": "Client110DungeonPackets.cs:28,339; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x4935976",
+      "name": "dnf110_op39_c2s_producer_monsterkillbasebytes_4935976",
+      "class_or_module": "C39 / MonsterDeath",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C39 怪物死亡上报生产者 3：写入 70 + 14*count 字节核心载荷。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "70 + 14*count B base payload",
+      "verified_source": "Client110DungeonPackets.cs:28,339; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x4371d50",
+      "name": "dnf110_op39_presend_hook_append_trailer",
+      "class_or_module": "C39 / PreSendHook",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C39 发送前 pre-send hook：调用 0x1a9650 (tag 0x2b) 自动追加 4B OpaqueTrailer，使实盘 C39 线长变为 74 + 14*count B。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "appends 4B OpaqueTrailer (tag=0x2b) -> 74+14*count",
+      "verified_source": "Client110DungeonPackets.cs:339-340,379; Client110DungeonModule.Combat.cs:22"
+    },
+    {
+      "rva": "0x1a9650",
+      "name": "dnf110_packet_trailer_writer_tag2b",
+      "class_or_module": "Network / TrailerHook",
+      "domain": "dungeon_combat",
+      "summary_cn": "底层发包 4B 尾标写入器，由 C39 pre-send hook 0x4371d50 以 tag=0x2b 调用。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "tag=0x2b -> +4B OpaqueTrailer",
+      "verified_source": "Client110DungeonPackets.cs:339"
+    },
+    {
+      "rva": "0x3f4e2a0",
+      "name": "dnf110_op39_ack_consumer_monsterdeathrejected_3f4e2a0",
+      "class_or_module": "ACK39 / MonsterDeath",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK39 怪物死亡拒绝应答消费者：公共分发器读 U8(0)+U16(err) 后于 0x3f4e2bd 读取 U16(actorId)，共 5B。",
+      "related_opcodes": [
+        39
+      ],
+      "key_offsets": "+0 U8(0); +1..2 U16(err); +3..4 U16(actorId) at 0x3f4e2bd",
+      "verified_source": "Client110DungeonPackets.cs:396-398; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fc3690",
+      "name": "dnf110_op38_noti_consumer_dropitementrybytes_3fc3690",
+      "class_or_module": "NOTI38 / GroundDrops",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N38 地面掉落消费者：空掉落 9B；有掉落每普通行 200B（U32 objKey + 188B ItemCore + 新增 U32(0) + U16(0xFFFF) + U16(owner)），尾 5B。",
+      "related_opcodes": [
+        38
+      ],
+      "key_offsets": "header 4B; row 200B (188B core + U32(0) + 2*U16); tail 5B [0,0,255,0,0]",
+      "verified_source": "Client110DungeonPackets.cs:30-31,565-616; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x4695c57",
+      "name": "dnf110_op43_c2s_producer_groundpickuprequestbytes_4695c57",
+      "class_or_module": "C43 / GroundPickup",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C43 普通地面拾取生产者：固定写入 20B（与 100 级布局一致）。",
+      "related_opcodes": [
+        43
+      ],
+      "key_offsets": "+0 U32(objKey); +4 U8(0); +6..19 coords/fields; total=20B",
+      "verified_source": "Client110DungeonPackets.cs:40,424-430; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3f4f500",
+      "name": "dnf110_op43_ack_consumer_groundpickup",
+      "class_or_module": "ACK43 / GroundPickup",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK43 地面拾取应答消费者：error 4/22 触发 dstr[42077] 堆叠上限提示（会误报金币）；error 21 (0x15) 为静默拒绝。",
+      "related_opcodes": [
+        43
+      ],
+      "key_offsets": "err 4/22 -> dstr[42077]; err 21 -> silent reject",
+      "verified_source": "Client110DungeonModule.Combat.cs:488-491"
+    },
+    {
+      "rva": "0x48971eb",
+      "name": "dnf110_op40_c2s_producer_playerdeath_48971eb",
+      "class_or_module": "C40 / PlayerDeath",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C40 玩家阵亡上报生产者（0x48971eb..0x48973e8）：标准写入 6B (X, Y, Related)，两处罕见分支写 4B (X, Y)。",
+      "related_opcodes": [
+        40
+      ],
+      "key_offsets": "+0 U16(X); +2 U16(Y); [+4 U16(Related)]",
+      "verified_source": "Client110DungeonPackets.cs:400-412; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3f51aa0",
+      "name": "dnf110_op41_ack_consumer_reviveaccepted_3f51aa0",
+      "class_or_module": "ACK41 / CoinRevival",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK41 复活币复活成功应答消费者：读 U16(actorId) 后直接返回，不消费旧版尾部 U8(0)，总计 3B。",
+      "related_opcodes": [
+        41
+      ],
+      "key_offsets": "+0 U8(1); +1..2 U16(actorId) (total 3B)",
+      "verified_source": "Client110DungeonPackets.cs:490-492; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0xd429a34",
+      "name": "dnf110_op117_c2s_producer_bossconfirmationrequestbytes_d429a34",
+      "class_or_module": "C117 / BossConfirm (.tvm0)",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C117 领主/对象确认生产者（.tvm0 段 0xd429a34..0xd429d02）：写入固定 39B 确认报文。",
+      "related_opcodes": [
+        117
+      ],
+      "key_offsets": "+0 U16(owner); +2 U16(actor); +4..7 U32(0); +12 U8(0); total=39B",
+      "verified_source": "Client110DungeonPackets.cs:42; LocalDungeonSettlementPackets.cs:19-24; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fb7080",
+      "name": "dnf110_op31_noti_consumer_dungeonclearednoticen31_3fb7080",
+      "class_or_module": "NOTI31 / DungeonCleared",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N31 副本通关通知消费者（0x3fb7080..0x3fb7640）：从线流消费 0 字节并触发通关演出与结算推进。",
+      "related_opcodes": [
+        31
+      ],
+      "key_offsets": "0B wire body",
+      "verified_source": "Client110DungeonPackets.cs:514-515; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x498b694",
+      "name": "dnf110_op46_c2s_producer_tryplayresultlength_498b694",
+      "class_or_module": "C46 / PlayResult",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C46 通关战绩上报生产者：body[3] 为 memberCount，body[10] 为 rankPoint，逻辑长度 42+7*n 或 46+7*n B。",
+      "related_opcodes": [
+        46
+      ],
+      "key_offsets": "+3 U8(memberCount); +10 U8(rankPoint); total=42+7*n or 46+7*n",
+      "verified_source": "Client110DungeonPackets.cs:432-451; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3faff90",
+      "name": "dnf110_op35_noti_consumer_settlementbasebytes_3faff90",
+      "class_or_module": "NOTI35 / SettlementCards",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N35 通关经验与翻牌奖励表消费者（0x3faff90..0x3fb13b8）：无牌基础 277B，含 7 段结构与尾 7 个空奖励组(56B)。",
+      "related_opcodes": [
+        35
+      ],
+      "key_offsets": "base=277B; Kind0=29B/row; Kind1=8B/row; namedExp=8B/row; trailing7Groups=56B",
+      "verified_source": "Client110DungeonPackets.cs:45-50,644-787; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fb0a49",
+      "name": "dnf110_op35_noti_consumer_settlementfreeitemtailbytes_3fb0a49",
+      "class_or_module": "NOTI35 / SettlementFreeItem",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N35 Kind 0 免费牌物品项尾部读取点：每条免费奖励在 U32(tpl)+U32(qty) 后额外执行 ReadRaw(0x15) 读取 21B 尾（共 29B）。",
+      "related_opcodes": [
+        35
+      ],
+      "key_offsets": "ReadRaw(0x15) = 21B tail per Kind 0 item",
+      "verified_source": "Client110DungeonPackets.cs:46-47,749-762; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fd6d45",
+      "name": "dnf110_op37_noti_consumer_characterstate_3fd6d45",
+      "class_or_module": "NOTI37 / CharacterState",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N37 角色属性/等级/经验更新消费者（91B）：升级投影时须先于 N2 Mode0 下发，使客户端检测到 oldLevel != newLevel。",
+      "related_opcodes": [
+        37
+      ],
+      "key_offsets": "+0 U8(level); +1..8 U64(exp); +13..20 sp/tp; +59..70 masteryLv/Exp; total=91B",
+      "verified_source": "LocalDungeonPackets.cs:206-210; protocol-index-110cn.json; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x3fd8b00",
+      "name": "dnf110_op36_noti_consumer_fatigue_3fd8b00",
+      "class_or_module": "NOTI36 / Fatigue",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N36 疲劳值通知消费者：读取 5*U16 + 1*U8 共 11B。",
+      "related_opcodes": [
+        36
+      ],
+      "key_offsets": "+0 U16(used); +2 U16(limit); +4..9 3*U16(0); +10 U8(0)",
+      "verified_source": "Client110EntryPackets.cs:168-174; symbols-110cn-export.json"
+    },
+    {
+      "rva": "0x400ea60",
+      "name": "dnf110_op23_noti_consumer_area_400ea60",
+      "class_or_module": "NOTI23 / TownArea",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N23 城镇区域切换消费者：读取 16B（town 与 area 均为 U32），用于退图回城与城镇切区。",
+      "related_opcodes": [
+        23
+      ],
+      "key_offsets": "+0 U16(id); +2 U32(town); +6 U32(area); +10 U16(x); +12 U16(y); +14 U8(dir); +15 U8(state)",
+      "verified_source": "Client110EntryPackets.cs:108-119; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3ffcc30",
+      "name": "dnf110_op24_noti_consumer_town_3ffcc30",
+      "class_or_module": "NOTI24 / TownSnapshot",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N24 城镇角色投影消费者（0x3ffcc30..0x3ffd870，Table 2 注册点 0x4010e5f）：读取 U32(town)+U32(area)+U16(count)+9B/人。",
+      "related_opcodes": [
+        24
+      ],
+      "key_offsets": "+0 U32(town); +4 U32(area); +8 U16(count); row=9B",
+      "verified_source": "Client110EntryPackets.cs:121-166; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3a3f87a",
+      "name": "dnf110_op36_c2s_producer_townchangerequestbytes_3a3f87a",
+      "class_or_module": "C36 / TownChange",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C36 城镇切区生产者 1：固定写入 25B，含 U32(town)/U32(area) 与 +24 warpKind。",
+      "related_opcodes": [
+        36
+      ],
+      "key_offsets": "+0 U32(town); +4 U32(area); +17 U16(prevArea); +24 U8(warpKind); total=25B",
+      "verified_source": "Client110EntryPackets.cs:20,762-782; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x58b92e9",
+      "name": "dnf110_op36_c2s_producer_townchangerequestbytes_58b92e9",
+      "class_or_module": "C36 / TownChange",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN C36 城镇切区生产者 2：固定写入 25B，在 0x58b9371 处未设当前区时写入 previousArea=0xFFFF。",
+      "related_opcodes": [
+        36
+      ],
+      "key_offsets": "0x58b9371 writes prevArea=0xFFFF when unset",
+      "verified_source": "Client110EntryPackets.cs:20,762-805; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3f9ce70",
+      "name": "dnf110_op36_ack_consumer_townchangerejected_3f9ce70",
+      "class_or_module": "ACK36 / TownChange",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN ACK36 切区失败消费者：公共失败头后读 U32(town)+U32(area) 共 11B。",
+      "related_opcodes": [
+        36
+      ],
+      "key_offsets": "+0 U8(0); +1..2 U16(err); +3..6 U32(town); +7..10 U32(area)",
+      "verified_source": "Client110EntryPackets.cs:51-53; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3fed210",
+      "name": "dnf110_op14_noti_consumer_bagdelta188_3fed210",
+      "class_or_module": "NOTI14 / BagDelta188",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N14 188B(0xBC) 背包/穿戴增量消费者：读 U8(list)+U16(count)+count*188B，用于进图穿戴恢复、复活币、耐久、拾取与翻牌。",
+      "related_opcodes": [
+        14
+      ],
+      "key_offsets": "+0 U8(list); +1..2 U16(count); row=188B (0xBC)",
+      "verified_source": "Client110DungeonPackets.cs:44,497-509; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x4008bb0",
+      "name": "dnf110_op12_noti_consumer_specialremainingmessagen12_4008bb0",
+      "class_or_module": "NOTI12 / SystemMessage",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N12 系统消息/特殊副本剩余次数提示消费者（0x4008bb0..0x4008cab）：在 sender DSTR 后新增读取 U32(extra)。",
+      "related_opcodes": [
+        12
+      ],
+      "key_offsets": "+4B trailing U32(extra=0) over 100-cap",
+      "verified_source": "Client110DungeonPackets.cs:517-543; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x3fd3ac0",
+      "name": "dnf110_op537_noti_consumer_dungeonentrycounters_3fd3ac0",
+      "class_or_module": "NOTI537 / DungeonCounters",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N537 副本每日/每周剩余入场计数消费者（6B），写入 g_DungeonMgr+0xfee8，客户端于 0x184c06f/0x184c8dc 读取。",
+      "related_opcodes": [
+        537
+      ],
+      "key_offsets": "6B -> g_DungeonMgr+0xfee8; read at 0x184c06f / 0x184c8dc",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:101,143-157; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x1b35520",
+      "name": "dnf110_op1734_noti_consumer_specialrewardremaining_1b35520",
+      "class_or_module": "NOTI1734 / SpecialRewards",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N1734 特殊/高级地下城奖励剩余次数消费者（1+5*n B）：全量覆盖整张计数表，客户端于 0xa92236/0xa92876 读取。",
+      "related_opcodes": [
+        1734
+      ],
+      "key_offsets": "1+5*n B full table overwrite; read at 0xa92236 / 0xa92876",
+      "verified_source": "Client110DungeonPackets.cs:545-562; Client110DungeonModule.TownAndMechanics.cs:101,159-183; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x1ced000",
+      "name": "dnf110_op1722_noti_consumer_abaddonview_1ced000",
+      "class_or_module": "NOTI1722 / Abaddon",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N1722 冥灵之塔账户角色进度视图消费者（兼容 100 级；N1772 在 110CN 中 NOT_FOUND 须省略）。",
+      "related_opcodes": [
+        1722
+      ],
+      "key_offsets": "matches 100-cap; omit N1772",
+      "verified_source": "Client110DungeonModule.TownAndMechanics.cs:517-518; protocol-index-110cn.json"
+    },
+    {
+      "rva": "0x861210",
+      "name": "dnf110_arbitrator_hell_grade_selector",
+      "class_or_module": "Dungeon / Arbitrator100003305",
+      "domain": "dungeon_combat",
+      "summary_cn": "均衡仲裁者 (100003305) 天平深渊柱光效等级判定（配合 0x861290）：0=R 普通、3=SR 金光史诗、6=SSR 彩光神界史诗。",
+      "related_opcodes": [
+        28,
+        1774
+      ],
+      "key_offsets": "grade in {0, 3, 6}; paired with 0x861290",
+      "verified_source": "Client110DungeonModule.cs:143-146"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "dungeon_entry_handshake",
+      "domain": "dungeon_combat",
+      "title": "标准地下城选图、进图与房间加载握手全链路",
+      "sequence_summary": "1) 选图：C15(4B/6B) -> ACK15(1B [1]) + N36(11B 疲劳) + N5(准入权限表) + N27(44B 激活副本加载器) + N537/N1734(特殊次数)。\n2) 进图：C16(21B/25B) -> ACK16(1B [1]) + N5 + N2(Mode0) + N2(Mode1) + N14(list=3 188B 穿戴恢复防裸装) + N28(41B 进图元数据) + N1584(4B 药品上限=12) + [N1774 深渊柱光效] + N29(41+22*n+21*m B 首房创建，m 为建筑附属物品行数) + N36(11B) + N120(2B)。\n3) 加载就绪：客户端黑屏加载完毕发 C37(8B) -> ACK37(1B [1]) + N37(91B 角色属性) + N30(5B 副本就绪) + N120(2B) + N36(11B) + [断点恢复 N38(200B/项)] + N3(4B 角色激活) + [N561/剧情结算触发]。",
+      "pitfalls": "1) P0-1 裸装坑：110CN N2 Mode1 (0x3fca626..0x3fca67f) 在 worn count=0 时会清空全部 38 个穿戴槽并重置符文护石绑定，必须在 N2 Mode1 与 N28/N29 之间立即调用 ProjectAllWorn188Async 补发 188B N14(list=3)。\n2) ACK16 失败 err=0 坑：ACK16 成功严格 1B，失败严格 4B，严禁发 errorCode==0（会跳 0x3f550bf 多读 4B 造成流错位）。\n3) N27 长度坑：110CN N27 (0x4002cf0) 为 44B 全零（非空体，也非 100 级 47B）。\n4) N28/N1584 药水门控坑：N28 固定 41B（+18 为 1B、+19 为 0xFFFFFFFF、+14/+16/+31 设药品次数上限），并需紧随 N1584(4B) 初始化 [user+0xce4/+0xce8]，否则军团/团本药水快捷栏不可用。\n5) N29 格式坑：头部含 +13..+30 的 18B RoomExtension，刷怪行 22B 且 +16 必须显式写 0xFF，尾字节单人写 0xFF、多人写 0..3。",
+      "related_opcodes": [
+        15,
+        16,
+        27,
+        28,
+        29,
+        37,
+        30,
+        120,
+        36,
+        3,
+        2,
+        5,
+        14,
+        1584,
+        1774,
+        537,
+        1734
+      ],
+      "related_rvas": [
+        "0x3f5a490",
+        "0x3f51090",
+        "0x3f528f0",
+        "0x3f550bf",
+        "0x4002cf0",
+        "0x3fca626",
+        "0x3fb5650",
+        "0x3fbde30",
+        "0x4a4dc90",
+        "0x3fbf740",
+        "0x3fd6d45",
+        "0x3fd8b00",
+        "0x3fed210"
+      ],
+      "verified_source": "Client110DungeonPackets.cs:77-316; Client110DungeonModule.Flow.cs:200-436"
+    },
+    {
+      "flow_id": "party_bidirectional_room_move_sync",
+      "domain": "dungeon_combat",
+      "title": "多人双向切房同步（含倒地 PartyFollower 与伪 ACK45 过滤）",
+      "sequence_summary": "1) 任意在线队员（不再限制仅队长）在同副本内走门发送 C45(118B) -> 自身获得 ACK45(1B) + N29 + N36。\n2) 协调器 (Client110LegionPreBakalModule.MirrorRoomMoveToPartyPeersAsync / Client110BakalRaidModule.Coordinator.Battle.HandleDungeonRoomMovedObservedAsync) 遍历同小队在线成员，筛选处于同副本且房间坐标 (px,py)!=(roomX,roomY) 的滞后队友（含队长）。\n3) 若队友仍处 Loading 态，先自动提交 LocalDungeonLoadedCommand；再提交 LocalDungeonMoveCommand(roomX, roomY) { PartyFollower = peerRun.Death is not null }。\n4) LocalDungeon.cs 校验：对于倒地队友 (run.Death != null)，仅当 PartyFollower=true 且持有已提交玩家死亡收据时放行切房。\n5) 复用 Client110DungeonModule.SendRoomAsync 捕获输出帧，显式过滤掉 Class=1 Opcode=45（伪 ACK45），仅将 N29 + N36（及深渊 N1774）批量推送给滞后队友。",
+      "pitfalls": "1) 严禁向未发起 C45 的队友下发伪 ACK45 (Class=1, Opcode=45)，必须在捕获回调中解码并剔除，否则队友客户端协议状态机紊乱。\n2) 倒地观战队友的 LocalDungeonState.Death 非空，不设 PartyFollower=true 会被 LocalDungeon.cs 以 \"No living player or defeated party follower\" 拒绝，导致全队切房撕裂。\n3) 解除队长专属切房限制后，队员先过门亦可双向拉动滞后的队长；巴卡尔切房同时更新小队地图格坐标并全团广播 N2293。",
+      "related_opcodes": [
+        45,
+        29,
+        36,
+        37,
+        1774
+      ],
+      "related_rvas": [
+        "0x39f1935",
+        "0x3fbf740",
+        "0x3fd8b00"
+      ],
+      "verified_source": "LocalDungeon.cs:1100-1104; Client110LegionPreBakalModule.cs:1214-1265,3996-4003; Client110BakalRaidModule.Coordinator.Battle.cs:1919-2004"
+    },
+    {
+      "flow_id": "party_monster_death_mirror_and_replay_guard",
+      "domain": "dungeon_combat",
+      "title": "多人怪物死亡镜像 C39 与防重复重放保护",
+      "sequence_summary": "1) 客户端击杀怪物触发 C39，原生写 70+14*count 后经 pre-send hook 0x4371d50 追加 4B OpaqueTrailer 为 74+14*count。\n2) 多人副本前置护航 (PrepareBakalCombatPacketAsync 等)：① 若当前会话仍处 Loading 态，先自动提交 LocalDungeonLoadedCommand；② 若 currentRun.DeadActors 已包含该 actorKey（由队友先行镜像或双端重复上报），直接幂等回发空掉落 N38(9B) 并短路返回 LocalDungeonCombatReplay；③ 若 ReportedOwnerKey 为 0/0xFFFF 或同小队队友 ID，改写 body[4..6] 为当前提交者 ID 以通过单人归属校验。\n3) 主提交成功后，MirrorMonsterDeathToPartyPeersAsync 遍历同副本、同房且 DeadActors 尚未含该 actorKey 的在线队友：补齐 Loaded -> 若已通关且队友倒地则静默提交 LocalPhaseRevivalCommand 解死亡锁 -> 将规范 74+14*n 载荷的 owner 改写为队友 ID 提交 LocalDungeonDeathCommand -> 若触发 DungeonClearCommitted 则向队友补推 0B N31。",
+      "pitfalls": "1) 防重复重放核心：绝不可对已镜像死亡的怪物回发 5B ACK39 拒绝，否则客户端会认为怪物未死而复活或锁死房门，必须幂等下发空 9B N38。\n2) 阵亡观战队友通关解锁：活着的队友击杀 Boss 通关时，必须先对倒地队友执行 LocalPhaseRevivalCommand 解除服务端死亡锁，确保其合法拿到 DungeonCleared=true、N31 以及后续 C117/C46/C72 结算资格。\n3) 70B/74B 兼容：TryMonsterDeathLength 必须识别并保留 4B OpaqueTrailer，同时兼容无 trailer 的 70+14*count 紧凑帧并由 CombatHandler 补零 4B 对齐 Game 层收据校验。",
+      "related_opcodes": [
+        39,
+        38,
+        37,
+        31,
+        117
+      ],
+      "related_rvas": [
+        "0x4740bac",
+        "0x47fa10c",
+        "0x4935976",
+        "0x4371d50",
+        "0x1a9650",
+        "0x3f4e2a0",
+        "0x3fc3690",
+        "0x3fb7080"
+      ],
+      "verified_source": "Client110DungeonPackets.cs:339-398; Client110DungeonModule.Combat.cs:15-69; Client110LegionPreBakalModule.cs:1361-1435; Client110BakalRaidModule.Coordinator.Battle.cs:1104-1206,2006-2090"
+    },
+    {
+      "flow_id": "corridor_ignore_clear_and_dead_room_bfs",
+      "domain": "dungeon_combat",
+      "title": "走廊图 [ignore default dungeon clear] 保护与孤立 (0,0) 死房 BFS 校验",
+      "sequence_summary": "1) 走廊图防误通关：巴卡尔攻坚战 5 张通路走廊图 (100003160..100003164) 在 PVF 均声明 [ignore default dungeon clear]。LocalDungeonCombatRules.IsBakalCorridorDungeon 将其显式排除在 AllClearNonBossRoom 之外，清完任意房间（含标为 [boss map] 的 (1,0)/(0,1) 房）仅清房开门供继续推进至跨格门，绝不置 DungeonCleared=true；仅 100003165（最后一击）走原生 Type3 Boss (109015394) 通关。\n2) 孤立 (0,0) 死房 BFS 校验：进图处理 StartRoomOverride 时，LocalDungeonNavigation.CanReachBossByGates 从候选起点出发按四方向双向门位掩码（右 1/4、上 2/8、左 4/1、下 8/2）执行 BFS，验证能否连通至 (BossX, BossY)。仅当候选起点可达 Boss 房（或原默认起点本身不可达）时才允许覆盖 Start。\n3) 110CN 多部件/屏外分身核心清房：Client110CoreBossCleared 针对博尔特MX-3 (400001974/100003315)、破坏之王后 (400001978/100003315)、贵族机要 6 个任务格及盖波加 F4 (100003325 Maze1)，核心 Boss 死亡即判清房通关，避免被地图外负坐标分身/部件卡死。",
+      "pitfalls": "1) 若未拦截走廊图 [ignore default dungeon clear]，玩家在走廊第一间打完小怪即被误判通关、锁死后续跨格传送门。\n2) 巴卡尔四龙/守门将的 (0,0) 房是与主战斗图物理隔断的观察/复活死房，若盲目应用 StartRoomOverride 而不做 CanReachBossByGates BFS 校验，玩家会出生在无门死房彻底卡死。\n3) 均衡仲裁者 (100003305) 绝不可加入 AllClearNonBossRoom，因其采用原生 [hellparty] Phase1 领主 + Phase2 天平掉落假人 (109016039 Type3)，提前清房会导致三图天平柱空无一物。",
+      "related_opcodes": [
+        16,
+        39,
+        45,
+        31
+      ],
+      "related_rvas": [
+        "0x3fb5650",
+        "0x3fbf740",
+        "0x39f1935",
+        "0x861210"
+      ],
+      "verified_source": "LocalDungeon.cs:489-522,935-941; LocalDungeonCombat.Rules.cs:95-200,268-274,834-840"
+    },
+    {
+      "flow_id": "dungeon_retreat_and_town_recovery_barrier",
+      "domain": "dungeon_combat",
+      "title": "退图 C42/C72 与城镇恢复屏障 (EnsureTownRecoveryConfirmedAsync + C35)",
+      "sequence_summary": "1) 触发退图：① 副本内中途放弃/阵亡回城发 C42(0B，无 ACK42)；② 未通关撤退或跳过 C46 的已通关退图发 C72 [1,2,0]（经 TryMatchUnsettledRetreat110 路由至 LocalDungeonReturnCommand 并回 ACK72 [1,1,2]）；③ 选图取消发 C132(0B)。\n2) 挂起屏障：服务端提交回城，按当前普通城镇或 110CN 特殊频道大厅坐标 (ResolveReturnedActor) 下发 N23(16B) + N24(19B) + N13(188B) + 特殊次数，并在会话快照中写入 LocalTownRecovery 屏障。\n3) 屏障拦截：在屏障未确认前，LocalDungeon.cs 拒绝所有新选图/进图请求 (\"Awaiting the native town-position confirmation\")；滞后到达的 C72 [1,2,0] 由 TryMatchUnsettledRetreat110 分支 2 幂等回城不掉线。\n4) C35 解除屏障与全量重投影：客户端切回城镇后发送 C35(7B)（或城镇首包 C623/C36/C1418/C18 触发懒保护）-> TownRecoveryHandler 调用 EnsureTownRecoveryConfirmedAsync -> 提交 LocalTownRecoveryConfirmedCommand -> 若为 SelectorOnly 仅发 N120(2B)，否则顺序下发 N2 Mode0 -> N2 Mode1 -> N13(188B) -> BuildWornRestoreAfterMode1(188B N14 list=3 防裸装) -> N53(点券) -> N561/Available/N342(任务) -> N120(2B)。",
+      "pitfalls": "1) C42 严格无 ACK42，误发 ACK42 会触发客户端未知/错位处理。\n2) 回城重投影包含 N2 Mode1，同样必须紧跟 BuildWornRestoreAfterMode1 恢复 38 槽穿戴，否则回城后角色裸装。\n3) 特殊频道大厅 (69/72/73 及 110CN 军团/开战/巴卡尔/高级本频道) 退图回城时，N23/N24 必须使用 LocalChannelState.Position 覆盖城镇坐标，避免被传回普通城镇。\n4) 死亡倒计时异步回城期间客户端可能补发滞后 C72 [1,2,0]，须走 TryMatchUnsettledRetreat110 幂等分支避免协议断线。",
+      "related_opcodes": [
+        42,
+        72,
+        132,
+        35,
+        36,
+        18,
+        23,
+        24,
+        2,
+        13,
+        14,
+        120
+      ],
+      "related_rvas": [
+        "0x400ea60",
+        "0x3ffcc30",
+        "0x3fca626",
+        "0x3fed210",
+        "0x3a3f87a",
+        "0x58b92e9"
+      ],
+      "verified_source": "Client110DungeonModule.Combat.cs:635-652,707-742; Client110DungeonModule.Settlement.cs:86-107,130-160; Client110DungeonModule.TownAndMechanics.cs:15-84; Client110AssetsSkillsModule.cs:529-530; LocalDungeon.cs:724-725"
+    },
+    {
+      "flow_id": "dungeon_settlement_and_card_flow",
+      "domain": "dungeon_combat",
+      "title": "通关确认、战绩结算、翻牌与退出闭环",
+      "sequence_summary": "1) Boss 死亡：C39 -> N38 + N37 + N31(0B)。\n2) 领主确认：C117(39B) -> N115(4B) + [N31(0B)]（无 C117 的剧情/占位 Boss 房在 C46 前由 EnsureSettlementEntryBeforePlayResult110Async 合成 39B 确认）。\n3) 战绩与奖励表：C46(42+7*n / 46+7*n B) -> N34(16B) + N37(91B) + N35(277B 基础 + 29B/免费卡含 21B 尾 + 8B/Kind1 + 56B 尾7空组) + [N301 惊喜黄金牌] + N36(11B)。军团/开战/巴卡尔/盖波加抑制普通 N34/N35 改由专属面板通知投递。\n4) 卷轴与布局：C69(0B) -> ACK69(1B) -> C70(0B) -> ACK70(17B) + N261(1B 再挑战状态)。\n5) 翻牌领奖：C71(1B 自动免费 / 2B 手动免费或付费) -> ACK71(33B / 33+8*n B) + N14(188B 奖励增量) + [N13/公共仓] + N1734/N12(+4B 剩余次数)；或 C1426(0B) 跳过翻牌刷新 N261。\n6) 退图/再挑战：C72(3B) -> ACK72(3B) + N23(16B) + N24(19B) + N13(188B) + 城镇恢复屏障。",
+      "pitfalls": "1) N35 Kind 0 每项在 0x3fb0a49 读取 21B 尾 (共 29B/项)，而 Kind 1 仍为 8B/项，且末尾有 7 个空奖励组共 56B，漏写任一字节都会导致结算翻牌界面卡死或崩溃。\n2) C71 P1-4 消歧：8B 零填充帧 [1,0,0,0,0,0,0,0] 需结合 CardMember==1 与 EmptyCardRevealed 状态区分为 1B 自动免费牌 [1] 还是 2B 付费牌 [1,0]。\n3) 110CN 军团/开战/巴卡尔/盖波加 (IsClient110LegionClearRewardDungeon) 在 C46 必须跳过普通 N34/N35，否则会覆盖专属奖励面板 (N2260/N2261/N2292/N2362)。\n4) [result board]==0 高级本(400001392/100002627/100003315)在翻牌或超时 AutoFreeCard 结束时，客户端发 C1426 并依赖 N261([9]) 触发 0x3fd5530 -> UnlockResultChoice(0x565c5c0) 清零 [ResultUI+0x1488] 与刷新 PVF eplp 按钮表，C1426 与 AutoFreeCard 漏发 N261 会导致 F12 返回城镇灰掉且按键无响应。",
+      "related_opcodes": [
+        117,
+        115,
+        31,
+        46,
+        34,
+        35,
+        37,
+        36,
+        69,
+        70,
+        71,
+        1426,
+        261,
+        301,
+        72,
+        14,
+        1734,
+        12
+      ],
+      "related_rvas": [
+        "0xd429a34",
+        "0x3fb7080",
+        "0x498b694",
+        "0x3faff90",
+        "0x3fb0a49",
+        "0x3fd6d45",
+        "0x3fd8b00",
+        "0x3fed210",
+        "0x1b35520",
+        "0x4008bb0",
+        "0x3fd5530",
+        "0x3ff9846",
+        "0x56559ad",
+        "0x5647d60",
+        "0x565c5c0"
+      ],
+      "verified_source": "Client110DungeonPackets.cs:432-562,644-787; Client110DungeonModule.Settlement.cs:15-657; DNF.exe 0x3fd5530/0x56559ad/0x5647d60; LocalDungeonSettlement.Executor.cs; LocalDeathLifecycle.cs"
+    },
+    {
+      "flow_id": "player_death_revival_and_durability_loop",
+      "domain": "dungeon_combat",
+      "title": "玩家阵亡、复活币复活与耐久修理流程",
+      "sequence_summary": "1) 阵亡与复活：玩家倒地发 C40(6B/4B) -> N32(4B alive=0，多人广播队友) -> 按 X 复活发 C41(2B) -> ACK41(3B 无尾 U8) + N32(4B alive=1 或 2) + N14(191B list=0 复活币扣减)。\n2) 装备耐久与修理：战斗损耗发 C48(1B wearSlot，无 ACK48) -> 188B N14(list=3 穿戴或 list=0 快捷栏护符)；自动修理/NPC 修理发 C23(8B/7B) -> ACK23(10B/3B) + 188B N13 + 188B N14(list=3)。\n3) 免费 HP/MP 恢复：C897(76B) -> ACK897(77B 成功 / 4B 未支持)。",
+      "pitfalls": "1) ACK41 消费者 0x3f51aa0 在 110CN 为严格 3B (U8+U16)，多写 100 级尾字节 U8(0) 会污染后续 TCP 流。\n2) 巴卡尔团本 C41 需校验全团共享复活币上限 (普通 8/困难 4) 与个人递增冷却 (15/30/45/60s)，且同队仍有存活或未超时队友时，超时拒绝仅回 ACK41 拒绝不踢出副本。\n3) C48 为 1B 逻辑体（slot=6 bs=8 零填充至 8B），无 ACK48，切勿误发 ACK48。",
+      "related_opcodes": [
+        40,
+        41,
+        32,
+        14,
+        48,
+        23,
+        897
+      ],
+      "related_rvas": [
+        "0x48971eb",
+        "0x3f51aa0",
+        "0x3fed210"
+      ],
+      "verified_source": "Client110DungeonPackets.cs:400-422,490-512; Client110DungeonModule.Combat.cs:619-720; Client110DungeonModule.TownAndMechanics.cs:206-453; Client110BakalRaidModule.Coordinator.Battle.cs:1207-1309"
+    }
+  ]
+}

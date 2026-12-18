@@ -1,0 +1,19 @@
+{
+  "Server": { "ChannelPort": 0, "GamePort": 0 },
+  "Storage": {
+    "MySql": {
+      "Database": "",
+      "ServerUuid": "",
+      "DatabaseId": "",
+      "ConnectionStringEnvironmentVariable": "S9A1_MYSQL_TEST_FOUNDATION_CONNECTION"
+    },
+    "TestMySql": {
+      "Database": "",
+      "ServerUuid": "",
+      "DatabaseId": "",
+      "ConnectionStringEnvironmentVariable": "S9A1_MYSQL_TEST_COUNTER_CONNECTION"
+    }
+  },
+  "Gameplay": { "LocalAccountEnabled": false, "ClientDelegatedCombatEnabled": false },
+  "TestModules": { "CounterEnabled": true }
+}

@@ -1,0 +1,106 @@
+{
+  "functions": [
+    {
+      "rva": "0x15e55a0",
+      "name": "MeisterLabMgr::OnStateChanged",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2181 的状态边分发。状态相等直接返回。state=3 在 phase=0 且本地阶段 +0x138 为1或4时执行战车结束，末尾本地阶段写5；本机控制端可发送带当前载具血量的 C1989。phase=1 的 state=3 进入另一分支。",
+      "related_opcodes": [
+        "N2181",
+        "C1989",
+        "C2062"
+      ],
+      "key_offsets": "0x15e55de 比较旧状态；0x15e5955 分流 phase；0x15e5b98 本地 +0x138 写5",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B Capstone disassembly"
+    },
+    {
+      "rva": "0x15e3ce0",
+      "name": "MeisterLabMgr::OnSceneLoaded",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "原生场景回调。phase=0 下首轮写本地阶段1，从原生场景查找载具并启动60秒等待；后续回调写本地阶段4并进入 C1987 整表发送。",
+      "related_opcodes": [
+        "N2181",
+        "C1987"
+      ],
+      "key_offsets": "本地阶段 +0x138；载具查找 0x15e29d0；C1987 入口 0x15e3e80",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B Capstone disassembly"
+    },
+    {
+      "rva": "0x15e28c0",
+      "name": "MeisterLabMgr::GetLocalBoardingAssignment",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "从 C1987 使用的同一有序映射按本机队伍槽查值，缺键返回 -1，作为 C1988 载荷。",
+      "related_opcodes": [
+        "C1987",
+        "C1988"
+      ],
+      "key_offsets": "客户端上车映射 +0x1c0；不来自 N2181 的 4 元素字段",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B Capstone disassembly"
+    }
+  ],
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2062,
+      "name_cn": "机械七战神跳过1阶段直进2阶段",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_PHASE1_SKIP",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xd2df40",
+        "0xd2e1d0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "客户端无 ACK2062。活跃战车阶段的 C2062 必须依次发送 N2181(phase=0,state=3) 和 N2181(phase=1,state=2,SecurityLevel=0)。前者触发原生战车收尾，后者更新二阶段入口；只改 phase 而保持 state=2 会被 OnStateChanged 的同状态检查跳过。无需等待 C72 或 C1989；无普通副本 Run 的原生开场仍支持跳过。未开战/已在二阶段忽略，重试仅修复发起者，延迟队友投递须复验活动轮次和未进入二阶段。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; 0x15e5e60,0x15e55a0,0x15e28c0; Client110AdvancedAndNoblesseTests.MeisterSkip.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "flow_meister_laboratory_lifecycle",
+      "domain": "advanced_dungeon",
+      "title": "机械七战神实验室 1/2 阶段、多人同步、GB-2 非阻塞与通关直发奖励闭环",
+      "sequence_summary": "1) 角色（单人或 LocalPartyWorld 多人小队共享队长 StateKey 状态机）于普通频道 Town 140 Area 2 (Gate 323) C2062(无ACK) 从战车阶段跳到二阶段：同一写出批次先 N2181(phase=0,state=3) 收尾战车，再 N2181(phase=1,state=2) 切换 Gate323 的二阶段实验室400001392。无需普通副本Run，也不等待C72/C1989；正常一阶段通关后的既有退出路径独立保留。重复跳过仅发起者补序列，已进二阶段/非活动态忽略。4) 2 阶段内仅当房间阻塞怪清空后才向全队登记 N2244 (32B, 满 16 格时领主/Boss 房优先挤占普通房保护不被丢弃；刚 C45 进入未清房绝不误推)；击破 4 名领主房 (407003280 GB-2 / 407003556 GB-3 / 407002200 GB-4 / 407003879 GB-5) 时逐一置位 partProgress[0..3]=1 并全队广播 N2181，供黑客终端 N2248 (0x15dfbd0) 读取已击破领主计数联动；黑客上报 C2036(无ACK) 全队推 N2248(alertState) + N2181(SecurityLevel 0..3)；5) 2 阶段通关瞬间入队全队专属材料奖励 (10327283 金绿柱石 / 10327281 炉岩核 / 10345004 雾核)，经 C42/C72 真正退图全队广播 N2181(phase=1, state=4) 并于回城就绪时经 LocalSystemMailCommand(PreferDirectBag=true) 幂等投递；中途 C1735 或多人 C1991 全员同意放弃投票 (首票推 N2182+N2183(0)，任一拒绝推 N2183(2) 不重置，全员同意推 N2183(1)) 全队重置 N2181(phase=-1, state=6)。",
+      "pitfalls": "1) GB-2 伊甸泰特 (400001392 / map 400004387) 非阻塞红线：5 只地图边界外机制分身 407003281..407003285 在 LocalDungeonCatalog.cs 中保留下发供渲染交互，但强制置 BlocksRoom=false，客户端击杀本体 407003280 即清房开门，避免死锁；2) N2248 (0x15dfbd0) 会读取管理器 +0x3e..+0x4a 的 partProgress[0..3] 计数联动，必须同步更新 4 领主进度；3) C1987 / C1989 / C2036 / C2062 / C1991 在客户端均无 ACK handler，严禁回发 ACK；4) C1987(45B)、C1988(17B)、C1989(17B)、C1991(18B)、C2036(14B) 均带 13B WriteStruct 栈垃圾头，需经 Client110PacketCodec.TrimKnownC2SPadding 精确裁剪并跳过前 13B；5) C72 首包 ChoicePreview 绝不能提前触发阶段切换，必须由 HasDungeonTrulyExited 放过；6) C1735 仅在 M1 半团本活跃时拦截，非活跃态必须透传给 LocalOculusModule 保护 100 级洞察之眼。 7) C2062不能直接发送phase=1,state=2：旧新state均为2时0x15e55a0早退。phase=0/state=3时本地+0x138为1或4才收尾，后写5；本地5无自动C72，C1989仅控制端可能发送且可带正HP，均不能成为发布P2入口的必要条件。延迟发送复验MeisterRound及目标尚未入P2。开场手动Z的实机行为尚未观测，不以静态包序验证替代实机验收。",
+      "related_opcodes": [
+        "C1986",
+        "ACK1986",
+        "C1987",
+        "C1988",
+        "ACK1988",
+        "C1989",
+        "C1990",
+        "ACK1990",
+        "C1991",
+        "C2036",
+        "C2062",
+        "C1735",
+        "N2181",
+        "N2182",
+        "N2183",
+        "N2244",
+        "N2248"
+      ],
+      "related_rvas": [
+        "0x15e38b0",
+        "0x15df530",
+        "0x15dfe00",
+        "0x15e5e60",
+        "0x15e55a0",
+        "0x15e60e0",
+        "0x15dfa70",
+        "0x15dfbd0",
+        "0x3c3e30",
+        "0xd2df40"
+      ],
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / LocalDungeonCatalog.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x15e5e60, 0x15e55a0, 0x15e60e0, 0x15dfbd0; DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; 0x15e5e60,0x15e55a0,0x15e28c0; Client110AdvancedAndNoblesseTests.MeisterSkip.cs"
+    }
+  ]
+}

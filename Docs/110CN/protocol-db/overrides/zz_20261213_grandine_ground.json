@@ -1,0 +1,50 @@
+{
+  "domain": "dungeon_combat",
+  "functions": [
+    {
+      "rva": "0x3fc01f7",
+      "name": "n29_read_passive_items",
+      "class_or_module": "N29 / 建筑附属物品",
+      "summary_cn": "0x3fbf740 内部读表位置。仅在创建房间时读取，位于最后一条 22B 刷怪行之后，接 1B 数量及逐条 21B 附属物品。后接 specialFlag、groupCount 和 recipientSlot。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x3fc01f7 e88425a601 读 U8 数量。0x3fc023a..0x3fc0292 顺序宽度 1/4/4/4/2/1/2/2/1。0x3fc02e2 e8f9966e00 调 0x46a99e0，0x3fc0305 4983473824 推进尾指针 36B。0x3fc0333 和 0x3fc0393 为后续字段。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46a99e0",
+      "name": "room_passive_item_record",
+      "class_or_module": "N29 / 建筑附属物品",
+      "summary_cn": "将 21B 线上字段按接收顺序写入 36B 内存行，偏移 0/4/8/0xc/0x10/0x14/0x18/0x1c/0x20。首字段用于关联父物件。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x46a99e4 89410c，0x46a99eb 894110，0x46a99f3 884114，0x46a99fa 894118，0x46a9a01 89411c，0x46a9a09 884120；0x46a9a0f 8911、44894104、44894908 写前三项。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46c2660",
+      "name": "room_bind_passive_items",
+      "class_or_module": "房间 / 物件关联",
+      "summary_cn": "使用传入的计数器为父物件登记本地对象键。遍历房间附属物品，匹配父物件索引并检查附属记录 +0x1c，零可通过。非空构造结果由物件虚方法接收。父物件的本地对象键、C39 模板号和 C43 地面场景号用途不同。",
+      "related_opcodes": [
+        "N29",
+        "C43"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x46c01af 传栈上计数器地址给 0x46c2ee0，0x46c3008 和 0x46c3cf9 都继续传给 0x46c2660。0x46c269e 取父记录模板，0x46c2771 448b0f 取计数器，0x46c277d e82e6b2800 以类型 0x21 注册，0x46c27f3..0x46c2805 设坐标，0x46c280b ff07 递增。0x46c2d47 8b7030 取父记录 +0x30，0x46c2d4e/52 读向量 0x38/0x30，0x46c2db8 41393419 比较行首，0x46c2dbe 418b44191c 后 85c0 7408。0x46c2def e89cafffff 调 0x46bdd90，0x46c2e06 41ff9130120000 调父物件虚表 +0x1230。",
+      "domain": "dungeon_combat"
+    },
+    {
+      "rva": "0x46bdd90",
+      "name": "room_passive_item_factory_entry",
+      "class_or_module": "房间 / 物件关联",
+      "summary_cn": "关联记录匹配后调用的入口。调用方传入索引和 36B 记录地址，返回非空时交给父物件。仅核实调用方和跳转，内部字段语义未完全确定。",
+      "related_opcodes": [
+        "N29"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。0x46bdd90 e9b599a708 跳 0xd13774a。0x46c2def 调用，0x46c2df4 4885c0 7443 检查返回值。",
+      "domain": "dungeon_combat"
+    }
+  ]
+}

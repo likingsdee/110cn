@@ -1,0 +1,49 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x524ab40",
+      "name": "Raid reward window dispatcher",
+      "domain": "bakal_legion",
+      "summary_cn": "N574 raw4 经过 0x39ad781 调用此函数。频道 83 下 0x39b67e0 为 false，0x39b1b20 返回 RaidType=8，经 0x524abc6/0x524ac43 打开 BakalRaidRewardWindow 0x290。",
+      "related_opcodes": [
+        "N574",
+        "N587"
+      ],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编（客户端组合流程待实机验证）"
+    },
+    {
+      "rva": "0x1214360",
+      "name": "BakalRaidRewardWindow reward/timeline initialization",
+      "domain": "bakal_legion",
+      "summary_cn": "原生窗口 OnOpen 触发 0x120dc50，然后调用此函数读取 N587 的本人和团员数据，并在 0x1214802 调用 0x12106e0 构建统一展示队列。无本人卡或团队列表为空仍进入同一时间线。",
+      "related_opcodes": [
+        "N574",
+        "N587"
+      ],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编（客户端组合流程待实机验证）"
+    },
+    {
+      "rva": "0x120ca30",
+      "name": "BakalRaidRewardWindow terminal timeline callback",
+      "domain": "bakal_legion",
+      "summary_cn": "0x12106e0 最终入队的 functor（vtable 0x77c28c8）调用此函数。0x45f93c0 清理本地特效，再调用专属窗口虚表 +0x108 完成窗口关闭。此回调不发送网络包。隔离伴随插件可在核对活动窗口和本轮奖励后从此处报告展示真正完成。",
+      "related_opcodes": [
+        "N574",
+        "N587"
+      ],
+      "key_offsets": "functor+0x08=window；window vtable=0x77c1d88；window+0x470=timeline",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编（客户端组合流程待实机验证）"
+    },
+    {
+      "rva": "0x39abf63",
+      "name": "N587 decoded reward-row store call",
+      "domain": "bakal_legion",
+      "summary_cn": "N587 主分支解析奖励行后调用原生存储 0x380fdb0，调用返回时该行已进入奖励容器。调用前 RSP+0x60=wire rewardKind，RSP+0x64=U16 uid。空卡行也会进入此调用。",
+      "related_opcodes": [
+        "N587"
+      ],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编（客户端组合流程待实机验证）"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "Server": {
+    "Address": "127.0.0.1",
+    "ChannelPort": 7001,
+    "GamePort": 10019,
+    "MaximumConnections": 16,
+    "ReceiveChunkBytes": 8192,
+    "MaximumFrameBytes": 1048576,
+    "ReceiveQueueCapacity": 128,
+    "SendQueueCapacity": 64,
+    "SessionQueueCapacity": 64
+  },
+  "Storage": {
+    "Provider": "MySql"
+  },
+  "TestModules": {
+    "CounterEnabled": false,
+    "SharedBoundaryEnabled": false
+  },
+  "Gameplay": {
+    "LocalAccountEnabled": true,
+    "ClientDelegatedCombatEnabled": true,
+    "ExperienceMultiplier": 1,
+    "BattlePassAlwaysOpen": true,
+    "DisableFixedExpirations": true,
+    "ChannelScript": "Data/channel_info.etc"
+  },
+  "Diagnostics": {
+    "Frames": "runtime/logs/frames.jsonl",
+    "FrameCapture": "Full"
+  },
+  "Resources": {
+    "Pvf": "Data/Pvf/Script.pvf",
+    "Probe": "character/exptable.tbl",
+    "ClientProfile": "Data/Pvf/Client100Profile.json"
+  },
+  "Lifecycle": {
+    "StopFile": "runtime/stop.request"
+  }
+}

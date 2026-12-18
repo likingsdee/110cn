@@ -1,0 +1,210 @@
+{
+  "domain": "advanced_dungeon",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2181,
+      "name_cn": "机械七战神实验室总状态通知",
+      "name_en": "ENUM_NOTIPACKET_MEISTER_LABORATORY_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "162",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2181MeisterInfo",
+      "wire_layout": "I32(phase) + I32(state: 0/1/2/3/4/5/6/7) + U32(subState: 1=通关结束,2=放弃失败) + U32(remainSec) + U32(elapsedSec) + U32(enterDeadlineTs=0) + ... [162B / 0xA2]",
+      "notes": "【铁律 2026-12-07 实机+反汇编实锤】2 阶段 Boss 通关瞬间 (C39/C46/C117 DungeonCleared) 必须立即向全队广播 N2181(phase=1, state=5, subState=1)；放弃/未通关撤退下发 N2181(phase=-1, state=5, subState=2)。客户端 SemiRaidManager::0x18493d0() 读 MeisterMgr(+0x14)，只要 state∈{1,2,3,4,6} 就把结算窗口 UI 0xa0 (0xe021d0) 的 F10/F12 与 ESC 菜单返回城镇全灰；只有 state==5 (或 0) 才会原生亮起 F12 返回城镇。",
+      "verified_source": "DNF.exe RVA 0x15dfe00 / 0x15e5e60 / 0x15e55a0 / 0x186370 / 0x1842580 / 0x18493d0 / 0xe021d0 + 本机实机内存快照(PID 26704, MeisterMgr=0xa2abb400 +0x14=2) + Client110AdvancedDungeonModule.cs",
+      "client_rvas": ["0x15dfe00", "0x15e5e60", "0x15e55a0", "0x186370"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2192,
+      "name_cn": "毁坏的寂静城状态与能源属性通知",
+      "name_en": "ENUM_NOTIPACKET_DESTROYED_CASTLE_OF_DEAD_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "26",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2192DcodInfo",
+      "wire_layout": "I32(state: 1/2/3/4/5/7) + U32(subState: 1=通关结束,2=放弃失败) + U8(flag) + U32(remainSec) + U32(param) + U32(enterDeadlineTs=0) + U8[5](attributes) [26B / 0x1A]",
+      "notes": "【铁律 2026-12-07 实锤】通关瞬间必须下发 N2192(state=5, subState=1)（而非旧版 state=3）；放弃/中途撤退下发 state=5, subState=2。DNF.exe 0x1414800 SetState(5) 且 subState==1 时关闭副本 HUD、调用 0x45e9fc0(1) 清 0x14B498C3E 并关闭 UI 0x164；同时 SemiRaidManager::0x18493d0() 读 CastleOfDeadMgr(+0x1cc)==5 返回 false，原生亮起 UI 0xa0 F12 返回城镇。",
+      "verified_source": "DNF.exe RVA 0x1402e80 / 0x1414800 / 0x1409660 / 0x18493d0 / 0xe021d0 + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0x1402e80", "0x1414800", "0x1409660"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2325,
+      "name_cn": "贵族机要：暮色总状态与网格通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_SEMIRAID_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "212",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2325NoblesseSemiInfo",
+      "wire_layout": "I32(state: 1/2/3/4/5/7) + U32(subState: 1=通关结束,2=放弃失败) + U32(remainSec) + U32(extraParam) + U32(enterDeadlineTs=0) + Grid[16×8B] + Tail [212B / 0xD4]",
+      "notes": "【铁律 2026-12-07 实锤】通关瞬间必须下发 N2325(state=5, subState=1)（而非旧版 state=3）；放弃/中途撤退下发 state=5, subState=2。DNF.exe 0xe5c830 SetState(5) 且 subState==1 时关闭 HUD 并调 0x45e9fc0(1)；SemiRaidManager::0x18493d0() 读 NoblesseDuskMgr(+0xd4)==5 返回 false，原生亮起 UI 0xa0 F12 返回城镇。",
+      "verified_source": "DNF.exe RVA 0xe56440 / 0xe5c830 / 0xe57bb0 / 0x18493d0 / 0xe021d0 + Client110AdvancedDungeonModule.cs",
+      "client_rvas": ["0xe56440", "0xe56520", "0xe5c830", "0xe57bb0"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2422,
+      "name_cn": "白云溪谷总状态与进度条通知",
+      "name_en": "ENUM_NOTIPACKET_WHITE_CLOUD_VALLEY_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "90",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2422WhiteCloudValleyInfo",
+      "wire_layout": "I32(state: 1/2/3/4/5/7) + U32(subState: 1=通关结束,2=放弃失败) + U8(flag) + U32(elapsedOrRemainSec) + U32(progressScore) + U32(paramB) + U32(enterDeadlineTs) + U32[10](killedTargets, 40B) + U32[4](areaStates, 16B) + U32(progressGauge) + I16(activeRoomX) + I16(activeRoomY) + I8(difficulty) [90B / 0x5A]",
+      "notes": "【铁律 2026-12-07 终极实锤】严格 90B；通关瞬间必须直接下发 state=5, subState=1（放弃/未通关撤退下发 state=5, subState=2），绝不能发 state=3 或停留在 state=2！原因双重实证：1) DNF.exe 0x59843b0 对 state==3 会调用 0x4602f40 置 0x14B498C3E=1 退图锁；2) 5 个普通频道高级本结算界面使用半团本专属 UI 0xa0 (0xe021d0)，其与 ESC 菜单共 21 处均调用 SemiRaidManager::0x18493d0()，只要 state∈{1,2,3,4,6} 就把 F10/F12 全灰；只有 state==5 时 0x5984471 跳过 0x4602f40、调 0x597fe90 清列表、调 0x45e9fc0(1) 将 0x14B498C3E 置 0，且 0x18493d0() 返回 false 原生亮起 F12 返回城镇。",
+      "verified_source": "DNF.exe RVA 0x59843b0 / 0x5985430 / 0x1a53d70 / 0x4602f40 / 0x45e9fc0 / 0x18493d0 / 0xe021d0 + 本机实机内存快照(PID 26704) + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0x597e880", "0x59843b0", "0x5985430", "0x1a53d70", "0x4602f40"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2424,
+      "name_cn": "索利达里斯总状态与飞艇节点通知",
+      "name_en": "ENUM_NOTIPACKET_SOLIDARIS_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "483",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2424SolidarisInfo",
+      "wire_layout": "I32(state: 1/2/3/4/5/7) + U32(subState: 1=通关结束,2=放弃失败) + U64(timeOrFlags) + U32(paramA) + U32(enterDeadlineTs) + U32(paramB) + U16(currentNodeX) + U16(currentNodeY) + {U32 nodeType + {U8 flag, I32 gridX, I32 gridY, U8 stateA, U8 cleared}[3](33B)}[11](407B) + U32[11](shipBuffLevels, 44B) [483B / 0x1E3]",
+      "notes": "【铁律 2026-12-07 终极实锤】精确 483B；通关瞬间必须直接下发 state=5, subState=1（放弃/未通关撤退下发 state=5, subState=2）。DNF.exe 0xe713a0 SetState(5) 且 subState==1 时关闭副本 HUD、调 0x45e9fc0(1) 清 0x14B498C3E 并关闭 UI 0xd7；同时 SemiRaidManager::0x18493d0() 读 SolidarisMgr(+0x294)==5 返回 false，原生亮起 UI 0xa0 F12 返回城镇。",
+      "verified_source": "DNF.exe RVA 0xe6d200 / 0xe70020 / 0xe713a0 / 0x43ea40 / 0x18493d0 / 0xe021d0 + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0xe6d200", "0xe70020", "0xe713a0", "0x43ea40"]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2129,
+      "name_cn": "白云溪谷开始作战应答",
+      "name_en": "ENUM_CMDPACKET_WHITE_CLOUD_VALLEY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode: 0x16/0x43/0x155) + U32(reasonParam) + I32[4](failedPartySlots: 0..7或-1) [23B]",
+      "notes": "DNF.exe 0x5983e30 实证：失败分支固定通过 0x145a22970 读取 0x14(20B) 额外数据（总 23B），其中 failedSlots 为队伍槽位 0..7（经 0x4a59260 校验 edx<=7）。若误发 3B 通用失败包，客户端立即上报 C217(class=1, op=2129) 并吞掉拒绝提示。errorCode 仅 0x16/0x43/0x155 会触发 OpenPopup(0x631) 弹窗，发 4 会静默返回；服务端 BuildStartFailureAck 统一对 1986/2007/2083/2095/2129/2131 输出 23B + err=0x155。",
+      "verified_source": "DNF.exe RVA 0x597e820 / 0x5983e30 / 0x5983f3b / 0x5983fd0 / 0x4a59260 + 云服 events.jsonl (2026-12-07 04:02:24Z C217) + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0x597e820", "0x5983e30"]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2131,
+      "name_cn": "索利达里斯开始作战应答",
+      "name_en": "ENUM_CMDPACKET_SOLIDARIS_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode: 0x16/0x43/0x155) + U32(reasonParam) + I32[4](failedPartySlots) [23B]",
+      "notes": "DNF.exe 0xe6fa60 实证：失败分支固定读 0x14(20B)（总 23B），0x16/0x43/0x155 触发原生 0x631 弹窗。由 BuildStartFailureAck 统一返回 23B + err=0x155。",
+      "verified_source": "DNF.exe RVA 0xe6d040 / 0xe6fa60 / 0xe6fbf0 + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0xe6d040", "0xe6fa60"]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2007,
+      "name_cn": "毁坏的寂静城开始作战应答",
+      "name_en": "ENUM_CMDPACKET_DESTROYED_CASTLE_OF_THE_DEAD_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedPartySlots) [23B]",
+      "notes": "DNF.exe 0x1411160 实证：失败分支固定读 0x14(20B)（总 23B）。由 BuildStartFailureAck 统一返回 23B + err=0x155。",
+      "verified_source": "DNF.exe RVA 0x1402e20 / 0x1411160 / 0x14111fb + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0x1402e20", "0x1411160"]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1986,
+      "name_cn": "机械七战神实验室开始作战应答",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode: 0x155等) + U32(reasonParam) + I32[4](failedPartySlots) [23B]",
+      "notes": "DNF.exe 0x15df530 实证：失败分支固定读 0x14(20B)（总 23B），0x155(0x15df6a6) 触发原生 0x631 弹窗。由 BuildStartFailureAck 统一返回 23B + err=0x155。",
+      "verified_source": "DNF.exe RVA 0x15df530 / 0x15df593 / 0x15df6a6 + Client110AdvancedDungeonModule.EnhancedMechanics.cs",
+      "client_rvas": ["0x15df530"]
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x184a000",
+      "name": "SemiRaidManager_ShouldUseSemiRaidContinueUI",
+      "domain": "advanced_dungeon",
+      "role": "判断当前副本结算是否改用半团本专属窗口 UI 0xa0：精准覆盖 5 个普通频道高级地下城（毁坏的寂静城 0x140b1a0、机械七战神 0x15e24b0、贵族机要暮色 0xe57bc0、白云溪谷 0x5981260、索利达里斯 0xe6ded0），返回 true 时 ResultUI::SetState(10) 隐藏普通 ResultUI 按钮并 OpenUI(0xa0)。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x184a000..0x184a130 + 0x5660f1f..0x5660f95"
+    },
+    {
+      "rva": "0xe021d0",
+      "name": "UI_0xa0_RefreshButtons",
+      "domain": "advanced_dungeon",
+      "role": "半团本结算右上角「是否继续？」窗口 (UI 0xa0, vtable 0x7713818) 每帧按钮刷新：btn[0](+0x4a0)=F10 再次挑战、btn[2](+0x4c0)=F12 返回城镇。F12 启用条件为 IsPartyLeader(0x4a5ab10) && !IsVisible(0x9cb/0x9cc/0xac) && !ResultUI::0x5654770() && !SemiRaidManager::0x18493d0()；任一否决条件为 true 即 SetEnable(0) 并染灰；启用点击 F12 后由 0xe01e80 发 C72(action, option=2, 1)。",
+      "verified_source": "DNF.exe 110CN 反汇编 0xe01e10..0xe02459 + 本机实机内存快照(PID 26704, UI 0xa0=0x1150f7900)"
+    },
+    {
+      "rva": "0x18493d0",
+      "name": "SemiRaidManager_IsActiveOrLocked",
+      "domain": "advanced_dungeon",
+      "role": "调用 SemiRaidManager::GetState(0x1842580)，当 state ∈ {1, 2, 3, 4, 6} 时返回 true（锁定 UI 0xa0 F10/F12 及 ESC 返回城镇等全客户端 21 处入口），仅当 state == 0、5 或 >=7 时返回 false 解锁。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x18493d0..0x18493ff + 21 处交叉引用扫描"
+    },
+    {
+      "rva": "0x1842580",
+      "name": "SemiRaidManager_GetState",
+      "domain": "advanced_dungeon",
+      "role": "按当前半团本类型分发读取对应管理器状态字段：机械七战神 [0xb4438d8]+0x14 (0x186370)、毁坏的寂静城 [0xb410008]+0x1cc (0x1409660)、贵族机要暮色 [0xb2dff80]+0xd4 (0xe57bb0)、白云溪谷 [0xc163fc8]+0x5b4 (0x1a53d70)、索利达里斯 [0xb2e0150]+0x294 (0x43ea40)。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x1842580..0x1842679 + 本机实机内存快照(PID 26704)"
+    },
+    {
+      "rva": "0x45e9fc0",
+      "name": "SemiRaid_FinishCleanupAndUnlock",
+      "domain": "advanced_dungeon",
+      "role": "各高级本 SetState(5) 且 subState==1 时调用 0x45e9fc0(1)：结算清理队列并将全局字节 0x14B498C3E 置 0（解除 0x4602f40 的退图锁）。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x45e9fc0..0x45ea4a5 (0x45ea3a0 写 0x14B498C3E=0)"
+    },
+    {
+      "rva": "0x59843b0",
+      "name": "WhiteCloudValley_ApplyInfo2422",
+      "domain": "advanced_dungeon",
+      "role": "N2422 实际处理函数：写 +0x710/+0x5c0/+0x5c4；state==5 且 subState 为 1/2 时调用 0x597fe90 清列表；state==3 时调用 0x4602f40 进入退图锁；随后调用 WhiteCloud::SetState(0x5985430)。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x5984471..0x5984582"
+    },
+    {
+      "rva": "0x4602f40",
+      "name": "DungeonExitLock_Begin",
+      "domain": "advanced_dungeon",
+      "role": "置全局字节 0x14B498C3E=1，释放两张 0x28B 元素列表，尾调用 0x4601b10(-1,0,0) 入队。共有 13 个调用者（各内容的 state=3 收尾路径）。配对解除函数为 0x4603040 与 0x45e9fc0(1)。",
+      "verified_source": "DNF.exe 110CN 反汇编 + call 交叉引用扫描"
+    },
+    {
+      "rva": "0x565c660",
+      "name": "ResultUI_OnChoice",
+      "domain": "dungeon_settlement",
+      "role": "普通副本结算选项处理(choice, action)：注意 5 个普通频道高级本不走此窗口而走 UI 0xa0 (0xe01e80)。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x565c660..0x565ca28 + 0x5660f1f"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "wcv_solidaris_clear_return_town_20261207",
+      "domain": "advanced_dungeon",
+      "title": "普通频道 5 个高级地下城通关后 UI 0xa0 F10/F12 全灰根因与 state=5 统一修复",
+      "sequence_summary": "【终极根因】5 个普通频道高级本（机械七战神 400001392 / 毁坏的寂静城 100002627 / 贵族机要暮色 100003315 / 白云溪谷 100003312 / 索利达里斯 100003318）通关进入 ResultUI::SetState(10) 后，0x184a000 返回 true，隐藏普通 ResultUI 按钮并打开半团本专属窗口 UI 0xa0 (0xe021d0)。UI 0xa0 与 ESC 菜单等 21 处均检查 SemiRaidManager::0x18493d0() -> GetState(0x1842580)：只要 state ∈ {1, 2, 3, 4, 6} 即判定半团本仍活跃并将 F10/F12 置灰；仅当 state == 5 (END/FINISH) 或 0 时返回 false 亮起 F12 返回城镇。此前服务端在 5 个本通关瞬间分别停留在 state=2（机械七战神/白云溪谷/索利达里斯）或发 state=3（寂静城/暮色），全落在禁用集合内，且机械七战神 L2041 漏拦截 C46。【最终修复】5 个高级本通关瞬间 (DungeonCleared) 统一立即广播 state=5, subState=1（N2181/N2192/N2325/N2422/N2424），C42/C72 通关退图幂等不覆盖；中途撤退/C1735 放弃/投票放弃统一广播 state=5, subState=2。",
+      "pitfalls": "1) 绝不能在通关瞬间停留 state=2 或推送 state=3/4/6：全都在 0x18493d0() 的禁用集合 {1,2,3,4,6} 中，且 WCV/索利达里斯 state=3 还会额外触发 0x4602f40 置 0x14B498C3E=1 退图锁。2) 普通 ResultUI (0x565c100) 在 5 个高级本结算时已被主动隐藏，排查必须看 UI 0xa0 (0xe021d0) 与 SemiRaidManager (0x18493d0)。3) MatchesDungeonStateLocked 必须包含 state=5 以保证翻牌阶段奖励上下文匹配。4) 机械七战神 2 阶段必须同时覆盖 C39/C45/C46/C117，不能遗漏 C46。",
+      "related_opcodes": ["N2181", "N2192", "N2325", "N2422", "N2424", "C39", "C46", "C70", "C71", "C72", "C42", "C1735", "C1991"],
+      "related_rvas": ["0x184a000", "0xe021d0", "0xe01e80", "0x18493d0", "0x1842580", "0x15e55a0", "0x1414800", "0xe5c830", "0x5985430", "0xe713a0", "0x45e9fc0", "0x4602f40"],
+      "verified_source": "DNF.exe 110CN 反汇编 + 本机实机内存快照(PID 26704, 2026-12-07 14:58) + Client110AdvancedDungeonModule.cs + Client110AdvancedDungeonModule.EnhancedMechanics.cs + Client110AdvancedAndNoblesseTests (22/22 PASS)"
+    }
+  ]
+}

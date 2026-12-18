@@ -1,0 +1,102 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2437,
+      "name_cn": "110级成长指南任务自动接取通知",
+      "name_en": "ENUM_NOTIPACKET_ACCEPT_GROWTH_GUIDE_QUEST",
+      "domain": "equipment_growth",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "4 + 6*count B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fcbd80"],
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.ProjectQuestsInternalAsync + Client110QuestPackets.GrowthGuideAccepted",
+      "wire_layout": "U32(count) + count * [U16(questId) + U32(remaining)]",
+      "notes": "客户端 0x3fcbd80 逐条调用 GrowthGuideManager::0x3e0f80(questId, remaining)（校验 quest+0x218==0x24 即 110lv growth guide）与 QuestMgr::0x3c2c820，并在 count>0 时调用 QuestMgr::0x3c56160(0xe) 与 0x3c56160(0x20) 主动扫描当前穿戴装备/勋章/守护珠/护石/符文/增益换装/自定义词条/龙焰/契约状态并上报 C33。",
+      "verified_source": "DNF.exe RVA 0x3fcbd80 / 0x3e0f80 / 0x3c56160 + Server/src/Serve100.Protocol/Client110QuestPackets.cs + Server/src/Serve100.Host/Client110QuestsCommerceModule.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 561,
+      "name_cn": "进行中任务三组列表通知（第3组为成长指南）",
+      "name_en": "ActiveQuestsNotice",
+      "domain": "entry_assets",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "12 + 6*(n1+n2+n3) B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fcb9a0", "0x3ff9fb3"],
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.SendActiveQuestsAsync + Client110QuestPackets.ActiveQuests",
+      "wire_layout": "3 组连续列表: 3 * [U32(cnt) + cnt*(U16(questId) + U32(remaining))]；Group1/Group2 仅写入 QuestMgr::0x3c2c820，Group3 (0x3fcbbf0..0x3fcbc3e) 同时写入 GrowthGuideManager::0x3e0f80 与 QuestMgr::0x3c2c820",
+      "notes": "110lv growth guide 活跃任务必须写入 Group3，否则 GrowthGuideManager::0x3e2340 返回 -1，成长指南 UI (0xed) 会把全部未接取分类误显示为 100% + 绿色对勾完成并禁用所有领奖按钮。",
+      "verified_source": "DNF.exe RVA 0x3fcb9a0 / 0x3fcbbf0 / 0x6e10e1 / 0x6e20d1 + Server/src/Serve100.Host/Client110QuestsCommerceModule.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1818,
+      "name_cn": "护石符文槽重调请求",
+      "name_en": "ENUM_CMDPACKET_CHANGE_TALISMAN_RUNE_TYPE",
+      "domain": "inventory_assets",
+      "crypto_slot": 12,
+      "block_size": 16,
+      "logical_len": "21B (bs=16 -> 32B)",
+      "expects_ack": 1,
+      "client_rvas": ["0x1eb8e20"],
+      "server_status": "implemented",
+      "server_handler": "Client110ConsumablesModule.RuneReconfiguration1818Handler + LocalRuneReconfigurationCatalog",
+      "wire_layout": "byte[13](opaque/uninit) + U16(targetSlot list46) + U32(targetTemplateId) + U16(sourceSlot consumable)",
+      "notes": "110CN Script.pvf 共有 16 个声明 [stackable type] `[town and dungeon]` 0 与 [action type] `[change rune type]` 0 0 的护石重调器（旧3+110新增13，含 10349186/490033816/490711874 等）；LocalRuneReconfigurationCatalog 在 110CN 下必须动态按需解析全部符合声明的 stackable，否则服务端拒包回错码 19 导致客户端误弹『装备与职业不符』。",
+      "verified_source": "Cloud run d4c21ef20fa943ebb4c7adcaf0281161 + Script.pvf 16 change-rune-type stackables + Server/src/Serve100.Infrastructure/Resources/LocalRuneReconfigurationCatalog.cs (2026-12-09)"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3fcbd80",
+      "name": "Noti2437_AcceptGrowthGuideQuest",
+      "module": "Quest",
+      "domain": "equipment_growth",
+      "summary": "N2437 消费者：读 U32 count + count*(U16 questId + U32 remaining)，逐条调用 GrowthGuideManager::0x3e0f80 与 QuestMgr::0x3c2c820，最后触发 QuestMgr::0x3c56160(0xe) 与 0x3c56160(0x20) 自动扫描并上报 C33。",
+      "related_opcodes": ["N2437", "N561", "C33", "ACK33", "C34", "ACK34"],
+      "key_offsets": "0x3fcbdd2..0x3fcbde1 call 0x3e0f80; 0x3fcbdfa call 0x3c2c820; 0x3fcbe2a/0x3fcbe4d call 0x3c56160(0xe / 0x20)",
+      "verified_source": "DNF.exe RVA 0x3fcbd80 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x3e0f80",
+      "name": "GrowthGuideManager_SetQuestRemaining",
+      "module": "GrowthGuide",
+      "domain": "equipment_growth",
+      "summary": "校验 quest+0x218==0x24 (110lv growth guide) 后，在 GrowthGuideManager[+0x38..+0x48] 中插入或更新 (questId, remaining) 并刷新 UI 0xed (0x6dfd00 / 0x6e0760)。ACK34 传入 -1 表示已领取完成。",
+      "related_opcodes": ["N561", "N2437", "ACK31", "ACK33", "ACK34", "N291"],
+      "key_offsets": "quest+0x218 == 0x24; mgr+0x38..+0x48 vector<(u32 id, i32 rem)>; UI 0xed refresh at 0x3e1130/0x3e1142",
+      "verified_source": "DNF.exe RVA 0x3e0f80 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x3e2340",
+      "name": "GrowthGuideManager_GetQuestRemaining",
+      "module": "GrowthGuide",
+      "domain": "equipment_growth",
+      "summary": "按 questId 查询 GrowthGuideManager[+0x38..+0x48] 返回剩余量：>0 进行中，0 可领奖（启用领奖按钮并发 C34），-1 不在表中或已领完（UI 0xed 0x6e10f4 计入 100% 并显示绿色对勾完成）。",
+      "related_opcodes": ["N561", "N2437", "C34", "ACK34"],
+      "key_offsets": "0x3e2416 mov eax,[rbx+4]; 0x3e2438 mov eax,-1; 0x6e10f4 inc eax; cmp eax,1",
+      "verified_source": "DNF.exe RVA 0x3e2340 / 0x6e10e1 / 0x6e20d1 disassembly (2026-12-09)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_growth_guide_2437_n561_group3_and_claim_20261209",
+      "domain": "equipment_growth",
+      "title": "110CN 成长/装备指南 (UI 0xed) 自动接取、N561 第 3 组、N2437 扫描与 C34 领奖闭环",
+      "sequence_summary": "1) 角色到达 110 级或存量 110 级老角色进入城镇(TownReady)及升级/转职/觉醒时，服务端通过 LocalQuestsRules.SyncGrowthGuideActive 幂等自动接取所有匹配当前职业(Targets)且未清除的 110lv growth guide 任务（全库 415 个，单职业如红眼匹配 171 个，独立于 20 个普通任务槽位上限）；2) N561 将普通活跃任务写入 Group1、成长指南活跃任务写入 Group3（写入 GrowthGuideManager::0x3e0f80）；3) 城镇进城(TownReady)或新同步接取成长指南任务时，在 N561/N21/N342 后补发 N2437，触发客户端 0x3c56160(0xe/0x20) 扫描并上报客户端侧任务(勋章/守护珠/护石/符文/换装/自定义/龙焰/契约/装备系统)的 C33；4) 成长指南 C33 仅回 ACK33（客户端 0x3f9c673 原位更新 GrowthGuideManager）避免流量放大及 Group1==0 清空已完成表；5) 玩家点击 UI 0xed 领奖按钮发 C34 -> ACK34（0x3f81a2a 置 -1 变绿色完成）+ N561/N21/N342 + 奖励道具入包。",
+      "pitfalls": "1) 绝不可把 110lv growth guide 任务放进 N561 Group1，否则 GrowthGuideManager 为空、全界面误显 100% 完成且领奖按钮不可点；2) 成长指南任务数 (~171) 远超 20，必须放宽 LocalQuestsRules.Accept/LocalQuestAcceptReplay/LocalQuestTownRange/Client110QuestTownArrival/LocalDungeonCatalog/LocalGmExecution 的总活跃上限至 MaximumActiveWithGrowthGuide(512) 同时保持普通任务上限 20；3) LocalGrowthGuideEquipmentRules.Supports 对 Sub=7 必须放行 data[0]==-1 (Q22484)；4) Abandon 与 CompleteActiveQuests 必须保护 110lv growth guide 防止误弃/误清。",
+      "related_opcodes": ["N561", "N2437", "N21", "N342", "C33", "ACK33", "C34", "ACK34"],
+      "related_rvas": ["0x3fcb9a0", "0x3fcbd80", "0x3e0f80", "0x3e2340", "0x3e4720", "0x3c56160", "0x6e10e1", "0x6e20d1", "0x6df0a4", "0x3ebc010"],
+      "verified_source": "DNF.exe disassembly + Script.pvf 415 growth guide quests + Server/src/Serve100.Game/LocalQuests.cs + Server/src/Serve100.Host/Client110QuestsCommerceModule.cs + Client110AllQuestsAndMazesGateTests (2026-12-09)"
+    }
+  ]
+}

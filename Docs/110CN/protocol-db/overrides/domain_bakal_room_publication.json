@@ -1,0 +1,42 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x3fc04eb",
+      "name": "N29 local first-build versus cached room",
+      "domain": "bakal_legion",
+      "summary_cn": "本机迁房分支在 0x3fc04eb 检查 CreateRoom。等于 1 才经 0x3fc0520 调用 0x46be050 建立目标房与刷怪。为 0 则跳到 0x3fc056c，常见分支经 0x3fc067b 调 0x46cd760 按坐标查缓存，并将结果经 0x3fc06cc 传入 0x49f54a0。缓存未命中可返回 NULL，0x49f555e..0x49f5561 对 NULL 跳转 0x49f57a3，跳过正常目标房操作。34B CreateRoom=0 帧不含 mapId 或刷怪行。",
+      "related_opcodes": ["N29", "C37", "N30"],
+      "key_offsets": "N29 负载 +31=CreateRoom；本机消费者 [rsp+0x72]=CreateRoom。",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编；C:/Games/110CN/操作历史/2026-11-30-巴卡尔线上结算复查/Bakal-N29-N3-room-publication-native.txt"
+    },
+    {
+      "rva": "0x3fc0735",
+      "name": "N29 individual peer first-build versus cached room",
+      "domain": "bakal_legion",
+      "summary_cn": "异人迁房分支在 0x3fc0735 检查 CreateRoom，等于 1 才经 0x3fc076a 调 0x46be050 按完整帧建房。为 0 则直接进入迁房逻辑。特定条件下 0x3fc083e 的缓存查询为空可经 0x3fc0879 调用 0x46be050，传入空指针及零参数，轻量帧仍无地图与怪物行。正常异人迁移经 0x3fc0912 调用 0x4a01740 排入延迟迁移。",
+      "related_opcodes": ["C45", "C2069", "N29", "N30"],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编；C:/Games/110CN/操作历史/2026-11-30-巴卡尔线上结算复查/Bakal-N29-N3-room-publication-native.txt"
+    },
+    {
+      "rva": "0x400f8f0",
+      "name": "N3 actor registration after room lookup",
+      "domain": "bakal_legion",
+      "summary_cn": "N3 在 0x400f8ce 调用 0x58b59f0 查房对象。0x400f8d9 在结果为空时跳过 0x400f8f0 调用 0x4962980 的注册，因此该 actor 注册依赖客户端已有房间。N3 的 [1,actorUid,1] 也可在初进图加载前发送，仅证明 actor 状态投影。",
+      "related_opcodes": ["N3", "N26", "N27", "N29", "C37", "N30"],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编；C:/Games/110CN/操作历史/2026-11-30-巴卡尔线上结算复查/Bakal-N29-N3-room-publication-native.txt"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_n29_per_recipient_room_publication",
+      "domain": "bakal_legion",
+      "title": "巴卡尔过门时每个接收者的首次建房、轻量帧和加载确认",
+      "sequence_summary": "1) 独立切房副本允许成员位于不同房间。对每名接收者按 RunId 和坐标维持首次建房顺序，先将完整 N29(CreateRoom=1) 放入同一接收者的有序发包队列，再投递依赖该建房的 N29(CreateRoom=0)。异人 N29(moverSlot) 紧跟 5B N30，同批清除客户端切房锁。该异人 N30 无法证明收到本人的 C37。\n2) 本端切房 N29 后以本端 C37 的 N30 消锁。C2072 可由 Host 单独发出，当前实现的回退仅推进该发送者。N3 投影用于 actor 注册，得依赖客户端已建相应房间。\n3) 普通共享过门核对四名同 RunId 接收者分别收到 N29 的 recipientSlot、目标房 mapId、seed 和 ActorKey，再分别跟踪 C37→N30 与 N3。",
+      "pitfalls": "历史实现将 CreatedRoomsBySession 标记置于 N29 入队之前，异人发送路径也曾忽略 TrySendBatchChunked 是否成功；需检查每名接收者的顺序、拒发和重试。N3 不能作为 C37 或 P2P 就绪证据。当前静态证据未发现必须等全员 C37 才能下发 N30 的原生约束。战斗中重发 N9 会重建 P2P transport。以上为协议和服务端时序证据，尚无出现白怪时的四人实机抓包确认该现象的根因。",
+      "related_opcodes": ["C45", "C37", "N3", "N9", "N11", "N26", "N27", "N29", "N30", "C2069", "C2072"],
+      "related_rvas": ["0x3fbf77f", "0x3fc04eb", "0x3fc0735", "0x46be050", "0x46cd760", "0x49f54a0", "0x400f8f0", "0x4962980", "0x3fb8502", "0x58e9770"],
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b；C:/Games/110CN/操作历史/2026-11-30-巴卡尔线上结算复查/Bakal-N29-N3-room-publication-native.txt；Server/src/Serve100.Host/Client110BakalRaidModule.Coordinator.Battle.cs (TryHandleBakalMoveRoomAsync, SyncPartyMemberLoadedN3Async, HandleFinishLoadingAsync)；Server/src/Serve100.Host/Client110DungeonModule.Flow.cs (Loaded/LoadReplay)"
+    }
+  ]
+}

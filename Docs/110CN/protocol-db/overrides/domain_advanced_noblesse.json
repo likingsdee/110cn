@@ -1,0 +1,2765 @@
+{
+  "domain": "advanced_dungeon",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1986,
+      "name_cn": "机械七战神实验室开始作战",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15e38b0",
+        "0x15e3a10",
+        "0x15e63e0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "启动机械七战神实验室半团本（Phase 0 / 1阶段 400001561），清空已通关网格与警报等级，重置载具血量 100；收到后依次回 ACK1986(1B) + N2181(state=1) + N2181(state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15e38b0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1986,
+      "name_cn": "机械七战神实验室开始应答",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15df530"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后服务端紧跟下发 N2181(state=1) 与 N2181(state=2) 驱动客户端进入等待入场/作战态。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15df530"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1987,
+      "name_cn": "机械七战神设置载具乘员槽位",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_SET_BOARDING",
+      "domain": "advanced_dungeon",
+      "logical_len": "45 (13B WriteStruct 栈头 + 32B 载荷)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15e3e80"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32[8](boardingSlots, 最多 8 个乘员槽位) [Wire 45B / Payload 32B]",
+      "notes": "客户端无 ACK 1987 handler（expects_ack=0），服务端更新小队共享状态机 MeisterBoarding[0..7] 并向全队广播 N2181，绝不下发 ACK 1987。Codec 裁剪逻辑长度为 45B，读包兼容带 13B 头与紧凑 32B 单测包。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110PacketCodec.cs / DNF.exe 0x15e3e80"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1988,
+      "name_cn": "机械七战神切换载具角色/座位",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_CHANGE_ROLE",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15ebf60",
+        "0x15ec140"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U32(roleOrSlot) [Wire 17B / Payload 4B]",
+      "notes": "切换 1 阶段战车驾驶/炮手/修理等职能位，服务端按发送者真实小队槽位更新 MeisterMemberRoles[slot]（不覆盖其他队友），随后回发 ACK1988 并向全队广播 N2181。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110PacketCodec.cs / DNF.exe 0x15ebf60"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1988,
+      "name_cn": "机械七战神切换载具角色应答",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_CHANGE_ROLE",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15df470"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "紧跟 N2181 同步最新 memberRoles[4]。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15df470"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1989,
+      "name_cn": "机械七战神上报载具剩余血量",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_RIDABLE_REMAIN_HP",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15e55a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(remainHpPercent, Clamp 0..100) [Wire 17B / Payload 4B]",
+      "notes": "客户端无 ACK 1989 handler（expects_ack=0），服务端记录载具剩余血量百分比；当 1 阶段载具血量归 0 (remainHpPercent <= 0) 时标记 MeisterPhase1Completed 并向全队同步 N2181（含真实递减倒计时），退图后平稳进入 2 阶段。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110PacketCodec.cs / DNF.exe 0x15e55a0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1990,
+      "name_cn": "机械七战神拦截机受击上报",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_ATTACKED_INTERCEPTOR",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15e5040"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "1 阶段追击战中拦击机受击通知，服务端直接回 ACK1990(1B)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15e5040"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1990,
+      "name_cn": "机械七战神拦截机受击应答",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_ATTACKED_INTERCEPTOR",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15df410"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认拦截机受击事件。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe 0x15df410"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2036,
+      "name_cn": "机械七战神黑客小游戏结果上报",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_HACKING",
+      "domain": "advanced_dungeon",
+      "logical_len": "14 (13B WriteStruct 栈头 + 1B 载荷)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3c3e30",
+        "0x57b3590"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U8(isSuccess: 0=失败, 1=成功) [Wire 14B / Payload 1B]",
+      "notes": "客户端无 ACK 2036 handler（expects_ack=0），严禁回发 ACK2036；失败(isSuccess==0) 时安全警报等级 SecurityLevel++(上限 3) 并下发 N2248(alertState=1) + N2181，成功则下发 N2248(alertState=0) + N2181。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x3c3e30"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2062,
+      "name_cn": "机械七战神跳过1阶段直进2阶段",
+      "name_en": "ENUM_CMDPACKET_MEISTER_LABORATORY_PHASE1_SKIP",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xd2df40",
+        "0xd2e1d0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "客户端无 ACK 2062 handler（expects_ack=0），严禁回发 ACK2062；服务端直接将状态推进到 Phase=1, State=2, SecurityLevel=0 并推送 N2181，引导客户端切入 2 阶段实验室图 (400001392)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xd2df40"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2181,
+      "name_cn": "机械七战神实验室总状态通知",
+      "name_en": "ENUM_NOTIPACKET_MEISTER_LABORATORY_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "162",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15dfe00"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2181MeisterInfo",
+      "wire_layout": "I32(phase: -1/0/1) + I32(state: 1=准备/2=进行/4=通关/6=中止/7=空闲) + U32(subState) + U32(remainTimeSec) + U32(elapsedTimeSec) + U32(enterDeadlineTs) + U8(flagA: phase>=1为2否则1) + I32(driverRole) + U8(flagB) + I32[4](memberRoles) + U32[4](partProgress) + {U8 x, U8 y}[16](clearedGrids, 空位0xFF,0xFF) + U32[16](gridExtStates) + U32(securityLevel @0x9e) [162B / 0xA2]",
+      "notes": "精确 162B；offset 0x9e 为 SecurityLevel。1 阶段 (400001561) 通关退图推送 phase=1, state=2；2 阶段 (400001392) 通关退图推送 phase=1, state=4；C1735/投票放弃推送 phase=-1, state=6。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15dfe00"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2244,
+      "name_cn": "机械七战神2阶段已通关网格同步",
+      "name_en": "ENUM_NOTIPACKET_MEISTER_LABORATORY_CLEARED_GRIDS",
+      "domain": "advanced_dungeon",
+      "logical_len": "32",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15dfa70"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2244MeisterClearedGrids",
+      "wire_layout": "{U8 x, U8 y}[16](已通关房间坐标数组，未使用槽位填 0xFF, 0xFF) [32B]",
+      "notes": "在 2 阶段副本 (400001392) 内仅当房间阻塞怪清空后（刚 C45 进入未清房绝不误推）才登记坐标并向全队增量广播 32B 网格表；满 16 格时领主/Boss 房优先挤占普通房槽位保护不被丢弃。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15dfa70"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2248,
+      "name_cn": "机械七战神黑客终端与警报通知",
+      "name_en": "ENUM_NOTIPACKET_MEISTER_LABORATORY_COMPUTER_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "16",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15dfbd0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2248MeisterComputerInfo",
+      "wire_layout": "U32(param0: isSuccess) + U32(param1: securityLevel) + U32(param2) + U32(alertState: 0=正常, 1=警报 ML_SIREN) [16B]",
+      "notes": "响应 C2036 黑客小游戏结果全队广播；客户端 0x15dfbd0 内含 ML_SIREN / ML_SYSTEM_SKILL_01 提示并读取管理器 partProgress[0..3] 已击破领主计数联动终端展示。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x15dfbd0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2287,
+      "name_cn": "机械七战神增益活动通知",
+      "name_en": "ENUM_NOTIPACKET_EVENT_MEISTER_BOOMUP",
+      "domain": "advanced_dungeon",
+      "logical_len": "16 (反汇编 Read 0x10 字节)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xd612d0"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "客户端 0xd612d0 调用 Recv 读入 16B (0x10) 活动状态数据",
+      "notes": "DNF.exe 自动扫出的机械七战神联动活动通知包，服务端未对接（不影响标准机械七战神副本流程）。",
+      "verified_source": "DNF.exe 0xd612d0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2007,
+      "name_cn": "毁坏的寂静城开始作战",
+      "name_en": "ENUM_CMDPACKET_START_DESTROYED_CASTLE_OF_DEAD",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1410a90",
+        "0x1410af0",
+        "0x1410ed0",
+        "0x1414e80"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "启动毁坏的寂静城 (100002627) 半团本，清零 5 个能源属性槽并回 ACK2007 + N2192(state=1) + N2192(state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x1410a90"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2007,
+      "name_cn": "毁坏的寂静城开始作战应答",
+      "name_en": "ENUM_CMDPACKET_START_DESTROYED_CASTLE_OF_DEAD",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1402e20"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后紧跟推送两次 26B N2192 (state=1 -> state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x1402e20"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2008,
+      "name_cn": "毁坏的寂静城拾取能源属性",
+      "name_en": "ENUM_CMDPACKET_REQUEST_PICKUP_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "21 (13B WriteStruct 栈头 + 8B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1414730"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U32(attributeId) + U32(param) [Wire 21B / Payload 8B]",
+      "notes": "服务端按 attributeId % 5 递增 DcodAttributes[slot]（上限 255）并推送 N2192。注：DNF.exe 实际在 0x1402dc0 注册了 ACK2008（仅调用 0x140b1a0 取管理器单例，无强制字段消费），当前服务端仅发 N2192 未回 ACK2008。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x1414730"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2008,
+      "name_cn": "毁坏的寂静城拾取能源属性应答",
+      "name_en": "ENUM_CMDPACKET_REQUEST_PICKUP_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1402dc0"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "DNF.exe 0x1402dc0 直接 jmp 0x140b1a0（获取单例后返回，不读取额外载荷）",
+      "notes": "客户端虽注册了 ACK2008 回调，但函数体仅为尾跳单例初始化，当前服务端仅推 N2192 未发 ACK2008。",
+      "verified_source": "DNF.exe 0x1402dc0 / 0x140b1a0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2009,
+      "name_cn": "毁坏的寂静城使用能源属性",
+      "name_en": "ENUM_CMDPACKET_REQUEST_USE_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "1",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x14147a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "U8(slotIndex, 0..4) [1B，直接 WriteU8 无 13B 栈头]",
+      "notes": "注意 C2009 不含 13B 栈头，为纯 1B U8；服务端扣减 DcodAttributes[slotIndex] 并推送 N2192。注：DNF.exe 在 0x1402dd0 注册了 ACK2009，当前服务端仅发 N2192 未回 ACK2009。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110PacketCodec.cs / DNF.exe 0x14147a0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2009,
+      "name_cn": "毁坏的寂静城使用能源属性应答",
+      "name_en": "ENUM_CMDPACKET_REQUEST_USE_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 7B (含 4B charId)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1402dd0"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "成功: U8(1)（0x1402de5 直接返回）；失败: U8(0) + U16(err) + U32(charId，匹配当前角色则置 [mgr+0x18]=0)",
+      "notes": "DNF.exe 0x1402dd0 仅在失败分支读 4B 并清状态标志，当前服务端仅推 N2192 未发 ACK2009。",
+      "verified_source": "DNF.exe 0x1402dd0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2192,
+      "name_cn": "毁坏的寂静城状态与能源属性通知",
+      "name_en": "ENUM_NOTIPACKET_DESTROYED_CASTLE_OF_DEAD_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "26",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1402e80"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2192DcodInfo",
+      "wire_layout": "I32(state: 1=准备/2=进行/3=通关/4=中止/7=空闲) + U32(subState) + U8(flag) + U32(elapsedOrRemainSec) + U32(extraParam) + U32(enterDeadlineTs) + U8[5](attrStates, 5个属性槽计数) [26B / 0x1A]",
+      "notes": "通关退图 (C42/C72) 后下发 state=3；C1735/投票放弃下发 state=4。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x1402e80"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2193,
+      "name_cn": "毁坏的寂静城副本属性详情通知",
+      "name_en": "ENUM_NOTIPACKET_DUNGEON_ATTRIBUTE_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "待反汇编精标",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1402fd0"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "未实现（与 N2192 同属 0x1402e80..0x1403030 寂静城属性模块）",
+      "notes": "DNF.exe 已注册 0x1402fd0，服务端当前通过 N2192 同步 5 个属性槽，尚未对接本增量通知。",
+      "verified_source": "DNF.exe 0x1402fd0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2194,
+      "name_cn": "毁坏的寂静城属性拾取广播通知",
+      "name_en": "ENUM_NOTIPACKET_REQUEST_PICKUP_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "待反汇编精标",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1403000"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "未实现（与 C2008 对应的多人拾取广播通知）",
+      "notes": "DNF.exe 已注册 0x1403000，服务端暂未下发。",
+      "verified_source": "DNF.exe 0x1403000"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2195,
+      "name_cn": "毁坏的寂静城属性释放广播通知",
+      "name_en": "ENUM_NOTIPACKET_USE_ATTRIBUTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "待反汇编精标",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1403030"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "未实现（与 C2009 对应的属性使用生效广播）",
+      "notes": "DNF.exe 已注册 0x1403030，服务端暂未下发。",
+      "verified_source": "DNF.exe 0x1403030"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2083,
+      "name_cn": "贵族机要：暮色开始作战",
+      "name_en": "ENUM_CMDPACKET_START_NOBLESSE_CODE_SEMIRAID",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xe5abb0",
+        "0xe5ac10",
+        "0xe5c290",
+        "0xe5d490"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "启动贵族机要：暮色 (100003315) 半团本，重置 6x3 网格 4 领主+1 Boss 节点 Cleared=0，回 ACK2083 + N2325(state=1) + N2325(state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe5abb0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2083,
+      "name_cn": "贵族机要：暮色开始作战应答",
+      "name_en": "ENUM_CMDPACKET_START_NOBLESSE_CODE_SEMIRAID",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe563e0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后推送两次 212B N2325。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe563e0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2325,
+      "name_cn": "贵族机要：暮色总状态与网格通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_SEMIRAID_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "212",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe56440"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2325NoblesseSemiInfo",
+      "wire_layout": "I32(state: 1=准备/2=进行/3=通关/4=中止/7=空闲) + U32(subState) + U32(elapsedOrRemainSec) + U32(extraParam) + U32(enterDeadlineTs) + {U32 roomAttrType, U8 x, U8 y, U8 cleared, U8 pad}[16](128B, 空位0/0xFF/0xFF/0/0) + U32[16](eventIds, 64B) [212B / 0xD4]",
+      "notes": "默认 6x3 网格含 5 个固定节点：(1,1)=20、(2,1)=21、(3,1)=22、(4,1)=23 及 Boss(5,1)=24。注意 100003315 通关时：博尔特MX-3 (map 100008790) 杀主体 109015863 清房，破坏之王后 (map 100008800) 杀主体 109015855 通关，走 C42/C72 退图下发 N2325(state=3)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0xe56440"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2129,
+      "name_cn": "白云溪谷开始作战",
+      "name_en": "ENUM_CMDPACKET_WHITE_CLOUD_VALLEY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x5983d20",
+        "0x59864f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "启动神界高级本白云溪谷 (100003312)，清零进度积分与任务进度，回 ACK2129 + N2422(state=1) + N2422(state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x5983d20"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2129,
+      "name_cn": "白云溪谷开始作战应答",
+      "name_en": "ENUM_CMDPACKET_WHITE_CLOUD_VALLEY_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x597e820"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后紧跟推送两次 90B N2422。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x597e820"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2130,
+      "name_cn": "白云溪谷上报击杀怪物统计",
+      "name_en": "ENUM_CMDPACKET_WHITE_CLOUD_VALLEY_DIE_MONSTER",
+      "domain": "advanced_dungeon",
+      "logical_len": "93 (13B WriteStruct 栈头 + 80B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x5980950"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + {U32 monsterId, U32 killCount}[10](80B) [Wire 93B / Payload 80B]",
+      "notes": "上报击杀目标怪物数量，服务端累计任务进度并按每击杀 +10 分推进 progressScore（上限 750），回 ACK2130 + N2422 + N2423。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110PacketCodec.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x5980950"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2130,
+      "name_cn": "白云溪谷上报击杀应答",
+      "name_en": "ENUM_CMDPACKET_WHITE_CLOUD_VALLEY_DIE_MONSTER",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x597e7f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "紧跟推送 N2422 (最新进度条) 与 N2423 (最新任务进度)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe 0x597e7f0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2422,
+      "name_cn": "白云溪谷总状态与进度条通知",
+      "name_en": "ENUM_NOTIPACKET_WHITE_CLOUD_VALLEY_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "90",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x597e880"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2422WhiteCloudValleyInfo",
+      "wire_layout": "I32(state: 1/2/3/4/7) + U32(subState) + U8(flag) + U32(elapsedOrRemainSec) + U32(progressScore) + U32(paramB) + U32(enterDeadlineTs) + U32[10](killedTargets, 40B) + U32[4](areaStates, 16B) + U32(progressGauge) + I16(activeRoomX) + I16(activeRoomY) + I8(difficulty) [90B / 0x5A]",
+      "notes": "严格 90B；通关退图下发 state=3，放弃下发 state=4。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x597e880"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2423,
+      "name_cn": "白云溪谷悬赏任务进度通知",
+      "name_en": "ENUM_NOTIPACKET_WHITE_CLOUD_VALLEY_MISSION",
+      "domain": "advanced_dungeon",
+      "logical_len": "30",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x597e8b0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2423WhiteCloudValleyMission",
+      "wire_layout": "U32(missionNo) + U32(missionState) + U32(currentProgress) + {I8 rewardType, U32 paramA, U32 paramB}[2](18B) [30B / 0x1E]",
+      "notes": "响应 C2130 击杀上报同步白云溪谷悬赏任务当前进度与 2 个奖励槽。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x597e8b0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2131,
+      "name_cn": "索利达里斯开始作战",
+      "name_en": "ENUM_CMDPACKET_SOLIDARIS_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xe6f950",
+        "0xe71a00"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "启动神界高级本索利达里斯 (100003318)，清零 11 个船体 Buff 等级，回 ACK2131 + N2424(state=1) + N2424(state=2)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe6f950"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2131,
+      "name_cn": "索利达里斯开始作战应答",
+      "name_en": "ENUM_CMDPACKET_SOLIDARIS_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe6d040"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后推送两次 483B N2424。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe6d040"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2132,
+      "name_cn": "索利达里斯使用船体支援增益",
+      "name_en": "ENUM_CMDPACKET_SOLIDARIS_USE_BUFF",
+      "domain": "advanced_dungeon",
+      "logical_len": "1",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xe71360"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "U8(buffIndex, 0..10) [1B，直接 WriteU8 无 13B 栈头]",
+      "notes": "注意 C2132 不含 13B 栈头，为纯 1B U8；服务端递增 SolidarisBuffLevels[buffIndex] 并回 5B ACK2132 + 483B N2424。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110PacketCodec.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe71360"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2132,
+      "name_cn": "索利达里斯使用船体支援增益应答",
+      "name_en": "ENUM_CMDPACKET_SOLIDARIS_USE_BUFF",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 5B (1 + 4)；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe6d0a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::Ack2132Success",
+      "wire_layout": "成功: U8(1) + U32(buffIndex) [5B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "成功分支必须回传 4B buffIndex，紧跟推送 483B N2424 刷新全部 11 个船体增益等级。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe6d0a0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2424,
+      "name_cn": "索利达里斯总状态与飞艇节点通知",
+      "name_en": "ENUM_NOTIPACKET_SOLIDARIS_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "483",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe6d200"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2424SolidarisInfo",
+      "wire_layout": "I32(state: 1/2/3/4/7) + U32(subState) + U64(timeOrFlags) + U32(paramA) + U32(enterDeadlineTs) + U32(paramB) + U16(currentNodeX) + U16(currentNodeY) + {U32 nodeType + {U8 flag, I32 gridX, I32 gridY, U8 stateA, U8 cleared}[3](33B)}[11](407B) + U32[11](shipBuffLevels, 44B) [483B / 0x1E3]",
+      "notes": "精确 483B（32B 头 + 11×37B 飞艇节点 + 11×4B 增益等级）；通关退图下发 state=3，放弃下发 state=4。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xe6d200"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2097,
+      "name_cn": "代号：盖波加开始作战",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xa9dac0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "于频道 88 (Town 170, 允许 C12 建队) 启动代号：盖波加（多人小队按队长 StateKey 共享）。脱壳 DNF.exe 0xa93650/0xa8f556 实证：初始化必须置 Stage=0, State=6 (待选难度态), CurrentDifficulty=4 (未选), StageDiffs[4]=[5,5,5,5], AdviceIds[3]=[-1,-1,-1], SecurityDevices12=[-1×12]，客户端收到后自动发 C2098(action=1, val=-1) 弹出初始难度选择窗。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xa9dac0, 0xa93650, 0xa8f556"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2097,
+      "name_cn": "代号：盖波加开始作战应答",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 23B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xa9d110"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；半团本通用失败: U8(0) + U16(errorCode) + U32(reasonParam) + I32[4](failedSlots) [23B]",
+      "notes": "成功后向全队广播 130B N2361(stage=0, state=6, currentDifficulty=4)。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xa9d110"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2098,
+      "name_cn": "代号：盖波加难度选择与变更",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_DIFFICULTY_SELECT",
+      "domain": "advanced_dungeon",
+      "logical_len": "21 (13B WriteStruct 栈头 + 8B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xa9d940"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U32(action: 1=初始开窗, 3=切换预览, 4=电梯间变更开窗, 2=确认难度) + I32(value: -1或difficulty 0..3) [Wire 21B / Payload 8B]",
+      "notes": "DNF.exe 0xa9cef0/0xa94a40 与 codenamegaebolg.cos 实证：(1) action=1/4/3 开窗或预览时 ACK2098 必须回 isConfirmed=0 且 paramB(+13)=30 (写入 [mgr+0x44] 30s 倒计时)，电梯变更最多 3 次且最晚第 3 区 (stage<=2)；(2) action=2 仅确认保存所选难度、按难度激活安全装置 (diff 0/1->1个, 2->2个, 3->3个，真 ID 池 {0,1,3..11,13})、置 state=2 并回 isConfirmed=1 关窗，绝不在电梯间强行提前切图（跨区推进严格由踩电梯光柱触发 C2061 执行）。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / codenamegaebolg.cos / DNF.exe 0xa9d940, 0xa9cef0, 0xa94a40"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2098,
+      "name_cn": "代号：盖波加难度选择应答",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_DIFFICULTY_SELECT",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 18B (1 + 17)；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xa9cef0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::Ack2098Success",
+      "wire_layout": "成功: U8(1) + U32(action) + I16(stageIndex) + I16(difficulty) + U8(isConfirmed @offset9) + U32(paramA) + U32(paramB: timerSec @offset14) [18B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "脱壳实证 (0xa9cef0..0xa9cfc8)：action==1 或 4 时 offset 9 的 isConfirmed 必须为 0 且 paramB=30s 才能打开并维持倒计时，设为 1 会直接关闭弹窗；仅 action==2 确认时设 isConfirmed=1、paramB=0。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xa9cef0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2099,
+      "name_cn": "代号：盖波加七战神支援卡选择",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_MEISTER_ADVICE_SELECT",
+      "domain": "advanced_dungeon",
+      "logical_len": "21 (13B WriteStruct 栈头 + 8B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xa9da00"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U32(action: 1=打开3卡列表, 2=切换预选高亮, 3=点击选择最终确认) + I32(value: -1或slotIdx 0..2) [Wire 21B / Payload 8B]",
+      "notes": "DNF.exe 0xa93e00/0xa9d010/0xa94400 与 codenamegaebolg.cos 实证：进入电梯计分板图 (100008831/100008834/100008837) 时客户端自动发 action=1；候选卡必须取 PVF [meister advice info] 真实 ID (1..8 属性强化, 9..36 七战神 common/uncommon/rare/epic，写死 1001..1003 会导致全屏 getStr(-1)==none)；action=1/2 回 flag=0 + paramB=30s 倒计时不落库；仅 action=3 落库 activeAdviceIds[slot] 并回 flag=1 关窗激活支援。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / codenamegaebolg.cos / DNF.exe 0xa9da00, 0xa9d010, 0xa94400"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2099,
+      "name_cn": "代号：盖波加七战神支援卡应答",
+      "name_en": "ENUM_CMDPACKET_CODE_NAME_GAEBOLG_MEISTER_ADVICE_SELECT",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 30B (1 + 29)；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xa9d010"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::Ack2099Success",
+      "wire_layout": "成功: U8(1) + U32(action) + U32[3](candidateAdviceIds 1..36) + U32(selectedIndex) + U8(flag @offset21: 0=保持开窗, 1=确认关窗) + U32(paramA) + U32(paramB: timerSec @offset26) [30B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "脱壳实证 (0xa9d010 -> 0xa94d40/0xa94400)：paramB(+25，含状态字节为 +26) 写入 [mgr+0x48] 倒计时秒数（为 0 显示“正在选择。 0秒”）；action=1/2 回 flag=0, paramB=30；action=3 回 flag=1, paramB=0 并紧跟全队广播 130B N2361 刷新 activeAdviceIds[3]。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xa9d010, 0xa94d40, 0xa94400"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2361,
+      "name_cn": "代号：盖波加总状态通知",
+      "name_en": "ENUM_NOTIPACKET_CODE_NAME_GAEBOLG_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "130",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xa9d7c0",
+        "0xa95ea0",
+        "0xa92f00",
+        "0xa84440",
+        "0xa83730",
+        "0xa955f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2361GaeBolgInfo",
+      "wire_layout": "I32(stageIndex: -1/0..3) + I32(state: 1=开场/2=作战中/3=通关胜利演出/4=清辅助窗/5=等候区结算保活/6=待选难度/7=空闲重置) + U32(subState: 1=胜利) + U32(remainTimeSec) + U32(currentDifficulty @0x10: 0..3, 4=未选) + U32(totalScore) + I32(extraScoreOrRank) + U32(retryCount) + U32(activeSecurityStageIdx) + U32(enterDeadlineTs) + U32(elapsedTimeSec) + U32(uiPhaseParam) + U8(flagA) + U32(specialStageParam) + U8(isClearedHerz/isSpecialBossActive @0x35 -> [mgr+0x144]) + U32[4](stageDifficulties: 0..3, 5=未选) + I32[3](activeAdviceIds: 1..36, -1=空) + I32[12](securityDevices12: 4阶段×3槽, -1=空) [130B / 0x82]",
+      "notes": "脱壳实证 0xe60410..0xe6064c 7 路状态机 + 0xa94e00 Update 保活 + 0xa95ea0/0xa84440 赫兹转阶段：state=6+diff=4 拉起选难度；F4 3/4 阶段击杀赫兹 (109015883) 后必须立即全队广播 N2361[+0x35]=1，写入 [mgr+0x144] 并经 0xa84440 -> 0xa83730(0xd='is_cleared_herz') -> 0x1554ed0 将 PVF 地城变量 c:is_cleared_herz 置 1 且切 Boss 血条至 109015728..109015731，驱动 phase_die_02/loop.act 唤出 3Phase 盖波加本体 (109015730)（为 0 则残骸趴地 15s 后自毁永久锁死）；F4 通关必须发 state=3, subState=1 播胜利演出并触发客户端发 C1645(1)（state=4 仅清辅助窗绝不触发结算！）；收到 C1645(1) 后必须先切等候区 Area/Town(170,2,600,200) 再推 N2361(state=5, subState=1) + N2362，并在等候区落地 C35/C120/C143 时按角色幂等补发一次 N2362 触发 0x22e 切 mode=4 翻牌；若 F4 通关后未走 C1645 直接发 C42/C72 退图，须推进至 state=5, subState=1 并补发 N2362（绝不可直接 Reset 发 state=7 被 0xa94e4e 秒关 0x22e，仅当已在 state=5 再次 C42 才重置 state=7）。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0xa9d7c0, 0xa95ea0, 0xa92f00, 0xa84440, 0xa83730, 0xa955f0, 0xe60410, 0xa94e00, 0xa93920, 0xa93790, 0xa93650"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2362,
+      "name_cn": "代号：盖波加通关奖励展示通知",
+      "name_en": "ENUM_NOTIPACKET_CODE_NAME_GAEBOLG_CLEAR_REWARD",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：5 + Σ(2 + Σ(1 + count*29))",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xa9d1a0",
+        "0xa94db0",
+        "0xa8ac70"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2362GaeBolgClearReward",
+      "wire_layout": "U32(totalRewardPoint) + U8(memberCount) + memberCount × { U8(memberSlotIndex) + U8(hasSpecialCardFlag: score>=600为1) + 6 × { U8(itemCount) + itemCount × { U32(itemId) + U32(itemCount) + Raw[21](extraData21) } } }",
+      "notes": "客户端 0xa9d1a0 -> 0xa94db0 -> 0xa8ac70(ui_0x22e, mode=4) 打开最终翻牌结算奖励页。关键时序铁律：全客户端仅 N2362 会把 F4 的 0x22e 切至 mode=4（0xa94b00 含 cmp [rdi+0x28],3; jge 只限 F1~F3），且 0xa94db0 仅对当前已打开的 0x22e 生效（未打开或切城重建时会静默丢弃），因此必须在 C1645 回城先发 Area/Town(170,2) 再推 N2361(state=5,subState=1)+N2362，并在等候区落地 C35/C120/C143 时对 GaeBolgF4Cleared&&GaeBolgState==5 按角色幂等补发一次 N2362。编码器必须按实际成员与物品数动态计算字节预算 (5 + Σ(8 + count*29))，固定 64B 会在 2 件奖励 (71B, score>=600) 或多人满队时直接抛 Field writer budget exceeded。F1~F4 (100003322..3325) 均已加入 IsClient110LegionClearRewardDungeon 抑制普通 N34/N35 黑牌。真实物品 (10341835/10341839) 按全队成员独立入队，回等候区后通过 LocalSystemMailCommand(PreferDirectBag=true) 安全投递。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110DungeonModule.Settlement.cs / DNF.exe 0xa9d1a0, 0xa94db0, 0xa8ac70, 0xa94b00"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1735,
+      "name_cn": "半团本主动放弃/失败上报",
+      "name_en": "ENUM_CMDPACKET_SEMIRAID_FAIL",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x184d890"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::WrappedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "挂载在 LocalOculus 之后：仅当当前角色处于 M1 活跃半团本/盖波加态时拦截并重置状态（推送对应重置通知 N2181/N2192/N2325/N2422/N2424/N2361）；非活跃态 100% 透传给内层（保护 100 级洞察之眼零回归）。",
+      "verified_source": "Client110AdvancedDungeonModule.cs / GameplayRoutes.cs / DNF.exe 0x184d890"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1735,
+      "name_cn": "半团本放弃/失败应答",
+      "name_en": "ENUM_CMDPACKET_SEMIRAID_FAIL",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3f624b0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "LocalOculusModule (透传) / Client110AdvancedDungeonModule (M1 活跃拦截推 Reset Notice)",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]（DNF.exe 0x3f624b0 尾跳 0x184b8b0）",
+      "notes": "M1 活跃拦截路径当前直接下发对应玩法的 Reset Notice（如 N2181 state=6）结束半团本，未单独发 ACK1735；非 M1 活跃时由透传模块处理。",
+      "verified_source": "Client110AdvancedDungeonModule.cs / DNF.exe 0x3f624b0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1991,
+      "name_cn": "共用半团本投票表决",
+      "name_en": "ENUM_CMDPACKET_SEMI_RAID_VOTE",
+      "domain": "advanced_dungeon",
+      "logical_len": "18 (13B WriteStruct 栈头 + 5B 载荷)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x115add0",
+        "0x115c1e0",
+        "0x115c3f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + U8(agree: 0=拒绝 ML_UI_DENY, 1=同意 ML_UI_AGREE) + U32(voteType: 1=放弃作战) [Wire 18B / Payload 5B]",
+      "notes": "客户端无 ACK 1991 handler（expects_ack=0），服务端下发 36B N2183(voteState=1通过/2拒绝)；若 voteType==1 && agree!=0 则立即执行 ResetActiveSemiRaidAsync 重置当前活跃半团本。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110PacketCodec.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x115add0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2182,
+      "name_cn": "共用半团本投票发起通知",
+      "name_en": "ENUM_NOTIPACKET_SEMI_RAID_VOTE_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "8",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x183f770"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2182SemiRaidVoteStart",
+      "wire_layout": "U32(voteType) + U32(subParam) [8B]",
+      "notes": "编解码器已按 CNRDSemiRaidManager.cpp 反汇编实现 8B 对齐并通过单测；当前单人/轻量场景暂未由服务端主动广播投票发起。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x183f770"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2183,
+      "name_cn": "共用半团本投票结果状态通知",
+      "name_en": "ENUM_NOTIPACKET_SEMI_RAID_VOTE_STATE",
+      "domain": "advanced_dungeon",
+      "logical_len": "36",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x183fd50"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2183SemiRaidVoteResult",
+      "wire_layout": "U32(voteState: 1=通过, 2=拒绝) + U32[8](memberVotes, 最多 8 席表决结果) [36B]",
+      "notes": "由 C1991 触发下发，驱动客户端关闭投票框并反馈表决结果。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe 0x183fd50"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2226,
+      "name_cn": "半团本断线保护重连提示通知",
+      "name_en": "ENUM_NOTIPACKET_SEMI_RAID_TING_CARE",
+      "domain": "advanced_dungeon",
+      "logical_len": "13",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1840140"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2226TingCareInfo",
+      "wire_layout": "U32(dungeonType) + U8(serverGroup) + U32(channelNo) + U32(targetParam) [13B]",
+      "notes": "编解码器已实现 13B 精确对齐并通过单测（TingCare 重连提示），运行态按需使用。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x1840140"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2306,
+      "name_cn": "半团本成员进出系统提示通知",
+      "name_en": "ENUM_NOTIPACKET_SEMI_RAID_INOUT_SYSTEM",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：4 + gbkLen",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fe7930"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2306SemiRaidMemberNotice",
+      "wire_layout": "U32(byteLen) + Raw[byteLen](GB18030/CP54936 角色名) [Recv_ReadStr]",
+      "notes": "编解码器已实现，运行态按需广播成员进出半团本系统消息。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe 0x3fe7930"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2386,
+      "name_cn": "小队匹配/入场准备状态通知",
+      "name_en": "ENUM_NOTIPACKET_SQUAD_MATCHING_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "8",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3c1b1d0"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "固定 8B (Client110AdvancedDungeonPackets.N2386Bytes=8)，尚未实现编码器与下发",
+      "notes": "已在 Client110AdvancedDungeonPackets.cs 预留常量 PartyEnterStateNoticeOpcode=2386，服务端暂未下发。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe 0x3c1b1d0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2387,
+      "name_cn": "半团本开局前小队匹配锁定检查",
+      "name_en": "ENUM_NOTIPACKET_SQUAD_MATCHING_CHECK_BEFORE_SEMI_RAID_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xcde210"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "空体 [0B]",
+      "notes": "已在 Client110AdvancedDungeonPackets.cs 预留常量 PartyEnterLockNoticeOpcode=2387，服务端暂未下发。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe 0xcde210"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2441,
+      "name_cn": "均衡仲裁者天平进度同步通知",
+      "name_en": "ENUM_NOTIPACKET_ARBITRATOR_HELLPARTY_VALUE",
+      "domain": "advanced_dungeon",
+      "logical_len": "4",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x1d4df0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110EntrySyncPipeline.cs / Client110DungeonModule.Combat.cs / Client110AdvancedDungeonModule.cs",
+      "wire_layout": "U32(gaugeValue: 0..200，客户端满格保底线 100) [4B]",
+      "notes": "数值严格对齐 PVF Arbitrator.cos：GuideLine=100, Maximum=200，单局通关 100003305 稳定 +5..8，满格触发保底 SSR(6) 光效并扣减 100。下发时机：(1) C120/C143 进服由 Client110EntrySyncPipeline 无条件推持久化值；(2) C4/C35/C36 进入城镇 174 兜底补同步；(3) 100003305 通关提交后随 N31 下发新进度。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / LocalArbitratorGauge.cs / Client110EntrySyncPipeline.cs / Client110DungeonModule.Combat.cs / DNF.exe 0x1d4df0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2470,
+      "name_cn": "均衡仲裁者契约/HUD到期通知",
+      "name_en": "ENUM_NOTIPACKET_ARBITRATOR_CONTRACT_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "8",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x204e60"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.cs::N2470ArbitratorHud",
+      "wire_layout": "U32(expireTimestamp) + U32(param) [8B]",
+      "notes": "编解码器已实现 8B 精确对齐并通过单测，运行态按需下发。",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x204e60"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2267,
+      "name_cn": "风暴逆鳞周常绑定和领取状态",
+      "name_en": "ENUM_NOTIPACKET_OUTRAGE_OF_STORM_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "2 + sum(11 + nameBytes)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xc8db00",
+        "0x5921540",
+        "0xc8e0e0",
+        "0xc8dec0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonModule.ProjectStormWrathWeeklyAsync",
+      "wire_layout": "U16(count); {U8(serverGroup), U32(character), U32(nameLength), Raw(nameBytes), U8(entryFlag), U8(clearedFlag)}",
+      "notes": "客户端先清表，按服务端组与名称选行。第一个U32已观察读取但不用于查找。名称小于29字节，末字节为非零时客户端返回已完成状态2。第一个标志影响指南入场行显示，本服对已绑定角色置1。实际客户端画面待验。",
+      "verified_source": "110CN DNF.exe e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2427,
+      "name_cn": "迷雾深渊天平进度通知",
+      "name_en": "ENUM_NOTIPACKET_MIST_HELLPARTY_VALUE",
+      "domain": "advanced_dungeon",
+      "logical_len": "待反汇编精标",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3fb9380"
+      ],
+      "server_status": "missing",
+      "server_handler": "",
+      "wire_layout": "未实现（与 N2441 同属神界深渊计量体系）",
+      "notes": "DNF.exe 已注册 0x3fb9380，服务端当前聚焦 100003305 均衡仲裁者 (N2441)，暂未对接 N2427。",
+      "verified_source": "DNF.exe 0x3fb9380"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2127,
+      "name_cn": "未知之森开始作战",
+      "name_en": "ENUM_CMDPACKET_UNKNOWN_FOREST_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0xe64ce0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.HandleUnknownForestStartAsync",
+      "wire_layout": "0B 纯空体（槽 13 Multi2，Client110PacketCodec 已补充 2127 => 0 去填充规则）",
+      "notes": "频道 87（Town 183 Area 2 等候区，逻辑 Gate 358 避开伊斯大陆 330 冲突）开始未知之林(100003392)/隐秘之林(100003393)。无疲劳无门票，预检全员名望(4176/45142)与每周 99 次配额，成功回 1B ACK2127 [1] 并广播 N2418(state=1, remain=2100s)。",
+      "verified_source": "DNF.exe 0xe64ce0 + Script.pvf unknown_forest.cos + Client110AdvancedDungeonModule.EnhancedMechanics.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2127,
+      "name_cn": "未知之森开始作战应答",
+      "name_en": "ENUM_CMDPACKET_UNKNOWN_FOREST_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "1 (成功) / 39 (失败)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe60e10",
+        "0xe623d0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.AckUnknownForestStartSuccess / AckUnknownForestStartFailure",
+      "wire_layout": "成功 1B [1]；失败 39B = U8(0) + U16(errCode) + U32(subErr, 0xD9 触发成员弹错) + I32[8](memberErrs, -1=正常, 0xDD=不符)。",
+      "notes": "客户端 0xe60e10 -> 0xe623d0 解析。",
+      "verified_source": "DNF.exe 0xe60e10 -> 0xe623d0 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2418,
+      "name_cn": "未知之森总状态通知",
+      "name_en": "ENUM_NOTIPACKET_UNKNOWN_FOREST_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "13",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe60fe0",
+        "0xe639a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2418UnknownForestInfo",
+      "wire_layout": "13B = I32(state: 7=空闲, 1=进行中, 3=通关横幅, 5=结束) + I32(subState: state=5 时 2=失败, 0=开奖励窗 0x247) + U32(remainTimeSec, 总 2100s) + U8(reserved=8)。",
+      "notes": "通关瞬间先推 N2419 再推 N2418(state=3)；C42/C72 回等候区推 N2418(state=5, subState=0) 打开奖励窗 0x247。",
+      "verified_source": "DNF.exe 0xe60fe0 -> 0xe639a0 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2419,
+      "name_cn": "未知之森通关奖励通知",
+      "name_en": "ENUM_NOTIPACKET_UNKNOWN_FOREST_CLEAR_REWARD_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "1208",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0xe60e70",
+        "0xe64990"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2419UnknownForestClearReward",
+      "wire_layout": "1208B = U32(headerFlag) + U32(0) + Member[8] * 150B；每 Member = U16(pad) + I32(lastValidIndex 闭区间, -1=空) + Slot[16]*(I8(rewardType) + I32(itemId) + I32(count))。",
+      "notes": "未知之林 (100003392) 发礼盒 10348851 (490032742x20)，隐秘之林 (100003393) 发礼盒 10348852 (490032742x250)，通关瞬间直发落库 MySQL。",
+      "verified_source": "DNF.exe 0xe60e70 -> 0xe64990 + Script.pvf 10348851/10348852 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2420,
+      "name_cn": "未知之森结果事件通知",
+      "name_en": "ENUM_NOTIPACKET_UNKNOWN_FOREST_RESULT",
+      "domain": "advanced_dungeon",
+      "logical_len": "8",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x7c92a0",
+        "0xe63d30"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2420UnknownForestResult",
+      "wire_layout": "8B = U32(param0) + U32(param1)。",
+      "notes": "0x7c92a0 -> 0xe63d30 解析 8 字节辅助结果通知。",
+      "verified_source": "DNF.exe 0x7c92a0 -> 0xe63d30 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1992,
+      "name_cn": "贵族机要保存小队编组",
+      "name_en": "ENUM_CMDPACKET_SET_NOBLESSE_CODE_TEAM",
+      "domain": "advanced_dungeon",
+      "logical_len": "65 (13B WriteStruct 栈头 + 52B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1979100"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(teamSlotIndex: 0..9) + {U8 serverId, Pad[3], U32 mId, I32 characNo}[4](48B) [Wire 65B / Payload 52B]",
+      "notes": "保存 10 组预设中的指定 4 角色冒险团小队并设为 SelectedTeamIndex；teamSlotIndex 越界回 ACK1992 失败(err=4)，成功回 ACK1992 + N2184。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x1979100"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1992,
+      "name_cn": "贵族机要保存小队编组应答",
+      "name_en": "ENUM_CMDPACKET_SET_NOBLESSE_CODE_TEAM",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd6b0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "成功后紧跟推送全量 N2184 刷新 10 组小队编成。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cd6b0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1993,
+      "name_cn": "贵族机要更新出战角色快照",
+      "name_en": "ENUM_CMDPACKET_UPDATE_NOBLESSE_CODE_CHARACS",
+      "domain": "advanced_dungeon",
+      "logical_len": "61 (13B WriteStruct 栈头 + 48B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x32cb430"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + {U8 serverId, Pad[3], U32 mId, I32 characNo}[4](48B) [Wire 61B / Payload 48B]",
+      "notes": "刷新当前出战 4 名角色的装备/面板快照信息，服务端校验解码后直接回 ACK1993(1B)。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x32cb430"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1993,
+      "name_cn": "贵族机要更新出战角色快照应答",
+      "name_en": "ENUM_CMDPACKET_UPDATE_NOBLESSE_CODE_CHARACS",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd800"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认出战角色快照更新。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cd800"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1994,
+      "name_cn": "贵族机要创建棋盘房间",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_CREATE",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d91d0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(difficulty: 0=普通, 1=冒险, 2=勇士) [Wire 17B / Payload 4B]",
+      "notes": "初始化 1~4 人出战成员（单人自动预填当前角色至 Team 0），重置房间状态为 4，依次发送 ACK1994 -> N2184 -> N1382(绑定 ActiveSquadMap[0]) -> N2187 -> N2185 -> 传送至等待区 Town 141 Area 2 (25, 218)。110CN 线上观察到 C1994 建房后紧接 C36，从 141/1 确认到 141/2 (25,218)，朝向 5。服务端传送朝向为 0。LocalSpecialChannelRules 仅按本次传送记录匹配该确认，保留后续移动位置。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d91d0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1994,
+      "name_cn": "贵族机要创建棋盘房间应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_CREATE",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ccbf0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "后接 N2184 + N1382 + N2187 + N2185 + N23/N24 切入 Town 141 Area 2 (25, 218)。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15ccbf0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1995,
+      "name_cn": "贵族机要变更房间难度",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_CHANGE_LEVEL_OF_DIFFICULTY",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d9170"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(difficulty: Clamp 0..2) [Wire 17B / Payload 4B]",
+      "notes": "修改当前等待区房间难度，先下发 N2185 刷新难度，再回 ACK1995(1B)。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d9170"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1995,
+      "name_cn": "贵族机要变更房间难度应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_CHANGE_LEVEL_OF_DIFFICULTY",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cca60"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认房间难度已修改。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cca60"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1996,
+      "name_cn": "贵族机要开始棋盘作战",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d5fe0",
+        "0x15d9870"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "生成全部 48 格棋盘（Area 0 起点、Area 8/20/31/43 阶段领主、Area 46 全队回血 40% 事件、Area 47 破坏之王后 400001978），直接进入 RoomState=1(PLAYING) 避免卡死开场动画；硬约束：全程必须留在 Town 141 Area 2 绝不可切去 Area 3..50，严格按 ACK1996 -> (若不在 Area 2 则传送) -> N1382 -> N2187 -> N2186(48格) -> N2185(state=1) -> 补发 N2186(刷新 0x973 高亮) 顺序下发。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15d5fe0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1996,
+      "name_cn": "贵族机要开始棋盘作战应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_START",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd3b0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "必须早于 N1382 -> N2187 -> N2186 -> N2185(state=1) -> N2186 序列。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cd3b0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1997,
+      "name_cn": "贵族机要重连回归棋盘",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_REJOIN",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d63f0",
+        "0x15d9840"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "若尚未生成棋盘则自动初始化；若玩家不在 Town 141 Area 2 则强制拉回 Area 2 (25, 218)，随后按 N1382 -> N2187 -> N2186 -> N2185 -> (PLAYING 时补发 N2186) 恢复棋盘覆层。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15d63f0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1997,
+      "name_cn": "贵族机要重连回归棋盘应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_REJOIN",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd010"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认重连并恢复当前棋盘进度。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cd010"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1998,
+      "name_cn": "贵族机要棋盘移动至相邻节点",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_MOVE_AREA",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d7930"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(targetAreaIndex: 0..47) [Wire 17B / Payload 4B]",
+      "notes": "严格校验 48 格邻接表 BoardAdjacency（源自 NoblesseCode.etc [moveable area]）：非法范围回 err=7，非相邻跳格回 err=22；合法移动置 IsVisited=1、存活成员自动回复 HP +3%(30000) / MP +5%(50000)，回 ACK1998 + N2187 + N2186。铁律：绝不发送 N23/N24 切区，全程保持在 Town 141 Area 2。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d7930"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1998,
+      "name_cn": "贵族机要棋盘移动应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_MOVE_AREA",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cceb0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode: 7=无效目标, 22=非邻接) [3B]",
+      "notes": "成功后由后续 N2187 + N2186 刷新角色血蓝与客户端覆层地图。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cceb0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1999,
+      "name_cn": "贵族机要侦察当前节点事件",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_SEARCH",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d7930"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(memberIndex: Clamp 0..3) [Wire 17B / Payload 4B]",
+      "notes": "记录出战成员索引 ActiveMemberIndex，若是事件格(NodeType==4) 返回其 eventId，否则 eventId=0，回 13B ACK1999。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d7930"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1999,
+      "name_cn": "贵族机要侦察节点应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_SEARCH",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 13B (1 + 12)；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd1d0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::AckAction12Success",
+      "wire_layout": "成功: U8(1) + I32(areaIndex) + I32(eventId) + I32(memberIndex) [13B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "实证：ACK1999 成功分支必须携带完整 12B 三元组，否则客户端解析偏移错位。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cd1d0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2000,
+      "name_cn": "贵族机要执行节点交互/进入战斗",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_BEHAVIOR",
+      "domain": "advanced_dungeon",
+      "logical_len": "17 (13B WriteStruct 栈头 + 4B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d5d10",
+        "0x15d9790"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(memberIndex: Clamp 0..3) [Wire 17B / Payload 4B]",
+      "notes": "防重入校验：未初始化/战斗中/已清空(IsCleared!=0)/起点格(NodeType==0) 一律拒回 err=7。分支 A 事件格(NodeType==4)：执行回血(0/2/20)/复活(8)/减CD(16->N2188)/全队Buff(4/6/12/14/23/24..31)/隐藏宝箱(10->N2184)/传送(18/19)，回 ACK2000(area, eventId, targetMember) + N2187 + N2186。分支 B 战斗格(NodeType 1/2/3/5)：查 PassiveObjectToDungeon 35 图映射表，回 ACK2000(area, -1, member) 并自动下发 N27 + SendEntryCoreAsync 拉入真实 .dgn 副本。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d5d10"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2000,
+      "name_cn": "贵族机要执行节点交互应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_BEHAVIOR",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 13B (1 + 12)；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cc870"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::AckAction12Success",
+      "wire_layout": "成功: U8(1) + I32(areaIndex) + I32(eventId: 事件格>=0, 战斗格=-1) + I32(memberIndex) [13B]；失败: U8(0) + U16(errorCode=7) [3B]",
+      "notes": "实证：战斗格必须回 eventId=-1，紧接着由服务端主动发起进图序列（N27 + N28/N29）。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cc870"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2001,
+      "name_cn": "贵族机要同步成员或领主血蓝比例",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_SYNC_HP_MP",
+      "domain": "advanced_dungeon",
+      "logical_len": "29 (13B WriteStruct 栈头 + 16B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d9230"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(syncType: 0=成员, 1=棋盘Boss) + I32(targetId: 0..3 或 0..47) + I32(hpRate: 0..1000000) + I32(mpRate: 0..1000000) [Wire 29B / Payload 16B]",
+      "notes": "采用百万分比 (FullHpMpRate=1,000,000)；syncType==0 且 hp==0 时自动置成员 IsDeadOrDisabled=1；回 ACK2001(1B)。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d9230"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2001,
+      "name_cn": "贵族机要同步血蓝比例应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_SYNC_HP_MP",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd5a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认血蓝同步完成。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cd5a0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2002,
+      "name_cn": "贵族机要放弃本次棋盘作战",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_GIVE_UP",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1962db0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "强制终止当前棋盘作战，置 RoomState=4, LastRunSucceeded=false，按序发送 ACK2002 -> N2189(0) -> N2185(state=4) -> 传送回大厅 Town 141 Area 1 (565, 234)。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x1962db0"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2002,
+      "name_cn": "贵族机要放弃作战应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_GIVE_UP",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cce30"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "后接 N2189(0) + N2185(state=4) + 传回 Area 1。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cce30"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2003,
+      "name_cn": "贵族机要跳过开场/结算过场动画",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_MOVIE_SKIP",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x15d9760",
+        "0x15dac00"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "状态机推进：RoomState 0(开场动画)->1(棋盘进行)；RoomState 2(结算动画)->成功时进 3(战利品分配并附发 N2184)，失败时回 4(空闲)；若已在 state=1 则幂等保持 state=1。回 ACK2003 + (可选 N2184) + N2185。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15d9760"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2003,
+      "name_cn": "贵族机要跳过过场动画应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_MOVIE_SKIP",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ccfa0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "紧跟 N2184 (若切入 state=3) 与 N2185。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15ccfa0"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2004,
+      "name_cn": "贵族机要提交战利品分配方案",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_DIVIDE_REWARD",
+      "domain": "advanced_dungeon",
+      "logical_len": "61 (13B WriteStruct 栈头 + 48B 载荷)",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x197b250"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32[12](assignments12, 12 个分配槽对应的战利品索引，未选填 -1) [Wire 61B / Payload 48B]",
+      "notes": "去重提取选中的战利品（若全 -1 则按槽位数兜底领取），通过 LocalSystemMailCommand 投递标题「贵族机要战利品奖励」邮件并刷新邮箱，清空战利品与棋盘状态置 RoomState=4，按序发 ACK2004 -> N2184 -> N2185(4) -> 传回大厅 Area 1。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x197b250"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2004,
+      "name_cn": "贵族机要提交战利品分配应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_DIVIDE_REWARD",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ccc90"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "确认战利品已分配并结束本轮贵族机要。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15ccc90"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2005,
+      "name_cn": "贵族机要同步领主扩展部件血量",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_SYNC_EXPAND",
+      "domain": "advanced_dungeon",
+      "logical_len": "29 (13B WriteStruct 栈头 + 16B 载荷)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15d9230"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "Raw[13](WriteStruct 栈头) + I32(areaIndex: 0..47) + I32(expandHp0) + I32(expandHp1) + I32(expandHp2) [Wire 29B / Payload 16B]",
+      "notes": "客户端无 ACK 2005 handler（expects_ack=0），严禁回发 ACK2005；服务端仅 Clamp 0..1000000 写回 Areas[areaIndex] 的三个扩展部件血量（如破坏之王后 3 部位）。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110PacketCodec.cs / DNF.exe 0x15d9230"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2006,
+      "name_cn": "贵族机要查询领奖成员装备背包",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_REWARD_MEMBER_INVENTORY",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x1979970"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "空体 [0B]",
+      "notes": "在战利品分配界面 (RoomState=3) 打开成员装备对比面板时请求，服务端回 ACK2006 + N2191。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x1979970"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2006,
+      "name_cn": "贵族机要查询领奖成员背包应答",
+      "name_en": "ENUM_CMDPACKET_NOBLESSE_CODE_REWARD_MEMBER_INVENTORY",
+      "domain": "advanced_dungeon",
+      "logical_len": "成功 1B；失败 3B",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd150"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodeModule.cs::OwnedHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) [1B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "紧跟推送变长 N2191 成员背包装备摘要。",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe 0x15cd150"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1382,
+      "name_cn": "贵族机要/出战小队角色绑定通知",
+      "name_en": "ENUM_NOTIPACKET_TAG_TOURNAMENT_CHARACTER_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "4 (单人模式)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x32c6bd0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N1382SquadSoloInfo",
+      "wire_layout": "单人模式: U8(userCount=1) + U16(userIndex=character.Id) + U8(apcCount=0) [4B]",
+      "notes": "贵族机要棋盘运转的硬前置！DNF.exe 0x32c6bd0 收到后调用 0x4a47dc0(user, 0, create=true) 创建 ActiveSquadMap[0] 并绑定当前角色为第 0 号出战成员；缺此包会导致棋盘实例化 (0x15d7430)、点击移动 (0x15da1e0) 与节点交互 (0x15d6da0) 全部失效。必须在 C1994/C1996/C1997、退图及 C35 刷新时先于 N2187/N2186/N2185 下发。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x32c6bd0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2184,
+      "name_cn": "贵族机要用户编队与战利品池通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_USER_DATA",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：552 + lootCount * 188",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cebe0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2184UserData",
+      "wire_layout": "I32(selectedTeamIndex) + 10×4×{U8 serverId, Pad[3], U32 mId, I32 characNo}(480B) + 4×{U8 serverId, Pad[3], U32 mId, I32 characNo, I32 rewardSlotCount}(64B) + I32(lootCount) + lootCount×Raw[188](110CN 188B ItemInfo) [552B + 188B*N]",
+      "notes": "进入频道 80 (C4/C120/C143) 时必须下发，自动预填单人角色至 Team 0 并点亮客户端管理器标志 [mgr+0xad0]=1；lootCount 最多 12 件，每件严格 188B。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cebe0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2185,
+      "name_cn": "贵族机要房间状态机通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_ROOM_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "12",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ce850"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2185RoomInfo",
+      "wire_layout": "I32(roomState: 0=开场动画, 1=棋盘进行, 2=结算动画, 3=战利品分配, 4=空闲, 5=静默重置状态) + I32(difficulty: 0..2) + I32(timestamp) [12B]",
+      "notes": "两大实证铁律：(1) 终局胜利时 N2189(1) 必须严格早于 N2185(state=2) 发送；(2) 客户端 0x15dac34 在 newState==oldState 时短路跳过 OverlaySetup，而 state=5 (0x15dac40..0x15dac64) 仅写 [rcx+0x438]=5 后零副作用静默返回，故战斗退图回城后的首条 C35 必须先发 N2185(5) 再发 N2185(1/2) 强制重挂覆层。普通城镇移动 C35 绝不可重发 N2185。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15ce850 / 0x15dac00"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2186,
+      "name_cn": "贵族机要棋盘48格状态同步通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_ROOM_AREA_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：8 + count * 40 (全量 48 格 = 1928B)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ce570"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2186RoomAreaInfo",
+      "wire_layout": "I32(currentAreaIndex) + I32(areaCount) + areaCount×{ I32(areaIndex) + I32(nodeType: 0=起点,1=Boss,2=绿名,3=普通,4=事件,5=任务) + I32(contentIndex: PassiveObjId或EventId) + U8(isVisited)+Pad[3] + I32(subParam) + U8(isCleared)+Pad[3] + I32(bossHpRate) + I32(expandHp0) + I32(expandHp1) + I32(expandHp2) }(每格 40B / 0x28)",
+      "notes": "实证坑点：0x15ce728 仅在 GetCurrentSceneType()==1(SCENE_TOWN) 时调用 0x15d4900（开门/删怪物桩/刷小地图）；战斗退图响应到达时客户端尚在 SCENE_DUNGEON(3)，因此除退图即时发包外，还须置 PendingTownBoardRefresh=true 于回城后首条 C35 再次下发 N2186；此外在 N2185(state=1) 前后均需发送一次 N2186（先载覆层图、后刷 0x973 节点高亮）。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15ce570"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2187,
+      "name_cn": "贵族机要成员血蓝与全队增益通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_ROOM_MEMBERS_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：100 + buffCount * 12",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15ce8c0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2187RoomMembersInfo",
+      "wire_layout": "4×{ U8(serverId)+Pad[3] + U32(mId) + I32(characNo) + I32(hpRate) + I32(mpRate) + U8(isDeadOrDisabled)+Pad[3] }(96B) + I32(buffCount) + buffCount×{ I32(buffType) + I32(buffValue) + I32(remainCount) }(每项 12B)",
+      "notes": "HP/MP 采用百万分比 (1,000,000=100%)，每次移动 (C1998)、事件结算 (C2000)、开局/重连/退图回城均同步。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15ce8c0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2188,
+      "name_cn": "贵族机要技能冷却缩减事件通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_DECREASED_COOL_TIME",
+      "domain": "advanced_dungeon",
+      "logical_len": "8",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd910"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2188DecreasedCoolTime",
+      "wire_layout": "I32(memberIndex) + I32(decreaseSeconds) [8B]",
+      "notes": "触发事件格 eventId==16（减少技能冷却 500s）时由 C2000 下发。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cd910"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2189,
+      "name_cn": "贵族机要胜负结果标志通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_RESULT_DATA",
+      "domain": "advanced_dungeon",
+      "logical_len": "1",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cdc20"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2189ResultData",
+      "wire_layout": "U8(isSuccess: 1=胜利, 0=失败) [1B]",
+      "notes": "硬序铁律：无论最终 Boss (400001978) 通关、回城首条 C35 刷新还是 C2002 放弃，N2189 必须严格在 N2185(state=2 或 4) 之前下发，否则客户端结算动画无法判胜。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cdc20"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2190,
+      "name_cn": "贵族机要断线重连信息通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_DISCONNECT_DATA",
+      "domain": "advanced_dungeon",
+      "logical_len": "53",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cd9f0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2190DisconnectData",
+      "wire_layout": "4×{U8 serverId, Pad[3], U32 mId, I32 characNo}(48B) + U8(channelServerId) + U32(channelNo) [53B]",
+      "notes": "编码器已实现 53B 精确对齐并通过单测，当前运行态在断线恢复场景按需使用。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x15cd9f0"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2191,
+      "name_cn": "贵族机要领奖成员装备背包摘要通知",
+      "name_en": "ENUM_NOTIPACKET_NOBLESSE_CODE_REWARD_MEMBER_INVENTORY",
+      "domain": "advanced_dungeon",
+      "logical_len": "变长：4 + Σ(14 + slotCount*3 + itemCount*188)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x15cdc60"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110NoblesseCodePackets.cs::N2191RewardMemberInventory",
+      "wire_layout": "I32(memberCount) + memberCount×{ U32(headerFlag, 默认0x11) + U16(headerSub) + I32(slotCount) + slotCount×{U16 slotIndex, U8 slotState} + I32(itemCount) + itemCount×Raw[188] }",
+      "notes": "响应 C2006 下发，用于在分配战利品面板对比各成员当前穿戴装备。",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe 0x15cdc60"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x15d0bc0",
+      "name": "RegisterNoblesseCodeHandlers",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "原版贵族机要协议注册总入口，注册 C1992..C2006 全部 ACK 与 N2184..N2191 全部 S2C Notice 回调。",
+      "related_opcodes": [
+        "ACK1992",
+        "ACK2006",
+        "N2184",
+        "N2185",
+        "N2186",
+        "N2187",
+        "N2188",
+        "N2189",
+        "N2190",
+        "N2191"
+      ],
+      "key_offsets": "",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15d0bc0"
+    },
+    {
+      "rva": "0x32c6bd0",
+      "name": "OnNoti1382SquadCharacterInfo",
+      "class_or_module": "Squad / NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N1382 消费者：解析出战玩家与 APC 索引并调用 0x4a47dc0 创建 ActiveSquadMap[0]，将当前角色 CUserCharac 与场景实体绑定为第 0 号出战成员。",
+      "related_opcodes": [
+        "N1382"
+      ],
+      "key_offsets": "Solo=4B {u8(1), u16(userIndex), u8(0)}",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x32c6bd0"
+    },
+    {
+      "rva": "0x4a47dc0",
+      "name": "GetOrCreateActiveSquadSlot",
+      "class_or_module": "Squad / NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "创建或获取 ActiveSquadMap[slot] 并绑定出战角色实体；贵族机要棋盘覆层实例化与节点交互均强依赖 slot 0 已建立。",
+      "related_opcodes": [
+        "N1382"
+      ],
+      "key_offsets": "ActiveSquadMap[0]",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x4a47dc0"
+    },
+    {
+      "rva": "0x15d5120",
+      "name": "ValidateNoblesseWaitingArea",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "贵族机要等待区硬校验：强制要求角色位于 Town 141 Area 2（对应 NoblesseCode.etc [waiting area] 141 2），错切 Area 3..50 会导致棋盘逻辑失效。",
+      "related_opcodes": [
+        "C1994",
+        "C1996",
+        "C1998"
+      ],
+      "key_offsets": "Town=141, WaitingArea=2",
+      "verified_source": "Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15d5120"
+    },
+    {
+      "rva": "0x15d5690",
+      "name": "ResetNoblesseWaitingPositionAndUnlock",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "等待区复位与角色行动解锁函数：于 0x15d56cf / 0x15d56d5 写入等待区坐标 (25, 218) [0x19, 0xda] 并解锁棋盘移动控制。",
+      "related_opcodes": [
+        "C1994",
+        "C1996",
+        "N2185"
+      ],
+      "key_offsets": "WaitingX=0x19(25) @0x15d56cf, WaitingY=0xda(218) @0x15d56d5",
+      "verified_source": "Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15d5690"
+    },
+    {
+      "rva": "0x15d7430",
+      "name": "SetupNoblesseBoardOverlay",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "棋盘覆层实例化与挂载 (OverlaySetup)：依赖 ActiveSquadMap[0] 已绑定，挂载 Town 141 Area 2 的棋盘覆层地图并调用 0x15d5690（内含取消伪装 C212 调用）。",
+      "related_opcodes": [
+        "N1382",
+        "N2185",
+        "N2186"
+      ],
+      "key_offsets": "",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15d7430"
+    },
+    {
+      "rva": "0x15d4900",
+      "name": "RefreshNoblesseBoardTownScene",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "棋盘城镇场景刷新器：负责解锁 3 扇传送门、清除已通关格的旧怪物桩并刷新小地图；仅在 GetCurrentSceneType()==1 (SCENE_TOWN) 时由 N2186 (0x15ce728) 触发。",
+      "related_opcodes": [
+        "N2186"
+      ],
+      "key_offsets": "SceneType==1 (SCENE_TOWN)",
+      "verified_source": "Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15d4900"
+    },
+    {
+      "rva": "0x15da1e0",
+      "name": "OnNoblesseBoardClickMove",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "棋盘节点点击移动交互处理入口，强依赖 ActiveSquadMap[0] 与 0x973 棋盘节点已刷新。",
+      "related_opcodes": [
+        "C1998",
+        "N1382",
+        "N2186"
+      ],
+      "key_offsets": "UI 0x973",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15da1e0"
+    },
+    {
+      "rva": "0x15d6da0",
+      "name": "OnNoblesseNodeInteract",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "棋盘当前节点侦察/事件/进图交互处理入口，强依赖 ActiveSquadMap[0] 绑定。",
+      "related_opcodes": [
+        "C1999",
+        "C2000",
+        "N1382"
+      ],
+      "key_offsets": "",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15d6da0"
+    },
+    {
+      "rva": "0x15dac00",
+      "name": "TransitionNoblesseRoomState",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "贵族机要房间状态机核心切换器（由 N2185 驱动）：0x15dac34 在 newState==oldState 时短路跳过 OverlaySetup；0x15dac40..0x15dac64 对 state=5 仅写 [rcx+0x438]=5 静默返回；state=1 展开 0x972/0x973 棋盘并调 0x15d7430；state=2 播放胜负动画并可触发 C2003。",
+      "related_opcodes": [
+        "N2185",
+        "C2003"
+      ],
+      "key_offsets": "[rcx+0x438]=RoomState; 0x15dac34 同态短路; 0x15dac40..0x15dac64 state=5 静默重置; 0x15db121->0x15d7430",
+      "verified_source": "Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15dac00"
+    },
+    {
+      "rva": "0x15cebe0",
+      "name": "OnNoti2184NoblesseUserData",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2184 消费者：读取 548B 固定头（selectedTeam + 10×4 编队 + 4×16B 战利品槽）+ i32 lootCount + lootCount×188B 物品，并置位 [mgr+0xad0]=1。",
+      "related_opcodes": [
+        "N2184"
+      ],
+      "key_offsets": "[mgr+0xad0]=1; ItemRow=188B",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15cebe0"
+    },
+    {
+      "rva": "0x15ce850",
+      "name": "OnNoti2185NoblesseRoomInfo",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2185 消费者：读取 12B {roomState, difficulty, timestamp} 并驱动 0x15dac00 房间状态机。",
+      "related_opcodes": [
+        "N2185"
+      ],
+      "key_offsets": "12B",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15ce850"
+    },
+    {
+      "rva": "0x15ce570",
+      "name": "OnNoti2186NoblesseRoomAreaInfo",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2186 消费者：读取 8B + count×40B 棋盘格数组，于 0x15ce728 检查当前场景是否为 SCENE_TOWN(1)，若在副本场景(3)则跳过 0x15d4900 场景刷新。",
+      "related_opcodes": [
+        "N2186"
+      ],
+      "key_offsets": "AreaEntry=40B(0x28); 0x15ce728 场景判定",
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15ce570"
+    },
+    {
+      "rva": "0x15ce8c0",
+      "name": "OnNoti2187NoblesseRoomMembersInfo",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2187 消费者：读取 4×24B 成员血蓝/阵亡态 + i32 buffCount + buffCount×12B 全队棋盘 Buff。",
+      "related_opcodes": [
+        "N2187"
+      ],
+      "key_offsets": "MemberEntry=24B(0x18), BuffEntry=12B",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15ce8c0"
+    },
+    {
+      "rva": "0x15cdc20",
+      "name": "OnNoti2189NoblesseResultData",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2189 消费者：读取 1B 胜负标志 (1=胜, 0=负)，供随后 N2185(state=2) 结算动画读取。",
+      "related_opcodes": [
+        "N2189"
+      ],
+      "key_offsets": "1B",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15cdc20"
+    },
+    {
+      "rva": "0x15cdc60",
+      "name": "OnNoti2191NoblesseRewardMemberInventory",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2191 消费者：解析战利品分配界面各成员背包槽位标记与 188B 已穿戴装备摘要。",
+      "related_opcodes": [
+        "N2191",
+        "C2006"
+      ],
+      "key_offsets": "EquippedItem=188B",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15cdc60"
+    },
+    {
+      "rva": "0x15d7930",
+      "name": "SendNoblesseMoveOrSearch",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "贵族机要发包函数：通过 WriteStruct(13B 栈头 + 4B) 发送 C1998 棋盘移动与 C1999 节点侦察（含 0x15d79bd 棋盘覆层校验路径）。",
+      "related_opcodes": [
+        "C1998",
+        "C1999"
+      ],
+      "key_offsets": "Wire=17B (13+4)",
+      "verified_source": "Client110NoblesseCodeModule.cs / DNF.exe .pdata 0x15d7930"
+    },
+    {
+      "rva": "0x15d9230",
+      "name": "SendNoblesseSyncHpMpOrExpand",
+      "class_or_module": "NoblesseCode",
+      "domain": "advanced_dungeon",
+      "summary_cn": "贵族机要战斗态同步发包函数：通过 WriteStruct(13B 栈头 + 16B) 发送 C2001 血蓝同步与 C2005 扩展部件血量同步。",
+      "related_opcodes": [
+        "C2001",
+        "C2005"
+      ],
+      "key_offsets": "Wire=29B (13+16)",
+      "verified_source": "Client110NoblesseCodePackets.cs / DNF.exe .pdata 0x15d9230"
+    },
+    {
+      "rva": "0x15dfe00",
+      "name": "OnNoti2181MeisterInfo",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2181 消费者：解析 162B 机械七战神实验室总状态（阶段、状态、倒计时、乘员职能、部件进度、16 网格坐标、警报等级）。",
+      "related_opcodes": [
+        "N2181"
+      ],
+      "key_offsets": "Total=162B(0xA2); SecurityLevel @0x9e",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x15dfe00"
+    },
+    {
+      "rva": "0x15dfa70",
+      "name": "OnNoti2244MeisterClearedGrids",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2244 消费者：解析 32B (16×{u8 x, u8 y}) 机械七战神 2 阶段已通关网格坐标。",
+      "related_opcodes": [
+        "N2244"
+      ],
+      "key_offsets": "32B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x15dfa70"
+    },
+    {
+      "rva": "0x15dfbd0",
+      "name": "OnNoti2248MeisterComputerInfo",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2248 消费者：解析 16B 黑客终端结果与安全警报状态（触发 ML_SIREN / ML_SYSTEM_SKILL_01）。",
+      "related_opcodes": [
+        "N2248",
+        "C2036"
+      ],
+      "key_offsets": "16B; alertState @0x0c",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x15dfbd0"
+    },
+    {
+      "rva": "0x15e38b0",
+      "name": "SendMeisterStart",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "C1986 机械七战神开始作战发包入口。",
+      "related_opcodes": [
+        "C1986"
+      ],
+      "key_offsets": "0B",
+      "verified_source": "DNF.exe .pdata 0x15e38b0"
+    },
+    {
+      "rva": "0x15e3e80",
+      "name": "SendMeisterSetBoarding",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "C1987 机械七战神载具乘员配置发包入口（13B 栈头 + 32B int[8]，无 ACK）。",
+      "related_opcodes": [
+        "C1987"
+      ],
+      "key_offsets": "Wire=45B (13+32)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x15e3e80"
+    },
+    {
+      "rva": "0x15ebf60",
+      "name": "SendMeisterChangeRole",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "C1988 机械七战神切换载具职能/座位发包入口（13B 栈头 + 4B）。",
+      "related_opcodes": [
+        "C1988"
+      ],
+      "key_offsets": "Wire=17B (13+4)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x15ebf60"
+    },
+    {
+      "rva": "0x15e55a0",
+      "name": "MeisterLabMgr::OnStateChanged",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2181 状态跳转分发器（由 0x15e5e60 调用）：按 state=1/3/4/5/6 执行状态机切 UI 与收尾逻辑，state=2 直接返回；同函数亦关联 1 阶段载具剩余血量 C1989 (13B 栈头 + 4B，无 ACK) 上报路径。",
+      "related_opcodes": [
+        "N2181",
+        "C1989"
+      ],
+      "key_offsets": "state=1/3/4/5/6 切 UI/收尾, state=2 直接返回; C1989 Wire=17B (13+4)",
+      "verified_source": "DNF.exe .pdata 0x15e55a0 / Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "rva": "0x15e5e60",
+      "name": "MeisterLabMgr::ApplyMeisterInfoN2181",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "将 162B N2181 载荷写入机械七战神管理器实例字段（+0x10 phase, +0x14 state, +0x28 flagA, +0x29 driverRole, +0x2d flagB, +0x3e..+0x4a partProgress[4], +0x4e..+0x6d clearedGrids[16], +0xae securityLevel），随后依次调用 0x15e55a0 (OnStateChanged)、0x15e60e0 (UpdateTownGate323Phase) 与 0x15e61b0。",
+      "related_opcodes": [
+        "N2181"
+      ],
+      "key_offsets": "+0x10 phase; +0x14 state; +0x28 flagA; +0x29 driverRole; +0x2d flagB; +0x3e..+0x4a partProgress[4]; +0x4e..+0x6d clearedGrids[16]; +0xae securityLevel",
+      "verified_source": "DNF.exe disasm 0x15e5e60 / Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "rva": "0x15e60e0",
+      "name": "MeisterLabMgr::UpdateTownGate323Phase",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "按 [mgr+0x10] phase、[mgr+0x14] state 与 [mgr+0x2d] flagB 切换普通频道城镇门 Gate 323 的进图目标：phase=0 时进 1 阶段 (400001561)，phase=1 时切入 2 阶段实验室 (400001392)。",
+      "related_opcodes": [
+        "N2181"
+      ],
+      "key_offsets": "[mgr+0x10] phase; [mgr+0x14] state; [mgr+0x2d] flagB; Gate 323 -> 400001561/400001392",
+      "verified_source": "DNF.exe disasm 0x15e60e0 / Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "rva": "0x3c3e30",
+      "name": "SendMeisterHackingResult",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "C2036 机械七战神黑客小游戏结果上报发包入口（13B 栈头 + 1B isSuccess，无 ACK）。",
+      "related_opcodes": [
+        "C2036"
+      ],
+      "key_offsets": "Wire=14B (13+1)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x3c3e30"
+    },
+    {
+      "rva": "0xd2df40",
+      "name": "SendMeisterPhase1Skip",
+      "class_or_module": "MeisterLaboratory",
+      "domain": "advanced_dungeon",
+      "summary_cn": "C2062 机械七战神跳过 1 阶段直进 2 阶段发包入口（0B，无 ACK）。",
+      "related_opcodes": [
+        "C2062"
+      ],
+      "key_offsets": "0B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xd2df40"
+    },
+    {
+      "rva": "0x1402e80",
+      "name": "OnNoti2192DcodInfo",
+      "class_or_module": "DestroyedCastleOfDead",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2192 消费者：解析 26B 毁坏的寂静城半团本状态与 5 个能源属性槽计数。",
+      "related_opcodes": [
+        "N2192"
+      ],
+      "key_offsets": "Total=26B(0x1A); attrStates[5] @0x15",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x1402e80"
+    },
+    {
+      "rva": "0x1402e20",
+      "name": "OnAck2007DcodStart",
+      "class_or_module": "DestroyedCastleOfDead",
+      "domain": "advanced_dungeon",
+      "summary_cn": "ACK2007 消费者：处理毁坏的寂静城开局应答（成功 1B / 通用半团本失败 23B）。",
+      "related_opcodes": [
+        "ACK2007"
+      ],
+      "key_offsets": "FailExtra=20B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x1402e20"
+    },
+    {
+      "rva": "0x140b1a0",
+      "name": "GetDcodAttributeManager",
+      "class_or_module": "DestroyedCastleOfDead",
+      "domain": "advanced_dungeon",
+      "summary_cn": "毁坏的寂静城能源属性管理器单例获取函数（分配 0x5a0 字节）；ACK2008 (0x1402dc0) 直接尾跳此处，ACK2009 (0x1402dd0) 调用此函数后在失败分支清 [mgr+0x18]。",
+      "related_opcodes": [
+        "ACK2008",
+        "ACK2009"
+      ],
+      "key_offsets": "SingletonSize=0x5a0; [mgr+0x18]=useFlag",
+      "verified_source": "DNF.exe .pdata 0x140b1a0 / disasm 0x1402dc0..0x1402e15"
+    },
+    {
+      "rva": "0xe56440",
+      "name": "OnNoti2325NoblesseSemiInfo",
+      "class_or_module": "NoblesseCodeTwilight",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2325 消费者：解析 212B 贵族机要：暮色总状态、16 个 8B 网格节点与 16 个事件 ID。",
+      "related_opcodes": [
+        "N2325"
+      ],
+      "key_offsets": "Total=212B(0xD4)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xe56440"
+    },
+    {
+      "rva": "0x597e880",
+      "name": "OnNoti2422WhiteCloudValleyInfo",
+      "class_or_module": "WhiteCloudValley",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2422 消费者：解析 90B 白云溪谷状态、10 个击杀计数、4 个区域状态与进度条。",
+      "related_opcodes": [
+        "N2422"
+      ],
+      "key_offsets": "Total=90B(0x5A)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x597e880"
+    },
+    {
+      "rva": "0x597e8b0",
+      "name": "OnNoti2423WhiteCloudValleyMission",
+      "class_or_module": "WhiteCloudValley",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2423 消费者：解析 30B 白云溪谷悬赏任务编号、状态、当前进度与 2 个奖励槽。",
+      "related_opcodes": [
+        "N2423"
+      ],
+      "key_offsets": "Total=30B(0x1E)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x597e8b0"
+    },
+    {
+      "rva": "0xe6d200",
+      "name": "OnNoti2424SolidarisInfo",
+      "class_or_module": "Solidaris",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2424 消费者：解析 483B 索利达里斯总状态、11 个飞艇节点（各含 3 子槽）与 11 个舰队支援 Buff 等级。",
+      "related_opcodes": [
+        "N2424"
+      ],
+      "key_offsets": "Total=483B(0x1E3)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xe6d200"
+    },
+    {
+      "rva": "0xe6d0a0",
+      "name": "OnAck2132SolidarisUseBuff",
+      "class_or_module": "Solidaris",
+      "domain": "advanced_dungeon",
+      "summary_cn": "ACK2132 消费者：解析成功分支 4B buffIndex 并反馈飞艇支援技能释放。",
+      "related_opcodes": [
+        "ACK2132"
+      ],
+      "key_offsets": "SuccessPayload=4B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xe6d0a0"
+    },
+    {
+      "rva": "0xa9d7c0",
+      "name": "OnNoti2361GaeBolgInfo",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2361 消费者：解析 130B 代号：盖波加总状态（当前阶段、难度、总评分、4 层难度、3 建议、12 安全装置）。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "Total=130B(0x82); currentDifficulty @0x10",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xa9d7c0"
+    },
+    {
+      "rva": "0xa9d1a0",
+      "name": "OnNoti2362GaeBolgClearReward",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2362 消费者：解析变长嵌套盖波加通关奖励面板（总评分 + 成员数组 × 6 分类 × 29B 物品行），替代普通 N34/N35 翻牌。",
+      "related_opcodes": [
+        "N2362"
+      ],
+      "key_offsets": "ItemRow=29B (u32+u32+21B)",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0xa9d1a0"
+    },
+    {
+      "rva": "0xa9cef0",
+      "name": "OnAck2098GaeBolgDifficultySelect",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "ACK2098 消费者：解析 17B 难度选择应答；脱壳实证 0xa9cef0..0xa9cfc8 在 action==1 或 4 时若 isConfirmed==1 会直接关闭弹窗，必须为 0 才打开难度选择界面。",
+      "related_opcodes": [
+        "ACK2098",
+        "C2098"
+      ],
+      "key_offsets": "SuccessPayload=17B; isConfirmed @body+9",
+      "verified_source": "Client110AdvancedDungeonModule.cs / DNF.exe .pdata 0xa9cef0"
+    },
+    {
+      "rva": "0xa9d010",
+      "name": "OnAck2099GaeBolgAdviceSelect",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "ACK2099 消费者：解析 29B 七战神支援卡列表与选中状态；action=1/2 写入 [mgr+0x48] 倒计时并保持开窗，action=3 (0xa94400) 关窗并激活支援效果。",
+      "related_opcodes": [
+        "ACK2099",
+        "C2099"
+      ],
+      "key_offsets": "SuccessPayload=29B; flag @body+21, timerSec @body+26 -> [mgr+0x48]",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / DNF.exe .pdata 0xa9d010, 0xa94d40, 0xa94400"
+    },
+    {
+      "rva": "0xe60410",
+      "name": "GaeBolgManager_SetState",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "盖波加 7 路状态机切换器：1(0xa93bc0开场)/2(作战)/3(0xa93920通关胜利演出并发C1645(1))/4(0xa93d30清辅助窗)/5(0xa93790等候区结算保活)/6(0xa93650自动发C2098(1)弹难度窗)/7(空闲重置，0xa94e4e强关0x22e窗)。",
+      "related_opcodes": [
+        "N2361",
+        "C2098",
+        "C1645"
+      ],
+      "key_offsets": "JumpTable 0xe60410..0xe6064c; Update 0xa94e00",
+      "verified_source": "DNF.exe 0xe60410, 0xa93650, 0xa93790, 0xa93920, 0xa93d30, 0xa94e00"
+    },
+    {
+      "rva": "0x1906fa0",
+      "name": "WarpObject_ExecuteCrossDungeonMove",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "盖波加 F1~F3 电梯传送门对象 (Warp_1F/2F/3F_End_to_*_Start.obj) 跨区传送执行器：调用 0x46cfdc0 -> 0x5d45b10 -> SendC2061(0x58efb00, 6坐标全0)，防抖/回退发 C72(1,1,1)+C15+C16。",
+      "related_opcodes": [
+        "C2061",
+        "ACK2061",
+        "C15",
+        "C16"
+      ],
+      "key_offsets": "SendC2061 @0x19071a4 -> 0x58efb00",
+      "verified_source": "DNF.exe 0x1906fa0..0x1907254 / Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "rva": "0xa95ea0",
+      "name": "OnNoti2361_Apply",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2361 状态写入器（由 0xa9d7c0 调用）：将 130B 载荷写入 GaeBolgManager，于 0xa9602d 将包体 +0x35 (isClearedHerz) 写入 [mgr+0x144]，末尾 0xa96053 尾跳 0xa84440 刷新地城变量与 Boss 血条。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "payload+0x35 -> [mgr+0x144]; tail jmp 0xa84440 @0xa96053",
+      "verified_source": "DNF.exe disasm 0xa95ea0..0xa96058 / Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "rva": "0xa92f00",
+      "name": "GaeBolgManager_IsClearedHerz",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "读取 [mgr+0x144]（对应 N2361[+0x35] isClearedHerz 标志），供 0xa84440 同步 c:is_cleared_herz 与 Boss 血条、及 0xa8b5ed 刷新 HUD 状态图标调用。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "movzx eax, byte ptr [rcx+0x144]; ret",
+      "verified_source": "DNF.exe disasm 0xa92f00 / 0xa84440 / 0xa8b5ed"
+    },
+    {
+      "rva": "0xa84440",
+      "name": "GaeBolg_SyncClearedHerzVarAndHpBar",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "调用 0xa92f00 读取 isClearedHerz，经 0xa83730(r8d=0xd) 解密出 \"is_cleared_herz\" 后调 0x1554ed0 写入 PVF 地城变量 c:is_cleared_herz (0/1)，同时置 [ui+0x31]=!isClearedHerz 使 0xa84520->0xa84650 将 Boss 血条从赫兹 (109015883) 切至盖波加四面 (109015728..109015731)。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "0xa83730(0xd)=\"is_cleared_herz\" -> 0x1554ed0; [ui+0x31]=!isClearedHerz",
+      "verified_source": "DNF.exe disasm 0xa84440..0xa84650 / Script.pvf phase_die_02/action/loop.act"
+    },
+    {
+      "rva": "0xa83730",
+      "name": "GaeBolg_GetDungeonVarName",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "代号：盖波加 15 项加密地城变量名查表解密器（idx 0x0..0xe，密文表位于 RVA 0x7648c80，其中 idx 0xd 解密为 \"is_cleared_herz\"）。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "Table @0x7648c80 (15 entries); idx 0xd=\"is_cleared_herz\"",
+      "verified_source": "DNF.exe disasm 0xa83730 / static table decrypt @0x7648c80"
+    },
+    {
+      "rva": "0xa955f0",
+      "name": "GaeBolg_CleanupDevicesOnHerzCleared",
+      "class_or_module": "CodeNameGaeBolg",
+      "domain": "advanced_dungeon",
+      "summary_cn": "F4 进图初始化检查器：于 0xa956b1 校验 [mgr+0x144]==1，当玩家中途撤退重进 F4 且已清赫兹时自动清理残余安全装置，配合 PVF e04_before_incoming.act 直接跳过赫兹直面 3Phase 盖波加本体。",
+      "related_opcodes": [
+        "N2361"
+      ],
+      "key_offsets": "cmp byte ptr [rsi+0x144], 1 @0xa956b1",
+      "verified_source": "DNF.exe disasm 0xa955f0..0xa956c0 / Script.pvf e04_before_incoming.act"
+    },
+    {
+      "rva": "0x183f770",
+      "name": "OnNoti2182SemiRaidVoteStart",
+      "class_or_module": "CNRDSemiRaidManager",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2182 消费者：弹出共用半团本投票界面（源自 CNRDSemiRaidManager.cpp）。",
+      "related_opcodes": [
+        "N2182",
+        "C1991"
+      ],
+      "key_offsets": "8B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x183f770"
+    },
+    {
+      "rva": "0x183fd50",
+      "name": "OnNoti2183SemiRaidVoteState",
+      "class_or_module": "CNRDSemiRaidManager",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2183 消费者：更新 36B 半团本投票表决结果与 8 席成员表决态（源自 CNRDSemiRaidManager.cpp）。",
+      "related_opcodes": [
+        "N2183",
+        "C1991"
+      ],
+      "key_offsets": "36B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x183fd50"
+    },
+    {
+      "rva": "0x1840140",
+      "name": "OnNoti2226SemiRaidTingCare",
+      "class_or_module": "CNRDSemiRaidManager",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2226 消费者：解析 13B 半团本断线重连保护 (TingCare) 频道与目标信息。",
+      "related_opcodes": [
+        "N2226"
+      ],
+      "key_offsets": "13B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x1840140"
+    },
+    {
+      "rva": "0x1d4df0",
+      "name": "OnNoti2441ArbitratorHellpartyValue",
+      "class_or_module": "Arbitrator",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2441 消费者：解析 4B 均衡仲裁者「仲裁者的天平」进度值（0..200，客户端满格保底线 100）。",
+      "related_opcodes": [
+        "N2441"
+      ],
+      "key_offsets": "4B; GuideLine=100, Max=200",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / LocalArbitratorGauge.cs / DNF.exe .pdata 0x1d4df0"
+    },
+    {
+      "rva": "0x204e60",
+      "name": "OnNoti2470ArbitratorContractInfo",
+      "class_or_module": "Arbitrator",
+      "domain": "advanced_dungeon",
+      "summary_cn": "N2470 消费者：解析 8B 均衡仲裁者契约/HUD 到期时间戳与状态参数。",
+      "related_opcodes": [
+        "N2470"
+      ],
+      "key_offsets": "8B",
+      "verified_source": "Client110AdvancedDungeonPackets.cs / DNF.exe .pdata 0x204e60"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "flow_meister_laboratory_lifecycle",
+      "domain": "advanced_dungeon",
+      "title": "机械七战神实验室 1/2 阶段、多人同步、GB-2 非阻塞与通关直发奖励闭环",
+      "sequence_summary": "1) 角色（单人或 LocalPartyWorld 多人小队共享队长 StateKey 状态机）于普通频道 Town 140 Area 2 (Gate 323) 发 C1986 开始作战 -> 服务端回 ACK1986(1B) 并向全队广播 N2181(phase=0, state=1) + N2181(phase=0, state=2)，记录 MeisterStartedAtUnix 驱动真实倒计时递减 (remainTimeSec=1800-elapsed)；客户端 0x15e5e60 写管理器偏移并依次调 0x15e55a0/0x15e60e0(切换 Gate 323 进 400001561)/0x15e61b0；2) 1 阶段 (400001561) 内支持 C1987(乘员槽, 无ACK, 全队推 N2181)、C1988(切职能 -> 按真实小队槽位写入 MeisterMemberRoles[slot], 回 ACK1988 + 全队推 N2181)、C1989(载具血量, 无ACK, hp<=0 标记 1 阶段完成并全队同步 N2181)、C1990(拦截机受击 -> ACK1990)；3) 玩家可直接发 C2062(无ACK) 跳过 1 阶段，或通关 400001561，亦或 1 阶段非击杀撤退/载具归零后经 C42/C72 真正退图（放过 ChoicePreview），服务端均向全队广播 N2181(phase=1, state=2)，由 0x15e60e0 将 Gate 323 切入 2 阶段实验室 (400001392)；4) 2 阶段内仅当房间阻塞怪清空后才向全队登记 N2244 (32B, 满 16 格时领主/Boss 房优先挤占普通房保护不被丢弃；刚 C45 进入未清房绝不误推)；击破 4 名领主房 (407003280 GB-2 / 407003556 GB-3 / 407002200 GB-4 / 407003879 GB-5) 时逐一置位 partProgress[0..3]=1 并全队广播 N2181，供黑客终端 N2248 (0x15dfbd0) 读取已击破领主计数联动；黑客上报 C2036(无ACK) 全队推 N2248(alertState) + N2181(SecurityLevel 0..3)；5) 2 阶段通关瞬间入队全队专属材料奖励 (10327283 金绿柱石 / 10327281 炉岩核 / 10345004 雾核)，经 C42/C72 真正退图全队广播 N2181(phase=1, state=4) 并于回城就绪时经 LocalSystemMailCommand(PreferDirectBag=true) 幂等投递；中途 C1735 或多人 C1991 全员同意放弃投票 (首票推 N2182+N2183(0)，任一拒绝推 N2183(2) 不重置，全员同意推 N2183(1)) 全队重置 N2181(phase=-1, state=6)。",
+      "pitfalls": "1) GB-2 伊甸泰特 (400001392 / map 400004387) 非阻塞红线：5 只地图边界外机制分身 407003281..407003285 在 LocalDungeonCatalog.cs 中保留下发供渲染交互，但强制置 BlocksRoom=false，客户端击杀本体 407003280 即清房开门，避免死锁；2) N2248 (0x15dfbd0) 会读取管理器 +0x3e..+0x4a 的 partProgress[0..3] 计数联动，必须同步更新 4 领主进度；3) C1987 / C1989 / C2036 / C2062 / C1991 在客户端均无 ACK handler，严禁回发 ACK；4) C1987(45B)、C1988(17B)、C1989(17B)、C1991(18B)、C2036(14B) 均带 13B WriteStruct 栈垃圾头，需经 Client110PacketCodec.TrimKnownC2SPadding 精确裁剪并跳过前 13B；5) C72 首包 ChoicePreview 绝不能提前触发阶段切换，必须由 HasDungeonTrulyExited 放过；6) C1735 仅在 M1 半团本活跃时拦截，非活跃态必须透传给 LocalOculusModule 保护 100 级洞察之眼。",
+      "related_opcodes": [
+        "C1986",
+        "ACK1986",
+        "C1987",
+        "C1988",
+        "ACK1988",
+        "C1989",
+        "C1990",
+        "ACK1990",
+        "C1991",
+        "C2036",
+        "C2062",
+        "C1735",
+        "N2181",
+        "N2182",
+        "N2183",
+        "N2244",
+        "N2248"
+      ],
+      "related_rvas": [
+        "0x15e38b0",
+        "0x15df530",
+        "0x15dfe00",
+        "0x15e5e60",
+        "0x15e55a0",
+        "0x15e60e0",
+        "0x15dfa70",
+        "0x15dfbd0",
+        "0x3c3e30",
+        "0xd2df40"
+      ],
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / LocalDungeonCatalog.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x15e5e60, 0x15e55a0, 0x15e60e0, 0x15dfbd0"
+    },
+    {
+      "flow_id": "flow_dcod_twilight_wcv_solidaris",
+      "domain": "advanced_dungeon",
+      "title": "毁坏的寂静城 / 贵族机要：暮色 / 白云溪谷 / 索利达里斯半团本闭环",
+      "sequence_summary": "1) 毁坏的寂静城 (Gate 328, 100002627)：C2007 -> ACK2007 + N2192(state=1->2)；图内 C2008(拾取属性 21B)/C2009(使用属性 1B) 更新 5 个属性槽并推 N2192；通关退图推 N2192(state=3)；2) 贵族机要：暮色 (Town 137 Area 1, Gate 346, 100003315)：C2083 -> ACK2083 + N2325(212B, 6x3 网格 4 领主+Boss, state=1->2)；通关退图置 5 节点 Cleared=1 并推 N2325(state=3)；3) 白云溪谷 (Town 168 Area 5, Gate 356, 100003312)：C2129 -> ACK2129 + N2422(90B, state=1->2)；击杀上报 C2130(93B) -> ACK2130 + N2422(progressScore<=750) + N2423(30B 任务进度)；通关退图推 N2422(state=3)；4) 索利达里斯 (Town 168 Area 7, Gate 357, 100003318)：C2131 -> ACK2131 + N2424(483B, state=1->2)；使用船体 Buff C2132(1B) -> ACK2132(5B, 含 u32 buffIndex) + N2424；通关退图推 N2424(state=3)。",
+      "pitfalls": "1) C2009 与 C2132 为纯 1B WriteU8（无 13B 栈头），与同域其他带 13B 栈头的 WriteStruct 包不同，切勿误切偏移；2) 贵族机要：暮色 (100003315) 中博尔特MX-3 (map 100008790) 仅击杀核心主体 109015863 即清房（忽略地图外 10 只分身 109015864），破坏之王后 (map 100008800) 仅击杀主体 109015855 即通关（忽略 3 个外置部件），且支持 C42 与 C72 两条退图路径触发 N2325(state=3)；3) 寂静城 DNF.exe 实有注册 ACK2008(0x1402dc0)/ACK2009(0x1402dd0) 及 N2193..N2195，当前服务端仅推 N2192 即可驱动 UI。",
+      "related_opcodes": [
+        "C2007",
+        "ACK2007",
+        "C2008",
+        "C2009",
+        "N2192",
+        "C2083",
+        "ACK2083",
+        "N2325",
+        "C2129",
+        "ACK2129",
+        "C2130",
+        "ACK2130",
+        "N2422",
+        "N2423",
+        "C2131",
+        "ACK2131",
+        "C2132",
+        "ACK2132",
+        "N2424"
+      ],
+      "related_rvas": [
+        "0x1402e80",
+        "0xe56440",
+        "0x597e880",
+        "0x597e8b0",
+        "0xe6d200",
+        "0xe6d0a0"
+      ],
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / Client110AdvancedAndNoblesseTests.cs"
+    },
+    {
+      "flow_id": "flow_codename_gaebolg_ch88",
+      "domain": "advanced_dungeon",
+      "title": "代号：盖波加（频道 88）国服全流程：真卡池/电梯 C2061 跨区/F4 四面本体与 C1645 结算闭环",
+      "sequence_summary": "1) 进频道 88 (Town 170, Gate 355，允许原生 C12 建队) 经 C4/C35/C36/C120/C143 推送 130B N2361（默认 stage=-1, state=7, diff=4, stageDiffs=[5,5,5,5], advices=[-1,-1,-1], securityDevices12=[-1×12]），并同步 N537(3/3) + 全量合并 N1734(1/1)；2) 开战 C2097 -> 全队广播 N2361(stage=0, state=6, diff=4) 触发客户端自动发 C2098(action=1, val=-1) 弹难度窗 -> 回 ACK2098(isConfirmed=0, timer=30s) -> 玩家点确认 C2098(action=2, diff 0..3) -> 保存难度、激活真实安全装置 (池 {0,1,3..11,13}，diff 0/1->1个, 2->2个, 3->3个)、置 state=2 并回 ACK2098(isConfirmed=1) 关窗；3) 进 F1~F3 (100003322..3324) 打完领主进电梯间 (100008831/100008834/100008837, cleardummy 109015735)：F1~F4 全部纳入 IsClient110LegionClearRewardDungeon 彻底抑制普通 N34/N35 黑牌；客户端进电梯自动发 C2099(1) -> 从 PVF 真实池 1..36 按品级权重与战神排斥规则抽 3 张互异卡回 ACK2099(flag=0, timer=30s) -> C2099(2) 高亮预选不提交 -> C2099(3) 确认落库并回 flag=1 关窗；电梯内可选 C2098(4)->C2098(2) 变更下一区难度（最多 3 次，绝不提前切图）；4) 踩上电梯传送光柱发 C2061 (由 Client110BakalRaidModule 在非巴卡尔语境透传至 Client110AdvancedDungeonModule)：幂等累计前层真实评分 (F1~F3: [100,130,160,200])，推进 stage++，强制 StartRoomOverride=null 并按双端一致规则映射 F4 难度 (diff 0->0, 1->1, 2->3, 3->4 使 3/4 阶段双端统一加载 Maze 1，跨入 F4 时清零 GaeBolgHerzCleared)，按 ACK2061([1]) -> N2361 -> N27 -> SendEntryCoreAsync 送全队进入下一区域；若中途回等候区重进，频道 88 拦截 C15/C16 自动将入口 100003322 重映射到当前阶段；5) F4 (100003325)：1/2 阶段 (Maze 0, Boss 房 map 100008839) 放行赫兹 (109015883) e13/e14 ACT [DESTROY] 的 owner=FFFF 上报直接通关；3/4 阶段 (Maze 1, 4x2 盖波加四面本体，[movable even boss die] 1) 先于 (0,0) map 100008824 击杀赫兹 (109015883，e15 [DESTROY] owner=FFFF 上报进入 DeadActors 且 DungeonCleared=false)，服务端立即幂等置 GaeBolgHerzCleared=true 并向全队广播 N2361(stage=3, state=2, +0x35=1)，客户端 0xa95ea0->0xa84440 置位 c:is_cleared_herz=1 并切换 Boss 血条至 109015728..731，驱动 phase_die_02/loop.act 唤醒 3Phase 盖波加本体 (109015730)（未通关撤退保活 +0x35=1，重进 F4 直接跳过赫兹）；随后支持在侧面/背面空房 (1,0)/(2,0)/(3,0) 跨房击杀 (0,0) 的 109015730 或由 Final_ClearDummy (109015736) owner=FFFF [DESTROY] 自毁通关（CombatExecutor / LocalBattlePassCombatProof / SettlementRules 全部跨房同步放行）；通关瞬间幂等加 F4 真实分 ([100,260,420,500])、按动态字节预算编码 N2362 并向全队广播 N2362 + N2361(stage=3, state=3, subState=1, +0x35=1) 播胜利演出 -> 客户端自动发 C1645(1) -> 服务端转 state=5, subState=1、补发 N2362、安全送全队回等候区 (Town 170 Area 2 600,200) 保活 0x22e 结算面板并投递能量核心 (10341835) 与超导礼盒 (10341839)，离场/重置清零 GaeBolgHerzCleared=false。",
+      "pitfalls": "1) C2099 支援卡致命坑：假 ID [1001..1003] 查表失败全屏显示 getStr(-1)==none，且 paramB(+25) 为 0 显示 0 秒；必须用 PVF 真实 ID 1..36 + 30s 倒计时，且仅 action=3 才落库关窗；2) F1~F3 黑牌翻牌与循环第 1 区致命坑：100003322..3324 电梯间 cleardummy 触发 C46，漏加 IsClient110LegionClearRewardDungeon 会弹 4 张黑牌与“再次挑战”；跨区传送由 WarpObject 发 C2061(6坐标全0)，必须强制 StartRoomOverride=null 防止 F3 落入 (0,0) 空白格、F4 跳过起始房，且频道 88 需放行 DirectMoveReplaceActive 并对等候区 C15/C16 重映射当前 stage；3) F4 阶段不结算/无翻牌 8 大坑：① N2362 固定 PacketWriter(64) 在 2 件奖励 (71B, score>=600) 或多人满队必抛 Field writer budget exceeded，必须动态预算；② F4 3 阶段 (diff=2) 必须映射有效副本难度 3 让双端一致加载 Maze 1；③ 四面跨房击杀 (1,0)/(2,0)/(3,0) 需在 CombatExecutor、BattlePassCombatProof、SettlementRules 三端同时解析回 (0,0) 并放行 Client110CoreBossCleared，同时 F4 1/2 阶段 (Maze 0, map 100008839) 击杀赫兹 (109015883) 也须命中 Client110CoreBossCleared；④ 赫兹 (109015883，含 Maze 1 map 100008824 与 Maze 0 map 100008839) 及 Final_ClearDummy (109015736) 的 ACT [DESTROY] 零行上报均带 owner=FFFF，必须精准绑定 unattributed 并同步回放校验；⑤ F4 通关必须发 N2361(state=3, subState=1) 触发 C1645(1) 再先切等候区 Area/Town(170,2) 后推 N2361(state=5, subState=1)+N2362，且必须在等候区落地 C35/C120/C143 时对 GaeBolgF4Cleared&&GaeBolgState==5 按角色幂等补发一次 N2362（0xa94db0 仅对已打开的 0x22e 切 mode=4）；⑥ 若 F4 通关后玩家未走 C1645 直接发 C42/C72 退图，须推进至 state=5, subState=1 并补发 N2362，严禁立刻 Reset 发 state=7 导致 0xa94e4e 秒关 0x22e；⑦ F4 3/4 阶段打完赫兹 (109015883) 后全 PVF 对 c:is_cleared_herz 只读不写，必须由服务端捕获赫兹死亡并立即向全队广播 N2361[+0x35]=1（写入 [mgr+0x144] -> 0xa84440 -> c:is_cleared_herz=1），否则 phase_die_02 趴地 15s 后自毁、盖波加本体 (109015730) 永不苏醒且血条消失彻底卡死。",
+      "related_opcodes": [
+        "C2097",
+        "ACK2097",
+        "C2098",
+        "ACK2098",
+        "C2099",
+        "ACK2099",
+        "C2061",
+        "ACK2061",
+        "C1645",
+        "N2361",
+        "N2362",
+        "C15",
+        "C16",
+        "C39",
+        "C46",
+        "C42",
+        "C72"
+      ],
+      "related_rvas": [
+        "0xa9dac0",
+        "0xa9d940",
+        "0xa9cef0",
+        "0xa9da00",
+        "0xa9d010",
+        "0xa94400",
+        "0xa9d7c0",
+        "0xa95ea0",
+        "0xa92f00",
+        "0xa84440",
+        "0xa83730",
+        "0xa955f0",
+        "0xa9d1a0",
+        "0xe60410",
+        "0xa93650",
+        "0xa93790",
+        "0xa93920",
+        "0xa94e00",
+        "0x1906fa0"
+      ],
+      "verified_source": "Client110AdvancedDungeonPackets.cs / Client110AdvancedDungeonModule.cs / LocalDungeonCombat.Executor.cs / LocalDungeonCombat.Rules.cs / LocalBattlePassCombatProof.cs / LocalDungeonSettlement.Rules.cs / Client110DungeonModule.Settlement.cs / Client110DungeonModule.Flow.cs / codenamegaebolg.cos / Script.pvf herz_1+phase_die_02 / DNF.exe 0xa95ea0, 0xa92f00, 0xa84440, 0xa83730, 0xa955f0, 0xe60410, 0xa94e00, 0x1906fa0"
+    },
+    {
+      "flow_id": "flow_noblesse_code_ch80_board",
+      "domain": "advanced_dungeon",
+      "title": "原版贵族机要（频道 80）4 角色编成、48 格棋盘与战利品分配闭环",
+      "sequence_summary": "1) 进频道 80 (Town 141, Gate 325) C4/C120/C143 推 N2184(自动预填当前角色至 Team 0，点亮 [mgr+0xad0]=1) + N2185(state=4)；玩家可发 C1992 保存 10×4 编队、C1993 刷新角色快照；2) C1994(diff 0..2) 建房 -> ACK1994 + N2184 + N1382(单人出战绑定 ActiveSquadMap[0]) + N2187 + N2185 + 传至等待区 Town 141 Area 2 (25, 218)；等待区内可 C1995 改难度；3) C1996 开局生成 48 格棋盘（Area 0 起点、8/20/31/43 阶段领主、46 固定回血事件、47 最终女王 400001978），直接设 RoomState=1(PLAYING)，按 ACK1996 -> N1382 -> N2187 -> N2186(48格) -> N2185(state=1) -> 补发 N2186 下发；4) 棋盘推进：C1998 校验邻接表移动（存活回 HP+3%/MP+5%，不发 N23/N24）；C1999 侦察返回 13B ACK；C2000 防重入执行事件（回血/复活/减CD->N2188/Buff/宝箱/传送）或查 35 图映射表回 ACK2000(area,-1,member) 并自动拉入对应 .dgn 副本（战斗内接受 C2001/C2005 血蓝与部位同步）；5) Area 47 最终 Boss 破坏之王后 (400001978) 通关退图 (C42/C72) -> 严格先发 N2189(1) 再发 N2184 + N2185(state=2) -> C2003 跳动画进 state=3 -> C2006 查成员背包(N2191) -> C2004 提交 12 槽分配 -> 投递「贵族机要战利品奖励」系统邮件 -> N2184 + N2185(state=4) -> 传回大厅 Area 1。",
+      "pitfalls": "1) 棋盘全程必须留在 Town 141 Area 2（0x15d5120 硬校验），绝不可按格号误切 Area 3..50；2) N1382 (0x32c6bd0 -> 0x4a47dc0 ActiveSquadMap[0]) 是棋盘覆层实例化 (0x15d7430)、点击移动 (0x15da1e0) 与节点交互 (0x15d6da0) 的硬前提，缺包必卡死；3) 终局胜利或放弃时 N2189 必须严格早于 N2185(state=2/4) 下发；4) 35 张棋盘副本含特殊清场规则：普通格 400001991 全清 18 只 Type0 怪即通关；任务格 400002003 清可见阻塞怪（忽略地图外 DummyBoss 407003980 / Sniper 407004030）即通关；博尔特MX-3 (400001974) 杀本体 407003975、破坏之王后 (400001978) 杀主体 407003785 即通关；5) 起点格 (area=0) 与已通关格 (IsCleared!=0) 必须拒绝 C2000 (err=7) 防止误拉最终 Boss 或刷奖励；C2005 无客户端 ACK handler 严禁回 ACK。",
+      "related_opcodes": [
+        "C1992",
+        "C1993",
+        "C1994",
+        "C1995",
+        "C1996",
+        "C1997",
+        "C1998",
+        "C1999",
+        "C2000",
+        "C2001",
+        "C2002",
+        "C2003",
+        "C2004",
+        "C2005",
+        "C2006",
+        "N1382",
+        "N2184",
+        "N2185",
+        "N2186",
+        "N2187",
+        "N2188",
+        "N2189",
+        "N2191"
+      ],
+      "related_rvas": [
+        "0x15d0bc0",
+        "0x32c6bd0",
+        "0x4a47dc0",
+        "0x15d5120",
+        "0x15d5690",
+        "0x15d7430",
+        "0x15da1e0",
+        "0x15d6da0",
+        "0x15dac00"
+      ],
+      "verified_source": "Client110NoblesseCodePackets.cs / Client110NoblesseCodeModule.cs / Client110AdvancedAndNoblesseTests.cs"
+    },
+    {
+      "flow_id": "flow_noblesse_post_exit_c35_refresh",
+      "domain": "advanced_dungeon",
+      "title": "贵族机要战斗退图回城覆层刷新铁律（首条 C35 的 N2185(5)->(1/2) 机制）",
+      "sequence_summary": "1) 贵族机要 34 张棋盘副本在 PVF 带 [direct eplp on clear dungeon]，通关后客户端可能走 C42 或 C72 回城；服务端首先通过 HasDungeonTrulyExited 放过首条 C72 ChoicePreview 预览包，仅在真正退出副本时标记 IsCleared=1、追加战利品并置 PendingTownBoardRefresh=true；2) 退图即时响应：不重复双发已在 Area 2 的 N23/N24，依次发送 N1382 -> N2187 -> N2186 -> (若终局胜利发 N2189(1) + N2184 + N2185(2)；若普通格发 N2184 + N2185(1) + N2186)；3) 客户端加载完毕切回 TownScene (GetCurrentSceneType()==1) 后发出首条 C35 城镇移动包 -> 服务端消费一次 PendingTownBoardRefresh（后续 C35 零重复），按 N1382 -> N2187 -> N2186 -> [N2189(1)] -> N2184 -> N2185(state=5) -> N2185(state=1/2) -> [N2186] 强刷覆层与开门解锁。",
+      "pitfalls": "1) 脱壳实证两大根因：C42/C72 退图包到达瞬间客户端仍处于 SCENE_DUNGEON(3)，导致 N2186 (0x15ce728) 跳过 0x15d4900（无法解锁 3 扇传送门与删旧怪物桩）；且 N2185 (0x15dac34) 在 RoomState==newState 时直接短路，未重新执行 0x15d7430 OverlaySetup；2) 精妙解法：0x15dac40..0x15dac64 中 state=5 仅写 [rcx+0x438]=5 后零动画零副作用返回，因此先发 N2185(5) 破除同态短路，紧跟发 N2185(1 或 2) 强制触发 OverlaySetup，随后在 SCENE_TOWN 下发的 N2186 即可完美解锁传送门与清除旧怪物桩；3) 严格保证 PendingTownBoardRefresh 仅被首条 C35 消费一次，普通城镇走动 C35 绝不重发 N2184/N2185/N2186。",
+      "related_opcodes": [
+        "C42",
+        "C72",
+        "C35",
+        "N1382",
+        "N2184",
+        "N2185",
+        "N2186",
+        "N2187",
+        "N2189"
+      ],
+      "related_rvas": [
+        "0x15ce570",
+        "0x15d4900",
+        "0x15dac00",
+        "0x15d7430",
+        "0x15d5690"
+      ],
+      "verified_source": "Client110NoblesseCodeModule.cs / Client110AdvancedAndNoblesseTests.cs / DNF.exe 0x15ce728 / 0x15dac34..0x15dac64"
+    },
+    {
+      "flow_id": "flow_advanced_settlement_counts_arbitrator",
+      "domain": "advanced_dungeon",
+      "title": "高级地下城结算抑制、N537+N1734 次数联动、特殊频道目录与均衡仲裁者天平机制",
+      "sequence_summary": "1) 结算抑制：全部 110CN 高级本与贵族机要在 LocalDungeonCatalog.AdvancedDungeons.cs 中设 DisableClearReward=true（保留怪物地面掉落与领主保底 105 史诗，但走 SettlementWithoutCardsN35 不出普通翻牌）；代号：盖波加 F1~F4 (100003322..100003325) 全部加入 IsClient110LegionClearRewardDungeon，彻底抑制 F1~F3 电梯间黑牌翻牌并防止覆盖 F4 的 N2362；2) 入场/奖励次数同步：进入普通城镇或特殊频道 72/73/80/88 时，Client110DungeonModule.ProjectSpecialRewardEntryAsync 逐条下发 N537 (6B, g_DungeonMgr+0xfee8) 并全量合并一次下发 N1734 (1+5*n B，保留原有黑鸦等行同时合并 8 个高级本/盖波加/贵族机要条目)；3) 频道与门路由：频道 80(贵族机要, Town 141 Areas 0..50, Gate 325)、频道 88(代号：盖波加, Town 170, Gate 355, 允许 C12 建队)、频道 87(未知之森, Town 183) 仅在 Client110Bridge 模式发布于 22 频道目录内（<=32 频道上限，100 级零回归）；普通频道高级本由 Client110AdvancedDungeonGateByDungeon/TownArea 精准映射 Gate 323/328/340/346/350/356/357；4) 均衡仲裁者 (Town 174, Gate 350, 100003305)：支持 4 套随机迷宫 (Maze 0..3) 与 hellparty.etc 挂接（Phase1 领主 Type0 + Phase2 109016039 天平假人 Type3，打完小怪绝不提前通关），通关按 LocalArbitratorGaugeRules 推进天平 (+5..8，满 100 必出 SSR(6) 彩光并扣 100，上限 200) 并通过 N2441 同步。",
+      "pitfalls": "1) N1734 是客户端全量覆盖表 (0x1b35520)，任何模块绝不能分拆多次下发局部 N1734，否则后者会抹除前者；2) 均衡仲裁者 100003305 必须由 HellPhase=2 的天平假人 109016039(Type=3) 决定通关，严禁套用无 Boss 全清场规则导致未见天平就提前通关；3) 110CN 频道总数受客户端目录上限 32 约束，当前精确发布 22 频道（主 19 + 21 额外端口），100 级模式严格隐藏 80/88 等 110 频道。",
+      "related_opcodes": [
+        "N537",
+        "N1734",
+        "N34",
+        "N35",
+        "N2362",
+        "N2441",
+        "N2470"
+      ],
+      "related_rvas": [
+        "0x1d4df0",
+        "0x204e60",
+        "0xa9d1a0"
+      ],
+      "verified_source": "LocalDungeonCatalog.AdvancedDungeons.cs / LocalArbitratorGauge.cs / LocalSpecialChannelRules.cs / Client110DungeonModule.Settlement.cs / Client110DungeonModule.TownAndMechanics.cs / Client110EntrySyncPipeline.cs"
+    }
+  ]
+}

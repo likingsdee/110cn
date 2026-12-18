@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>DNF100.CloudLauncher</RootNamespace>
+    <AssemblyName>DNF100CloudLauncher</AssemblyName>
+    <ApplicationIcon>Assets/launcher.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <CETCompat>false</CETCompat>
+    <Version>0.2.10</Version>
+    <Product>DNF100 云服登录器</Product>
+    <Description>DNF100 玩家登录器</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;artifacts/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../ClientTools/Launcher/ClientStartupTimeouts.cs" Link="ClientStartupTimeouts.cs" />
+    <Compile Include="../Updates/*.cs" Link="Updates/%(Filename)%(Extension)" />
+    <Resource Include="Assets/launcher.ico" />
+    <EmbeddedResource Include="PlayerUpdateLog.json" LogicalName="PlayerUpdateLog.json" />
+    <Resource Include="artifacts/ClientAssets/winbg.png" Link="Assets/Native/winbg.png" />
+    <Resource Include="artifacts/ClientAssets/gamerole.png" Link="Assets/Native/gamerole.png" />
+    <Resource Include="artifacts/ClientAssets/aside-bg.png" Link="Assets/Native/aside-bg.png" />
+    <Resource Include="artifacts/ClientAssets/btn-lg.png" Link="Assets/Native/btn-lg.png" />
+    <Resource Include="artifacts/ClientAssets/btn-login.png" Link="Assets/Native/btn-login.png" />
+    <Resource Include="artifacts/ClientAssets/dnf-logo.png" Link="Assets/Native/dnf-logo.png" />
+    <Resource Include="artifacts/ClientAssets/window-controls.png" Link="Assets/Native/window-controls.png" />
+  </ItemGroup>
+  <Target Name="CheckNativeClientAssets" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('artifacts/ClientAssets/%(Resource.Filename)%(Resource.Extension)') And '%(Resource.Link)' != ''"
+           Text="Missing native 100 client UI asset %(Resource.Filename)%(Resource.Extension). Run powershell -NoProfile -ExecutionPolicy Bypass -File CloudLauncher/UI/Prepare-ClientAssets.ps1 -ClientDirectory &quot;&lt;full client directory&gt;&quot; from the repository root, or use CloudLauncher/Build.ps1." />
+  </Target>
+</Project>

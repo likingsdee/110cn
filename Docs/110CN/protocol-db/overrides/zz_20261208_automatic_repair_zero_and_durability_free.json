@@ -1,0 +1,26 @@
+{
+  "functions": [
+    {
+      "rva": "0x4374ba0",
+      "name": "CharacterService_AutomaticRepairRequest",
+      "class_or_module": "character service slot6 sender",
+      "domain": "inventory_assets",
+      "summary_cn": "C23契约自动修理发送器：服务对象+0x67须非零、+0x4须无pending；有符号次数+0x7d必须小于U8上限+0x6b。04374C1B..04374C88依次写opcode23、list0、slotFFFF、sourceFFFF、mode1、quick0并发送。磨损结果调用方03F8BA24仅在当前耐久为0时继续，03F8BA57调用本函数；已确认0阈值，未发现耐久7或10时触发的依据。",
+      "related_opcodes": ["C23", "ACK23", "C48", "ACK897"],
+      "key_offsets": "04374BA6:83796700; 04374BB3:83790400; 04374C06:0FB64B6B; 04374C0A:0FBE437D; 04374C0E:3BC1; 04374C10:0F8E9C000000; 03F8BA24:83781400; 03F8BA28:7537; 03F8BA57:E844913E00",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B, ImageBase0x140000000; 2026-12-08 Capstone5.0.7/pefile2024.8.26定向原字节核对；REA既有配置入口不可用，无新Ghidra结果。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_automatic_repair_zero_trigger_and_durability_free_exclusion",
+      "domain": "inventory_assets",
+      "title": "契约自动修理仍以有效装备0耐久触发，历史免耐久装备不能阻断整笔修理",
+      "sequence_summary": "原生磨损结果在03F8BA24检查当前耐久==0，03F8BA57调用04374BA0发送C23=00FFFFFFFF010000；服务端按独立slot6期限及每角色每日6次规则核对，成功一次修复全部有资格的损坏背包／穿戴装备并原子保存一次额度。DurabilityFreeEquipment（含原生title13）的历史0/45不作为触发或目标，保留UID及旧值；真实装备FindRepair缺失仍整笔拒绝。110按需预热位于共享LocalCommerceCatalog.FindRepair，自动入口使用同一正式目录，不另加重复预热。",
+      "pitfalls": "7/48及背包单件0耐久不构成免费触发；霸王／达人／成长／晶之契约不等于自动修理slot6。2026-12-08T11:02之后的现场仅观察到11:11:33及11:14:58两次mode0手动全修成功，未观察自动mode1请求，不能据此宣称已复现自动触发失败或客户端修复验收通过。不能删除权益、限次、资源或事务失败校验来制造成功。",
+      "related_opcodes": ["C23", "ACK23", "C48", "ACK897", "N13", "N14"],
+      "related_rvas": ["0x4374ba0", "0x3f8ba24", "0x3f8ba57", "0x4374165"],
+      "verified_source": "匹配DNF.exe原字节与2026-12-08T11:02之后实际帧交叉核对；LocalAutomaticRepairRules/Program.Executors/LocalCommerceCatalog.FindRepair正式调用链；AutomaticRepairTests独立合成规则及MySQL事务回归；客户端UI NOT_OBSERVED。"
+    }
+  ]
+}

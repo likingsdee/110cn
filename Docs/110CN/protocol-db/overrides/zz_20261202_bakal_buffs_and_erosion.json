@@ -1,0 +1,129 @@
+{
+  "domain": "bakal_legion",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 578,
+      "domain": "bakal_legion",
+      "name_cn": "110CN 攻坚队信息与成员变更通知（含消灭领主 Raw40/Raw7A 与正殿蚕食 Pairs）",
+      "name_en": "N578_RaidChanged110",
+      "server_status": "implemented",
+      "server_handler": "Client110BakalRaidPackets.cs::RaidChanged110Members / Client110BakalRaidModule.Coordinator.WireAndModels.cs::BuildMember110",
+      "client_rvas": ["0x39a8190", "0x39a3830", "0x39a39e0", "0x39a3f40", "0x11f8eb8", "0x120a500", "0x120a996", "0x3dab127"],
+      "wire_format": "U32(raidId) + U32(action): 0=Metadata110+U8(count)+count*Member110; 1=移除; 2=Metadata110; 3=U8(count)+count*Member110; 4=8*U8; 其中 Member110 内 Prefix.Raw40(1B U8 -> RaidMember+0x40) 与 Status.Raw7A(2B U16 -> RaidMember+0x7a) 承载个人消灭领主数，Pairs = U32(pairCount) + pairCount*{U32(retryGroup), U32(expireUnixSec)} 写入 RaidMember+0x80/+0x88",
+      "notes": "DNF.exe 0x39a3aef/0x3dab127、0x39a3c8b/0x120a996/0x11f9050 与 0x39a3c9d/0x11f8eb8/0x120a500 实证：1) Prefix.Raw40 驱动攻坚队信息弹窗“消灭领主 X/2”（<2 标红），Status.Raw7A 驱动巴卡尔大地图成员列表最小通关数达标着色，击破非走廊领主副本后必须递增 ClearedDungeonCount 并广播 N578(action=3)；2) Member110.Pairs 承载巴卡尔正殿(100003149)的 [RETRY TIME GROUP]=1 侵蚀/蚕食再入场冷却到期时间戳(普通 300s / 困难 480s)，所有离殿路径(C2073/C72/C42/600s超时/确保退路/直接 C2061 走门离殿)均须更新并广播 N578(action=3)；3) 战败或撤团返回招募态时必须清零 ClearedDungeonCount 与 PalaceRetryAvailableUnixSec 并广播 N578(action=3)。",
+      "verified_source": "110CN DNF.exe RVA 0x39a39e0/0x39a3aef/0x39a3c8b/0x39a3c9d/0x3dab127/0x11f8eb8/0x11f9050/0x120a500/0x120a996 + Script.pvf bakal.etc [MINIMAL DUNGEON CLEAR COUNT]/[MEMBER RETRY TIME]/[RETRY TIME GROUP] + Client110BakalRaidModule*.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2293,
+      "domain": "bakal_legion",
+      "name_cn": "巴卡尔三小队大地图位置、剩余复活币与 Buff 槽同步",
+      "name_en": "N2293_BakalRaidPartyInfo",
+      "server_status": "implemented",
+      "server_handler": "Client110BakalRaidPackets.cs::BakalPartyInfoN2293",
+      "client_rvas": ["0x39a4d90", "0x11f4530", "0x11f49be", "0x11f4c7f", "0x11f4e0c", "0xe76270", "0xe78ff0", "0xe7aad0"],
+      "wire_format": "U8(count) + count * { U32(partyIndex: 1..3) + U32(currentLocation: 1..54) + U32(remainingReviveCoins) + Array[20] of { U32(buffId: 0..24, 0x19=NONE), U32(expireUnixSec) } }",
+      "notes": "纠正旧版错位记录：客户端全线 BuffId 枚举为 0..4=5项指挥官支援（0=高贵的义务60s, 1=权宜之计0s/+3币, 2=悲壮的一步30s/+20%伤, 3=天界之祈愿10s无敌, 4=确保退路0s免惩罚回营）, 5..24=20项怪物Buff（5..7邪/冰/狂免疫720s, 8..10增伤360s, 11贤龙全免疫300s, 12防御360s, 13CD360s, 14药水0s, 15随机支援0s, 16..18困难6m免疫, 19..21困难4m免疫, 22..24困难强效增伤）, 25(0x19)=NONE。瞬发型(1/4/14/15, Duration=0)不写入持续 Buff 槽；RaidBuffAddCoin(1) 对齐 bakalbuff.cos [SERVER VALUE] 3 给本小队复活币上限 +3。",
+      "verified_source": "110CN DNF.exe RVA 0xe76270/0xe78ff0/0xe7aad0/0x11f4530 + Script.pvf ClientBakalResourceScript.cos / bakalbuff.cos + Client110BakalRaidPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2296,
+      "domain": "bakal_legion",
+      "name_cn": "巴卡尔 5 项指挥官支援库存与激活同步",
+      "name_en": "N2296_BakalConsumableAndBuffSync",
+      "server_status": "implemented",
+      "server_handler": "Client110BakalRaidPackets.cs::BakalConsumableSyncN2296",
+      "client_rvas": ["0x39a4cb0", "0x11f4060", "0xe79ba0", "0xe766f0"],
+      "wire_format": "U8(stock0..4: 分别对应指挥官支援 0..4) + U32(activeBuffId: 0..4 或 0x19=NONE) + U32(targetPartyIndex: 1..3) [13B]",
+      "notes": "纠正旧版错位记录：5 个槽位严格对应 0=RaidBuffAllImmune(高贵的义务), 1=RaidBuffAddCoin(权宜之计), 2=RaidBuffAddDamage(悲壮的一步), 3=RaidBuffInvincible(天界之祈愿), 4=RaidBuffCampTeleport(确保退路)。开团初始仅槽位 4《确保退路》普通=1/困难=2（bakal.etc [ADD BAKAL RAID BUFF] 4 1/2）。0xe79ba0 校验 cmp edx, 4 -> ja 置 0x19，因此 activeBuffId 必须为 0..4（旧版错传 20..24 被全部丢弃）。纯库存刷新（击杀 AddRandomRaidBuff 增库存）与重连/开团快照的 activeBuffId 必须固定传 0x19(NONE)，否则 0x11f41bb 会重播上次支援特效。",
+      "verified_source": "110CN DNF.exe RVA 0x11f4060/0xe79ba0/0xe766f0 + Script.pvf bakal.etc / ClientBakalResourceScript.cos + Client110BakalRaidModule.Coordinator.Battle.cs"
+    },
+    {
+      "transport": "game",
+      "dir": "C2S",
+      "opcode": 2071,
+      "domain": "bakal_legion",
+      "name_cn": "使用巴卡尔指挥官支援（0..4）",
+      "name_en": "C2071_BakalUseSupportBuff",
+      "server_status": "implemented",
+      "server_handler": "Client110BakalRaidModule.Coordinator.Battle.cs::HandleUseBuffAsync",
+      "client_rvas": ["0x11fd44d", "0x11fab53", "0x11fd870", "0x11f3f50"],
+      "wire_format": "Bytes[13](未初始化栈头跳过) + U32(supportBuffId: 0..4) [17B]",
+      "notes": "0..3 直接由 0x11fd4e2 调 0x11fd870 发送；4(确保退路) 由 0x11fd405 校验在副本内后弹确认框 0x5f73bae，确认后 0x11fab53 发 C2071(4)。ACK2071(0x11f3f50)与 N2296(4)->0xe766f0(4) 仅清 3000ms 防抖锁并播蓝光传送动画，不会自发 C2073；服务端收到 C2071(4) 必须亲自将本小队全员免普通惩罚退出当前副本并传回主营地(Area=2/Loc=52)，且按原版“(无法阻止侵蚀效果)”在巴卡尔正殿照常记录侵蚀冷却并广播 N578。",
+      "verified_source": "110CN DNF.exe RVA 0x11fd400..0x11fd4f1 / 0x11fab20..0x11fab8c / 0x11fd870 / 0x11f3f50 / 0xe766f0 + Client110BakalRaidModule.Coordinator.Battle.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0xe79ba0",
+      "name": "BakalBuffController::OnActivateSupportBuff",
+      "domain": "bakal_legion",
+      "summary_cn": "N2296 激活本队指挥官支援回调：校验 buffId <= 4（cmp edx, 4; ja -> 置 0x19），写入 this+0x208；当 buffId == 1(加3复活币) 或 4(确保退路) 时立即调用 0xe766f0 播放瞬发动画（coin05.ani / BlueTeleportStart_00.ani）。",
+      "related_opcodes": ["N2296", "C2071"],
+      "key_offsets": "0xe79baf cmp edx,4; this+0x208=activeSupportBuffId",
+      "verified_source": "110CN DNF.exe RVA 0xe79ba0 / 0xe766f0 反汇编"
+    },
+    {
+      "rva": "0x11f8eb8",
+      "name": "BakalRaidManager::CheckPalaceMemberRetryErosion",
+      "domain": "bakal_legion",
+      "summary_cn": "巴卡尔正殿(100003149 / 0x5f5ed4d)入场侵蚀/蚕食拦截校验：遍历本小队 0..7 槽位成员，调 0x39b38b0 获取 RaidMember 后遍历 [member+0x88] 红黑树（由 N578 Pairs 写入）；若任一成员 expireUnixSec - nowUnixSec > 0，则调用 0x11f6a80 弹出 TRY ENTER DUNGEON NPC 提醒(<8::Bakal_CannotEnter>)并返回系统提示 0x5f73bc1 阻止进图。",
+      "related_opcodes": ["N578", "C2061", "N570"],
+      "key_offsets": "0x11f8eb8 cmp esi,0x5f5ed4d; member+0x88=retryTimeMap(node+0x1c=group, node+0x20=expireUnixSec)",
+      "verified_source": "110CN DNF.exe RVA 0x11f8d40..0x11f8fc8 / 0x39a3c9d..0x39a3d28 反汇编"
+    },
+    {
+      "rva": "0x11f6a80",
+      "name": "BakalRaidManager::ShowNpcDialog_TryEnterDungeon",
+      "domain": "bakal_legion",
+      "summary_cn": "巴卡尔 8 个原版 NPC 弹窗提醒入口之一（msgType=7 `TRY ENTER DUNGEON` -> `<8::Bakal_CannotEnter>`）。与 0x11fea70(`BAKAL ANGER` 6档业火)、0x11f5750、0x11f5ac0、0x11f5ed0、0x11f61d5、0x11f65d0、0x11fe0d0 相同，弹窗前硬校验 GetRaidSymbol(0x6b / 107) != 0（即 bakal.etc `[1PHASE INIT] = 1`）。",
+      "related_opcodes": ["N570", "N578"],
+      "key_offsets": "0x11f6af6 mov edx,0x6b; call 0x1439b45c0 (GetRaidSymbol)",
+      "verified_source": "110CN DNF.exe RVA 0x11f6a80 / 0x11fea70 / 0x11f5750..0x11fe0d0 + Script.pvf clientbakalnpcmessagescript.cos / bakal.etc"
+    },
+    {
+      "rva": "0x3dab127",
+      "name": "RaidInfoPopup::RenderMemberBossClearCount",
+      "domain": "bakal_legion",
+      "summary_cn": "攻坚队信息弹窗“消灭领主 X/2”渲染：调用 0x39b2650 获取 MinimalDungeonClearCount(2)，读取 [RaidMember+0x40]（N578 Prefix.Raw40 1B U8）按字符串 0x7afa(\"%d/%d\") 格式化，并在 0x3dab1d0 比较 [RaidMember+0x40] < 2 时标红。",
+      "related_opcodes": ["N578"],
+      "key_offsets": "RaidMember+0x40=ClearedDungeonCount(U8); 0x39a3aef 读取写入",
+      "verified_source": "110CN DNF.exe RVA 0x3dab0e9..0x3dab1e7 / 0x39a3aef..0x39a3b03 反汇编 + Client110BakalRaidModule.Coordinator.WireAndModels.cs"
+    },
+    {
+      "rva": "0x120a500",
+      "name": "BakalMapMemberRow::RenderRetryErosionAndClearStatus",
+      "domain": "bakal_legion",
+      "summary_cn": "巴卡尔大地图 12 人成员行渲染：1) 0x120a500 调 0x45eeb80(GetServerUnixTime) 计算 [node+0x20]-now 剩余秒数并按 0x5f5ed6f 渲染蚕食倒计时（红色 0xff0054ff，图标 0x87）；2) 0x120a996 读 [RaidMember+0x7a]（N578 Status.Raw7A 2B U16）经 0x11f9050 校验 >= MinimalDungeonClearCount(2) 控制达标着色。",
+      "related_opcodes": ["N578", "N1"],
+      "key_offsets": "RaidMember+0x7a=ClearedDungeonCount(U16); RaidMember+0x7c=RetreatPenalty(0x5f5ed6d); RaidMember+0x88=ErosionPairs(0x5f5ed6f); 0x45eeb80=GetServerUnixTime",
+      "verified_source": "110CN DNF.exe RVA 0x120a4ad..0x120a649 / 0x120a996..0x120a9ba / 0x11f9050 / 0x45eeb80 反汇编 + Script.pvf bakal.etc"
+    },
+    {
+      "rva": "0x11fb2b0",
+      "name": "BakalRaidManager::OnSymbolChanged",
+      "domain": "bakal_legion",
+      "summary_cn": "N570(0x39ac4d0)逐条解包无条件以 isChanged=1 调用。0x11fb2f2 调用 0x11fa4e0 播 .avi 过场（内部判 oldVal!=newVal 不重播），但 0x11fb2f7..0x11fb33f 查 this+0x1240 命中后直接调用 0x11f5ac0(msgType=5 NPC 对话提醒)，完全不判 oldVal!=newVal 且无已播去重。服务端战斗中 N570 必须仅广播增量变更键值（不可每秒全量重发），且开团全量 N570 须将 Symbol 107([1PHASE INIT]=1) 置于末尾。",
+      "related_opcodes": ["N570"],
+      "key_offsets": "0x39ac7b7 isChanged=1; this+0x1240=msgType5SymbolSet; 0x11fb33f call 0x11f5ac0; 0x11f5bcc GetRaidSymbol(0x6b)",
+      "verified_source": "110CN DNF.exe RVA 0x39ac4d0..0x39ac841 / 0x11fb2b0..0x11fb344 / 0x11f5ac0..0x11f5c00 反汇编 + Client110BakalRaidModule.Coordinator.WireAndModels.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_commander_supports_0_to_4_and_erosion_alert",
+      "domain": "bakal_legion",
+      "title": "巴卡尔 5 项指挥官支援 (0..4) 精确枚举、确保退路撤营与正殿蚕食/NPC 提醒全链路",
+      "sequence_summary": "1) 枚举对齐：0..4 为 5 项指挥官支援（0高贵的义务60s, 1权宜之计0s/+3币, 2悲壮的一步30s/+20%伤, 3天界之祈愿10s无敌, 4确保退路0s免惩罚回营），5..24 为 20 项怪物击杀 Buff，0x19(25) 为 NONE。\n2) 开团初始化：N570 必须同时下发 Symbol 107 ([1PHASE INIT]) = 1（解锁全部 8 处原版 NPC 弹窗提醒）与 Symbol 230 ([BAKAL PHASE]) = 0；N2296 初始仅槽位 4《确保退路》普通=1/困难=2，且 ActiveBuffId = 0x19。\n3) C2071(0..3)：扣库存，持续型(0/2/3)写 N2293，1号加3枚小队复活币不写僵尸槽，回 ACK2071 + N2296(buffId, partyIdx) + N2293 + N2297(2, partyIdx, buffId)。\n4) C2071(4) 确保退路：校验小队在副本内，扣库存并先广播 ACK2071 + N2296(4) + N2297(2, partyIdx, 4) 播蓝光与立绘，随后服务端直接将全队退图无惩罚传回主营地(Area=2/Loc=52)并广播 N2293；若原在未通关正殿，照常记录正殿侵蚀冷却并广播 N578(action=3)。\n5) 正殿蚕食同步：所有正殿离场路径(C2073/C42/600s超时/城镇同步/确保退路)记录 PalaceRetryAvailableUnixSec 后，通过 N578(action=3) Member110.Pairs=(1, expireUnixSec) 同步全团，驱动客户端侵蚀倒计时与再入场拦截提醒。",
+      "pitfalls": "1) 严禁按 bakalbuff.cos 文件文本顺序将怪物 Buff 编成 0..19、支援编成 20..24（不仅全表错位 5 位，且 3/4 颠倒，导致 5 项支援全部被 0xe79ba0 丢弃、三龙领域免疫 0xe78ff0 误判）；\n2) 严禁在击杀怪加库存或断线重连快照的 N2296 中传 raid.LastActiveBuffId，必须传 0x19(NONE) 防止重播上次特效；\n3) 严禁把 SymbolPhase1Init(107) 与 SymbolBakalPhase(230) 混用，缺 Symbol 107=1 会令全部 35 条原版 NPC 提醒静音；\n4) 确保退路(4) 不能清除正殿侵蚀冷却（原版明确“(无法阻止侵蚀效果)”）；\n5) 严禁在战斗中每秒狂暴/掉血/击杀时全量重发 N570：DNF.exe 0x11fb33f->0x11f5ac0 对 msgType=5 NPC 提醒不校验 oldVal!=newVal，全量重发会导致全部已满足条件的 NPC 提醒每秒反复播放；必须仅广播相对 LastPublishedSymbols 发生变更的增量键值，且开团全量 N570 须将 Symbol 107 排在末尾。",
+      "related_opcodes": ["N570", "N578", "C2061", "C2071", "C2073", "N2293", "N2294", "N2296", "N2297"],
+      "related_rvas": ["0x11f4060", "0xe79ba0", "0xe766f0", "0x11fd44d", "0x11f3f50", "0x39a3c9d", "0x11f8eb8", "0x11f6a80", "0x11fea70"],
+      "verified_source": "110CN DNF.exe 静态反汇编 + Script.pvf (bakal.etc/bakalbuff.cos/bakalmonster.cos/clientbakalresourcescript.cos/clientbakalnpcmessagescript.cos) + Client110BakalRaidPackets.cs / Client110BakalMonsterBuffCatalog.cs / Client110BakalRaidModule*.cs"
+    }
+  ]
+}

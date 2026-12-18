@@ -1,0 +1,124 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 680,
+      "name_cn": "通用活动领奖请求",
+      "name_en": "ENUM_CMDPACKET_EVENT_REWARD",
+      "domain": "events_misc",
+      "logical_len": "8+",
+      "client_rvas": [
+        "0x432fc20"
+      ],
+      "wire_layout": "I32 eventId + I32 param0（部分活动可扩展更长，前4B必为eventId）。云服实机捕获 eventId=389 (2023夏夜旅人, param0=0/18) 与 eventId=312 (param0=0/1)。",
+      "notes": "slot=8 LittleEndianXtea, bs=8B。未启用活动须通过 ACK680 7B 失败包安全拒绝。",
+      "verified_source": "110CN DNF.exe RVA 0x432fc20 + 云服 frames.jsonl 实机抓包 + Client110FestivalItemsPackets.cs",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EventReward680Handler",
+      "expects_ack": 1
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 680,
+      "name_cn": "通用活动领奖应答",
+      "name_en": "ENUM_CMDPACKET_EVENT_REWARD",
+      "domain": "events_misc",
+      "logical_len": "45 成功 / 7 失败（非对称红线）",
+      "client_rvas": [
+        "0x432fc20"
+      ],
+      "wire_layout": "客户端 0x14432fc58 在判 result(bl) 之前先读 I32 eventId。成功: U8(1) + I32(eventId) + 10*I32(values) = 45B；失败: U8(0) + U16(errorCode) + I32(eventId) = 7B。",
+      "notes": "非对称失败包红线：严禁发 3B [0, errLo, errHi]，否则读穿流。",
+      "verified_source": "110CN DNF.exe RVA 0x432fc20 反汇编实证 + Client110ActiveEventsFixTests",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EventReward680Handler"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1873,
+      "name_cn": "史诗学概论操作请求",
+      "name_en": "ENUM_CMDPACKET_EVENT_EPIC_THEORY_INTRODUCTION",
+      "domain": "events_misc",
+      "logical_len": "25（加密填充至32B）",
+      "client_rvas": [
+        "0x15affa0",
+        "0x15b0490",
+        "0x15b0b60",
+        "0x15b0bd0",
+        "0xf88990"
+      ],
+      "wire_layout": "跳过 13B 未初始化栈头 (+0..12)；+13 I32(action: 4=进度刷新, 5=打开面板查询, 6=关闭/状态刷新)，+17 I32(param1)，+21 I32(param2)。",
+      "notes": "slot=11 Khazad, bs=8B。云服实机抓包 23 帧均为 action=5。",
+      "verified_source": "110CN DNF.exe RVA 0x15b0490/0x15b0b60/0x15b0bd0 反汇编 + 云服 frames.jsonl 抓包",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EpicTheory1873Handler",
+      "expects_ack": 1
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1873,
+      "name_cn": "史诗学概论操作应答",
+      "name_en": "ENUM_CMDPACKET_EVENT_EPIC_THEORY_INTRODUCTION",
+      "domain": "events_misc",
+      "logical_len": "5 成功 / 3 失败",
+      "client_rvas": [
+        "0x15af920"
+      ],
+      "wire_layout": "成功: U8(1) + I32(result) = 5B；失败: U8(0) + U16(errorCode) = 3B。",
+      "verified_source": "110CN DNF.exe RVA 0x15af920 反汇编实证 + Client110ActiveEventsFixTests",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EpicTheory1873Handler"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2035,
+      "name_cn": "史诗学概论状态同步通知",
+      "name_en": "ENUM_NOTIPACKET_EVENT_EPIC_THEORY_INTRODUCTION_INFO",
+      "domain": "events_misc",
+      "logical_len": "361 (mapCount=0)",
+      "client_rvas": [
+        "0x15af950",
+        "0x15b0650"
+      ],
+      "wire_layout": "+0 U8(stageCount<=100), +1 I32(score), +5 byte[100](stageFlags), +105 I32(serverNowSec), +109 I32(misc), +113 byte[240](30*8B entries), +353 I32(mapCount=0), +357 I32(tailFlags)。收到后刷新 UI 0x595/0x596/0x88a/0x5b0/0x5b1。",
+      "notes": "slot=5 Skipjack, bs=8B。0x1415b08b8 读完 tailFlags 后无额外网络读流。",
+      "verified_source": "110CN DNF.exe RVA 0x15af950/0x15b0650/0x15b08aa 反汇编实证 + Client110ActiveEventsFixTests",
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.EpicTheory1873Handler"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "active_events_battlepass_return_rune_fix",
+      "domain": "events_misc",
+      "title": "110CN 战令 N108(2520)、回归 C1758、符文随机礼盒(490026329)与收集箱(#12/#13)闭环修复",
+      "sequence_summary": "1) 战令 2520: 110CN N108 须在主表携带 2520 并在尾段 EventParam 同时携带 2413(700/100ms 拍卖冷却) + 2520(battlePassEndsAt)，且军团/团本切频同步 N108 时不可冲掉 2520；2) 回归 C1758: 任务 203 领公会币需 CONVERT(p.state_json USING utf8mb4)，op=5(ReportWindowOpened) 须同时支持 target=201 与 222，且纯 UI 上报(op=5/7/10/13)不因非城镇态拒包；3) 符文随机礼盒 C27: 110CN 原版 etc/runesystem.etc 第 118 行 (0,12) 权重为 3333*3=9999，放行后全服 38 条规则与回归奖励 490026329 全部恢复；4) 收集箱开放 #10~#16，关闭 10 个零实现 2023 过期空壳活动并挂载 C680(7B非对称败包)与 C1873/N2035。",
+      "pitfalls": "1) ACK680 失败包严格 7B (U8+U16+I32 eventId)，发 3B 会读穿流；2) 110CN N108 切军团/巴卡尔频道会由 Client110LegionPreBakalModule 重发，必须透传 battlePassEndsAt 防止覆盖 2520；3) etc/runesystem.etc 权重 9999 仅限 Client110 放行，100 级保持严格 10000。",
+      "related_packets": [
+        "N108",
+        "C1758",
+        "C27",
+        "C1015",
+        "C680",
+        "ACK680",
+        "C1873",
+        "ACK1873",
+        "N2035"
+      ],
+      "related_rvas": [
+        "0x434e6f0",
+        "0x1d07f39",
+        "0x432fc20",
+        "0x15af920",
+        "0x15af950",
+        "0x15b0650"
+      ],
+      "verified_source": "DNF.exe 反汇编 + Script.pvf + 云服 frames.jsonl/events.jsonl + Client110ActiveEventsFixTests"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2014,
+      "domain": "dungeon_pve",
+      "name_cn": "艾尔文泪湖切层/回等候室传送请求",
+      "name_en": "ENUM_CMDPACKET_ELVENMERE_TELEPORT_MAP",
+      "logical_len": "25B (0x19, bs=16 -> 32B)",
+      "wire_format": "13B栈头 + U32(mode: 0=走近传送门进首层/下一战斗层, 1=收到N2201(0xFF)切state=2后结算回等候室) + U32(targetMapId) + U32(battleGroupType)",
+      "server_status": "implemented",
+      "server_handler": "Client110ElvenmereModule.TeleportHandler",
+      "client_rvas": ["0xebb1f0", "0xebd59a"],
+      "notes": "2026-12-10 DNF.exe 完整反汇编实证：mode=0 是进首层/下一战斗层（玩家走近传送门 109084535 距离<=130px 触发 0xebb17c..0xebb21c），服务端必须严格按「N2201(body[2]=targetFloor, 本层未领位保持0) -> N2202(109014526) -> ACK2014」顺序下发；mode=1 是收到 N2201(body[2]==0xFF) 切入结算态 state=2 后发的回等候室请求(0xebd581..0xebd59a)，服务端必须下发「N2202(109014527 FinalClearDummy) -> ACK2014」，供客户端回等候室后在 0xebb960 刷出 109014527、弹 0x214 结算窗并在关窗后于 0xebcb4c 处决通关！",
+      "verified_source": "DNF.exe RVA 0xebb17c..0xebb21c, 0xebd54a..0xebd5c6, 0xebe8a0..0xebed18, 0xebb960, 0xebbcb0 (2026-12-10); Client110ElvenmereModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2201,
+      "domain": "dungeon_pve",
+      "name_cn": "艾尔文泪湖进度与奖励位图通知",
+      "name_en": "ENUM_NOTIPACKET_ELVENMERE_INFO",
+      "logical_len": "203B (0xCB)",
+      "wire_format": "body[0]: U8 startFloor(本周首次入场选择的起始层 1/36/61/86 或 0); body[1]: U8 weeklyClearFloor(本周最高已通关层 0..100); body[2]: U8 currentFloor(0=等候室初始, 1..100=当前战斗层, 0xFF=服务端宣告结束/阵亡切入结算state=2); body[3..102]: 100B weeklyRewards; body[103..202]: 100B seasonRewards",
+      "server_status": "implemented",
+      "server_handler": "Client110ElvenmereModule",
+      "client_rvas": ["0xeb5750", "0xebd3b0", "0xebd553", "0xebac04", "0xebacc6", "0x11611a1", "0x11616ec"],
+      "notes": "1) 等候室(C37后)与城镇(38/7)必须发 body[2]=0；仅在 100 层全部通关或战斗层 C40 阵亡结束时才发 body[2]=0xFF（触发 0xebd553 切 state=2 发 C2014(mode=1) 回等候室原地复活 0xebc8fe 并弹 0x214 结算窗）。2) 每层奖励小窗 0x4ad(0xebac04/0xebacc6)在发 C39(109014526) 同一帧检查当前 N2201 中该层位为 0 才显示提示，因此进层时未领层位必须保持 0，清层发奖后再置 1 回推 N2201。3) 0x214 最终结算窗(0x11611a1/0x11616ec)对跳过的低层(floor <= startFloor-1)标记为已跳过放弃，与 elvenmere.cos [warning reward] 一致。",
+      "verified_source": "DNF.exe RVA 0xeb5750, 0xebd3b0..0xebd5c6, 0xebac04..0xebacc6, 0xebca3c..0xebcaba, 0x11611a1..0x1161816 (2026-12-10); Client110ElvenmerePackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2202,
+      "domain": "dungeon_pve",
+      "name_cn": "艾尔文泪湖未分配假人怪物下发通知",
+      "name_en": "ENUM_NOTIPACKET_UNASSIGN_MONSTER_ADD",
+      "logical_len": "26B (1 + 25*count)",
+      "wire_format": "U8(count=1) + 25B*count: +0x00 U16(0xFFFF) + +0x02 U32(actorKey, 须取 1..65534 以对齐 N38 U16 deadActor) + +0x06 U32(monsterId: 109014526清层假人 / 109014527副本通关假人) + +0x0a 3*U8(0) + +0x0d U32(100) + +0x11 U64(0xFFFFFFFFFFFFFFFF)",
+      "server_status": "implemented",
+      "server_handler": "Client110ElvenmereModule / Client110ElvenmerePackets.UnassignMonsterAdd",
+      "client_rvas": ["0x3fc1da0", "0xeb5de0", "0xeb5ea0", "0xebb320", "0xebb960"],
+      "notes": "slot=4(Aes128Ecb)。进入每一战斗层时随 N2201/ACK2014 下发 109014526；收到 C2014(mode=1) 回等候室结算时下发 109014527。特别注意：actorKey 必须在 ushort(1..65534，服务端取 0x7001..0x7EFF) 范围内，且收到假人 C39 时必须回 9B 空掉落 N38(deadActor) 触发 0x3fc71ac vtable+0x140 Destroy(0)，否则 109014526 不从场景列表移除、0xeb9c10 永不跳入 0xebadde 开启传送门 109084535！",
+      "verified_source": "DNF.exe RVA 0x3fc1da0, 0xebb320, 0xebb960, 0xebab03..0xebadde, 0x4935170, 0x3fc71ac (2026-12-10); Client110ElvenmereModule.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0xebe8a0",
+      "name": "ElvenmereManager_OnTeleportAck",
+      "module": "Elvenmere",
+      "domain": "dungeon_pve",
+      "summary": "处理 ACK2014：校验 [mgr+0x1d8]==0、读 [mgr+0x8a](N2201.body[2]) 决定切层特效，启动 500ms 定时器驱动 0xeb9c10/0xebbcb0 调用 0x39f50b0 本地切 phase。",
+      "related_opcodes": ["ACK2014", "N2201"],
+      "key_offsets": "[mgr+0x8a]=currentFloor; [mgr+0x1d8]=portalGuard; [mgr+0x1e0]=isTeleporting",
+      "verified_source": "DNF.exe RVA 0xebe8a0..0xebed18 (2026-12-10)"
+    },
+    {
+      "rva": "0xeb9280",
+      "name": "ElvenmereManager_OnEnterDungeon",
+      "module": "Elvenmere",
+      "domain": "dungeon_pve",
+      "summary": "进图初始化：仅 100007201_Start.map 含完整 [phase shift map]，此处构建 mapId->phaseIdx 表并本地切 phase 到选区等候室(100007201/203/205/207)、刷出传送门 109084535 并备份进场前每周/赛季奖励快照([mgr+0x2fc]/[mgr+0x360])。",
+      "related_opcodes": ["N29", "N2201"],
+      "key_offsets": "[mgr+0]=state(0=WAIT,1=BATTLE,2=END,3=OUT); [mgr+0x158]=phaseMap; [mgr+0x2fc]=entryWeeklySnap; [mgr+0x360]=entrySeasonSnap",
+      "verified_source": "DNF.exe RVA 0xeb9280..0xeb9b13 + Script.pvf 100007201_Start.map (2026-12-10)"
+    },
+    {
+      "rva": "0xeb9c10",
+      "name": "ElvenmereManager_UpdateBattleAndPortal",
+      "module": "Elvenmere",
+      "domain": "dungeon_pve",
+      "summary": "等候室/战斗层主帧循环：波次清完([mgr+0x249]==1 且无存活 team==0x64 敌怪)后查 109014526；非空则调 vtable+0x1e08(0x4935170) 发 C39、弹 0x4ad 奖励小窗并直接返回跳过开门；待收到 N38(0x3fc71ac) 销毁 109014526 后，下一帧命中 0xebab2d->0xebadde 显形开启传送门 109084535，玩家走近<=130px 发 C2014(mode=0)。",
+      "related_opcodes": ["C39", "N38", "C2014", "N2201", "N2202"],
+      "key_offsets": "[mgr+0x1b8]=portal3sTimer; [mgr+0x228]=unassignMonsterQueue; [mgr+0x249]=allWavesSpawned",
+      "verified_source": "DNF.exe RVA 0xeb9c10..0xebb26f, 0x4935170, 0x3fc71ac (2026-12-10)"
+    },
+    {
+      "rva": "0xebbcb0",
+      "name": "ElvenmereManager_UpdateEndSettlement",
+      "module": "Elvenmere",
+      "domain": "dungeon_pve",
+      "summary": "state==2 结束结算帧循环（与 0xebb960 配合）：切回等候室清理旧对象但保留 109014527，若玩家已死亡(0xebc8df)则原地复活(0xebc8fe)，1.5s 后弹出 0x214 最终结算窗口；玩家关窗后(0xebcad0..0xebcb4c)自动处决 109014527 上报 C39 完成副本通关。",
+      "related_opcodes": ["N2201", "C2014", "N2202", "C39", "N38", "N31"],
+      "key_offsets": "[mgr+0x1e2]=resultUiOpened; [mgr+0x208]=end1500msTimer",
+      "verified_source": "DNF.exe RVA 0xebb960..0xebcbdd (2026-12-10)"
+    }
+  ],
+  "flows": [
+    {
+      "id": "elvenmere_full_combat_loop_n2201_n2202_c2014_20261210",
+      "domain": "dungeon_pve",
+      "title": "110CN 艾尔文泪湖(100003126) 1~100 层开门切房、每周+赛季奖励与 109014527 通关闭环铁律",
+      "sequence": "1) 城镇38/7、C15、C37 进等候室(始终加载 100007201_Start.map) -> 发 N2201(startFloor, weeklyClearFloor, currentFloor=0)；2) 玩家走近传送门 109084535 发 C2014(mode=0) -> 服务端严格按顺序发 N2201(body[2]=targetFloor, 当前层未领位为0) -> N2202(actorKey in 0x7001..0x7EFF, 109014526) -> ACK2014(6B)；3) 客户端清完波次自动处决 109014526 上报 C39 -> 服务端必须先发 9B 空掉落 N38(deadActor) 驱动 0x3fc71ac 销毁 109014526 使下一帧 0xebadde 显形开启传送门 109084535，同时发放并持久化每周奖励(1~100层)与赛季奖励(5~100层共20档)，再回推置 1 后的 N2201(1~99层 currentFloor=floor；第100层 currentFloor=0xFF)；4) 第 100 层通关(或战斗层 C40 阵亡推 N2201(0xFF))驱动客户端切 state=2 发 C2014(mode=1) -> 服务端发 N2202(finalKey, 109014527) + ACK2014 -> 客户端回等候室(阵亡者自动原地复活)弹 0x214 结算窗；5) 玩家关闭 0x214 后自动处决 109014527 发 C39(finalKey) -> 服务端发 9B N38 + 0B N31，开启右上角 0x9b EPLP「返回城镇」按钮走 C72(1,2) 平滑退图。",
+      "pitfalls": "1) 漏发 9B N38 是清怪后不开门的终极元凶：0x4935170(sendDieMonsterPacket)只发 C39 不销毁对象，ACK39(0x3f4e2a0)成功为空 ret，唯有 N38(0x3fc71ac)调 vtable+0x140 销毁 109014526 后 0xeb9c10 才走入 0xebadde 开门；2) N2202 的 actorKey 必须在 ushort(1..65534) 内以匹配 N38 的 U16 deadActor；3) C37 等候室严禁发 N2201(0xFF)，且进图 N29 必须始终用唯一含 [phase shift map] 的 100007201_Start.map；4) C2014(mode=1) 必须附带下发 N2202(109014527)，否则等候室关 0x214 后无 109014527 可处决。",
+      "related_opcodes": ["C15", "C16", "C37", "C39", "N38", "C40", "N31", "C72", "C2014", "ACK2014", "N2201", "N2202"],
+      "related_rvas": ["0xeb5140", "0xebe8a0", "0xeb5750", "0xebd3b0", "0xebd553", "0x3fc1da0", "0xeb9280", "0xeb9c10", "0xebab03", "0xebadde", "0xebb960", "0xebbcb0", "0x4935170", "0x3fc71ac", "0x3fb7080"],
+      "verified_source": "DNF.exe disassembly +云服 frames.jsonl + Script.pvf (Elvenmere.dgn, elvenmere.cos, mapConfigList.cos) + Client110ElvenmereModule.cs (2026-12-10)"
+    }
+  ]
+}

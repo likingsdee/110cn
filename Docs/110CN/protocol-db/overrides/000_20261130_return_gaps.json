@@ -1,0 +1,245 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1981,
+      "name_cn": "畅玩任务操作",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "domain": "main_mission_system",
+      "logical_len": "21",
+      "client_rvas": [
+        "0x149bb10",
+        "0xd3fdde",
+        "0xd3fe51",
+        "0xd40836",
+        "0xd437a9",
+        "0xd43847",
+        "0xd43865"
+      ],
+      "wire_layout": "13B前缀，+13 I32操作，+17 I32参数。1/2 日/周普通领奖（槽0..3），3 日累计领奖（积分组索引0..1），4 周累计领奖（共用上一次日页UI的I32；每周只有单奖励），5 日任务换签（槽0..3）。 本服只允许普通槽0..2换签；限定槽3禁止换签。",
+      "notes": "HalfInitBlowfish，逻辑21B。op4的I32不参与周奖选择。 CN PVF规则：限定任务全服按日同族，不使用休憩；日初筛选排除租赁名望。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule/Client110MainMissionExecutor/MySqlStateStore",
+      "expects_ack": 1
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1981,
+      "name_cn": "畅玩任务操作应答",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "domain": "main_mission_system",
+      "logical_len": "13共同成功帧 / 3共同失败帧",
+      "client_rvas": [
+        "0x1499070",
+        "0x1499115",
+        "0x1499119",
+        "0x14991fa"
+      ],
+      "wire_layout": "U8共同结果；1时 +1 I32操作回显，+5 I32应用结果（0成功），+9 I32无已知读取；0时接收回调直接使用公共 U16 错误码，无额外读取。",
+      "notes": "业务拒绝宜使用已读取的应用结果码解除对应等待操作，错误文本的业务语义待证。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule/Client110MainMissionExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2173,
+      "name_cn": "畅玩每日任务状态",
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_SYSTEM_INFO",
+      "domain": "main_mission_system",
+      "logical_len": "182",
+      "client_rvas": [
+        "0x1499350",
+        "0x149a600",
+        "0x149a660",
+        "0x149abe0",
+        "0xd44df3"
+      ],
+      "wire_layout": "+0 I32休息奖励累积计数，+4 I32当日已换次数，+8 I32日积分，+12 I32 PVF奖励组键，+16 U8奖励领取标记0，+17 U8标记1，+18 I32换签槽（常规-1）。+22开始4*40B槽：I32 PVF任务键(-1空)，8*I32分条件进度，I32状态（0未领取，由进度计算可领；2已领）。",
+      "notes": "正常同步保持换签槽=-1。客户端使用槽0..3进行换签动画。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule/Client110MainMissionExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2172,
+      "name_cn": "畅玩每周任务状态",
+      "name_en": "ENUM_NOTIPACKET_WEEKLY_MISSION_SYSTEM_INFO",
+      "domain": "main_mission_system",
+      "logical_len": "169",
+      "client_rvas": [
+        "0x1499560",
+        "0x149a600",
+        "0x149a660",
+        "0x149abc0"
+      ],
+      "wire_layout": "+0 I32周积分，+4 I32 PVF奖励组键，+8 U8累计奖励已领；+9开始4*40B槽与N2173一致。",
+      "notes": "由资源分组键选择显示和发奖资源。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule/Client110MainMissionExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2268,
+      "name_cn": "畅玩每日任务重置",
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_RESET_DAILY",
+      "domain": "main_mission_system",
+      "logical_len": "0客户端读取",
+      "client_rvas": [
+        "0x14992e0",
+        "0x1499327",
+        "0x149934b"
+      ],
+      "wire_layout": "客户端无网络正文读取，清每日换签相关缓存并通知UI刷新。",
+      "notes": "日切先N2268，再发新的N2173。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule/Client110MainMissionExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1982,
+      "domain": "quest_adventure",
+      "logical_len": "8",
+      "name_en": "ENUM_CMDPACKET_ACHIEVEMENTS_REQUEST",
+      "client_rvas": [
+        "0x1609aa0",
+        "0x160a444",
+        "0x160a5bf"
+      ],
+      "wire_layout": "I32 selector + I32 ID。1=子分类批量领奖；2=单成就领奖。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF",
+      "server_status": "implemented",
+      "server_handler": "Client110AchievementModule/Client110AchievementExecutor/MySqlStateStore",
+      "expects_ack": 1,
+      "notes": "领取当前可达未领阶段；已领阶段计分并发普通LevelGroups奖励。同账号实际积分验证回归221。支持职业等级、已验证副本与任务条件；其余谓词未实现。"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1982,
+      "domain": "quest_adventure",
+      "logical_len": "9+12*类别数+12*成就数 成功 / 3 公共拒绝",
+      "name_en": "ENUM_CMDPACKET_ACHIEVEMENTS_REQUEST",
+      "client_rvas": [
+        "0x1244710",
+        "0x12450a0",
+        "0x1244c1b"
+      ],
+      "wire_layout": "U8共同结果；成功后U32类别数及[ID、stage、points]三I32，U32成就数及[achievementId、stage、progress]三I32。失败无需私有字段。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF",
+      "server_status": "implemented",
+      "server_handler": "Client110AchievementModule/Client110AchievementExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2176,
+      "domain": "quest_adventure",
+      "logical_len": "14+12*类别数+12*成就数",
+      "name_en": "ENUM_NOTIPACKET_ACHIEVEMENTS_DATA",
+      "client_rvas": [
+        "0x1245120",
+        "0x1245493",
+        "0x1245a74",
+        "0x1248000"
+      ],
+      "wire_layout": "U32类别数及[ID、stage、points]三I32（ID1是总览）；U32成就数及[achievementId、stage、progress]三I32；U32选中主成就分类、I16选中声望。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF",
+      "server_status": "implemented",
+      "server_handler": "Client110AchievementModule/Client110AchievementExecutor/MySqlStateStore"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2178,
+      "domain": "quest_adventure",
+      "logical_len": "4",
+      "name_en": "ENUM_NOTIPACKET_UPGRADE_ACHIEVEMENT_CATEGORY_LV",
+      "client_rvas": [
+        "0x1245be0",
+        "0x4478a000"
+      ],
+      "wire_layout": "U16种类、U16角色UID。种类1触发角色 AdvAchivementAlarm_backgrounds.ani。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1983,
+      "domain": "quest_adventure",
+      "logical_len": "4",
+      "name_en": "ENUM_CMDPACKET_REPUTATION_REQUEST",
+      "client_rvas": [
+        "0x1011190",
+        "0x1011273"
+      ],
+      "wire_layout": "I32声望选中ID。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1983,
+      "domain": "quest_adventure",
+      "logical_len": "5 成功 / 3 公共拒绝",
+      "name_en": "ENUM_CMDPACKET_REPUTATION_REQUEST",
+      "client_rvas": [
+        "0x12450c0",
+        "0x12450ed"
+      ],
+      "wire_layout": "U8共同成功 + I32选中ID；拒绝无需私有字段。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1723,
+      "domain": "quest_adventure",
+      "logical_len": "2",
+      "server_status": "implemented",
+      "server_handler": "LocalEntryModule.Handler -> LocalAdventureModule.HandleAsync -> LocalAdventureRules.ExecuteAsync",
+      "notes": "生产 110CN 组合表实际注册。非零 U16 类别由现有账号 owner 检查城镇、冒险团名称和解锁条件，变更时先持久化；失败发送公共失败 ACK。现场 UI 尚未验收。",
+      "name_en": "ENUM_CMDPAKCET_ADVENTURE_CHALLENGE_SET_MAIN_CATEGORY",
+      "client_rvas": [
+        "0x160b7a0",
+        "0x160af60",
+        "0x160af98"
+      ],
+      "wire_layout": "U16主成就显示分类ID，确认弹窗通过时发送。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1723,
+      "domain": "quest_adventure",
+      "logical_len": "3 成功 / 3 公共拒绝",
+      "name_en": "ENUM_CMDPAKCET_ADVENTURE_CHALLENGE_SET_MAIN_CATEGORY",
+      "client_rvas": [
+        "0x1a38820",
+        "0x1248220"
+      ],
+      "wire_layout": "U8共同成功 + I16选择值，写自身 +B8；无私有失败字段。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 只读静态原生消费与实际PVF"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "return_219_220_221_real_owners",
+      "domain": "return_system",
+      "title": "回归219/220/221使用独立任务与成就事实",
+      "sequence_summary": "真实玩法 -> C1981日周基础领奖 -> 同事务219/220；真实成就进度 -> C1982领奖积分 -> C1758锁内核验1000分 -> 221领奖",
+      "pitfalls": "日角色/周账号；周四06:00；资源哈希冻结；库存、已领、回归进度共事务。静态客户端和隔离MySQL验证，客户端UI未观察。"
+    }
+  ]
+}

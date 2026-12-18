@@ -1,0 +1,24 @@
+{
+  "flows": [
+    {
+      "flow_id": "client110_skill_style_service_and_carving_level_boundaries",
+      "domain": "equipment_growth",
+      "title": "技能类型扩展服务不得回落普通821；95级打造须经中间等级铭刻",
+      "sequence_summary": "商城100494/821按当前PVF5800点券购买立即永久开通第二技能页；skilltree_plusitem.stk原始SHA256=85E27CDC1CAC5F69556709CCD816C7A6042BECFECAA14B737312127D81C5884B，解码文本SHA256=E016841029825BC115244A7554178022D5791C9B137E4CB61F2A2815427A2E70，二者不得混用。现有C64资产事务持久化双页后用N2/N19投影，C260经原owner切换。C1721实帧0013009278FA051300B47AFA05010101000000000300FFFFFFFF表示type0，源list3/slot19/100300946，目标list0/slot19/100301492，三keepFlag=1，costType0，portable=-1；95级千寻一醉直接到105级无尽的愤怒项链被当前服务端拒绝Carving level range is ineligible，ACK1721=001300。",
+      "pitfalls": "[equip inherit]只允许96..100到96..100、105..110到105..110。[equip carving]允许95到96..100、96..100到105、105到110；95到105须两次铭刻并各自收费，不能取消等级门禁。商城服务资源校验失败后不得把821当普通物品发放；存量误发券仅按完整UID/模板/购买证据维护转换一张，原事务保存永久收据，不再次扣钱、不吞额外券。日志成功发送和静态/自动回归不代表客户端UI验收。",
+      "related_opcodes": [
+        "C64",
+        "ACK64",
+        "N2",
+        "N19",
+        "C260",
+        "ACK260",
+        "C1721",
+        "ACK1721",
+        "C1722"
+      ],
+      "related_rvas": [],
+      "verified_source": "2026-12-08 cloud events runs before 043323ba302745a9a71d3fae4d9a73ff include committed100494 purchase outcomes; cloud frames run043323ba302745a9a71d3fae4d9a73ff C1721 sequence249 at07:41:33Z; Script.pvf SHA256 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C targeted read-only resources; Client110EquipmentBookPackets.ReadCarving110; LocalClient110GrowthRules.PlanEquipmentCarving; LocalSkillStyleCatalog; no new client disassembly or UI observation"
+    }
+  ]
+}

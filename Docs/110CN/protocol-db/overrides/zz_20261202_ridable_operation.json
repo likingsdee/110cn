@@ -1,0 +1,19 @@
+{
+  "domain": "dungeon_combat",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 316,
+      "name_cn": "上报载具操作",
+      "name_en": "ENUM_CMDPACKET_OPERATE_RIDABLE_OBJECT",
+      "logical_len": "7",
+      "expects_ack": 0,
+      "client_rvas": ["0x4e20460", "0x4e223a0", "0x4e2b790"],
+      "server_status": "missing",
+      "wire_layout": "U8(action: 1/2/3) + U32(objectId LE) + U8(context0) + U8(context1)；slot 8，8B 密文块，明文最后 1B 为填充。",
+      "notes": "DNF.exe 分别在 RVA 0x4e22700、0x4e2c035、0x4e20a78 开始组装动作 1、2、3。对象编号均来自载具 vtable +0xE8，末两字节读取当前上下文，缺失时调用点可写 0xFF；字段实际业务语义待验证。调用 Send 后继续本地状态处理，协议无 ACK。云服 2026-12-02 九帧均在机械七战神实验室第一阶段已有 C2062 跳阶段记录后出现，仍指向旧房 400004250，末四帧为动作 3；此次证据不能证明缺少载具操作处理导致卡住或证实所需的服务端通知。",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态汇编（基址 0x140000000）；云服 run 69cf59f73b9742fd9481bcff571dfb9b，C316 seq 116-118、129-130、134-137"
+    }
+  ]
+}

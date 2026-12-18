@@ -1,0 +1,20 @@
+# Build outputs, installed toolchains and local verification evidence.
+/Work/
+/artifacts/
+/dist/
+/Logs/
+**/bin/
+**/obj/
+**/__pycache__/
+*.exe
+*.dll
+*.pdb
+*.o
+*.a
+*.lib
+*.zip
+*.7z
+*.log
+*.dmp
+*.dump
+*.local.json

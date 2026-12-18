@@ -1,0 +1,14 @@
+{
+  "functions": [
+    {
+      "rva": "0x3f9c570",
+      "name": "client110_ack33_quest_progress_consumer",
+      "class_or_module": "QuestManager",
+      "domain": "quests",
+      "summary_cn": "ACK33 成功后读任务 U16 和剩余 U32，按任务号刷新任务进度。UI 当前任务号不匹配仍更新进度。剩余 0 触发完成进度 UI。处理器无 C33 pending 门槛。",
+      "related_opcodes": ["ACK33","C33","C34"],
+      "key_offsets": "0x3f9c59d clears manager tree +0x7e0; 0x3f9c5c3 ReadU16; 0x3f9c5d0 ReadU32; 0x3f9c654 update quest progress; 0x3f9c678 remaining==0",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B, RVA 0x3fabc42 binding and 0x3f9c570 native disassembly"
+    }
+  ]
+}

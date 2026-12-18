@@ -1,0 +1,11 @@
+{
+  "flows": [{
+    "flow_id": "unknownforest_absent_21269_entry_projection",
+    "domain": "advanced_dungeon",
+    "title": "未知之森客户端活动入口要求已移除任务21269",
+    "sequence_summary": "匹配PVF61F31中Contents/2023/UnknownForest/etc/UnknownForest.cos声明need level110、cleared quest index21269、party waiting area183/2、recruiting area183/1、无疲劳、每周99次。list/quest.lst未注册21269；线上角色15 level110的Cleared和Active均无21269。客户端频道兼容列表此前只含21268，不能满足该活动配置。BuildClearedQuestIds现仅在解锁兼容开关开启、level>=110、完整catalog不存在21269且无Active21269时，将21269作为N342 UI兼容标记发送，不修改存档。若任务真实存在则仍走原生任务流程。",
+    "pitfalls": "用户报告能进频道不能建队/开始；本次当前run未匹配C12/C2127，不能声称已证明客户端具体分支或画面恢复。既有C2127/N2418/N2419逻辑定向回归通过不等于在线建队验收。未知之林名望4176，隐秘之林45142；这两个检查继续保留。",
+    "related_opcodes": ["N342", "C12", "C2127", "N2418"],
+    "verified_source": "Actual PVF unknownforest.cos and quest index; readonly SQL character15 cleared/active21269 NULL; Client110QuestClearedProjectionTests 3/3 assertions127; existing advanced dungeon audit1/1 assertions160. No new binary disassembly."
+  }]
+}

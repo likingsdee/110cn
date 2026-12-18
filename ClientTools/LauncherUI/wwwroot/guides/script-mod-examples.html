@@ -1,0 +1,353 @@
+<style>
+.news-content code{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.86em;background:#f1e9df;color:#6b3b20;padding:1px 6px;border-radius:4px}
+.news-content pre{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.78em;line-height:1.65;background:#f6f1ea;border:1px solid #e5ded5;border-left:4px solid #bc9870;padding:12px 16px;margin:14px 0 22px;overflow-x:auto;white-space:pre}
+.news-content pre code{background:none;color:inherit;padding:0;font-size:1em}
+.news-content table{width:100%;font-size:.86em;line-height:1.7;margin:12px 0 22px}.news-content th{background:#eee7dd;color:#534438;text-align:left}
+.news-content .api-version{border:1px solid #e3c39c;background:#fff6ea;padding:12px 18px;margin:0 0 24px}
+.news-content .api-version b{color:#bd352a}.news-content .tip{border-left:4px solid #e4593c;background:#fdf1ec;padding:8px 16px;margin:14px 0}
+</style>
+<div class="api-version"><b>Lua API 3.0</b> · 本篇给出可以直接复制的最小模板，并逐个讲解随登录器提供的示例。开发版示例在 <code>Launcher\ModExamples\</code>；正式发行包未携带的示例可从独立《Lua API 2.0 作者手册》下载。把对应 .dnfmod 放到“脚本文件夹”，刷新、启用并重启后体验。</div>
+
+<h2>一、示例一览</h2>
+<table>
+<tr><th>示例</th><th>演示内容</th><th>apiVersion</th></tr>
+<tr><td><code>robot-guide</code> 冒险向导</td><td>联网 AI：玩家说“向导 问题”时请 AI 回答（默认 DeepSeek，使用者填写自己的 API Key，也可换成任何兼容 OpenAI 的服务），按玩家记住对话，长回答分行发送，AI 不可用时本地问答兜底；口头指令开附魔商店、改价、收摊、开小铺（AI 选工具，玩家回复“确认”才执行）</td><td><code>6</code> 3.0</td></tr>
+<tr><td><code>robot-companion</code> 战斗伙伴</td><td>随队进普通副本：阿瑞斯由精锐 AI 战斗，莉娅由客户端战术脚本自行操控；选图时选技能页/禁用技能，副本事件喊话，图内回应队长，统计通关次数</td><td><code>5</code> 2.0</td></tr>
+<tr><td><code>robot-cheer</code> 城镇祝贺员</td><td>带过滤的事件订阅、常驻出场、不组队拜访与护送、聊天口令与冷却、全服喜报、按玩家记录、排行榜、聊天指令</td><td><code>5</code> 1.0</td></tr>
+<tr><td><code>robot-enchant-stall</code> 附魔商店</td><td>附魔师假人开附魔商店、按次收费、老主顾单独报价、致谢与收摊策略</td><td><code>5</code> 1.0</td></tr>
+<tr><td><code>robot-shop</code> 个人商店</td><td>杂货商挂招牌卖库存、每日补货与限购、老主顾九折、售罄提醒</td><td><code>5</code> 1.0</td></tr>
+<tr><td><code>robot-herald</code> 城镇播报员</td><td>玩家事件播报、用 <code>uid</code> 记录首次通关、共享存储、闭包计时器</td><td><code>4</code> 旧版</td></tr>
+<tr><td><code>robot-disjoint-stall</code> 分解摊</td><td>分解师假人摆分解机、定价、自动修理</td><td><code>4</code> 旧版</td></tr>
+<tr><td><code>robot-town</code> / <code>robot-merchant</code> / <code>robot-library</code></td><td>城镇旅人、交易与赠送小铺、资料库（装备/时装预设）</td><td><code>3</code> 旧版</td></tr>
+</table>
+<p>旧版示例仍可运行，但新作品请按 Lua API 2.0 写：<code>"apiVersion": 5</code>，不需要声明 <code>permissions</code>。</p>
+
+<h2>二、最小模板：艾尔文向导</h2>
+<p>三个文件放进同一个文件夹（如 <code>my-guide</code>），放到“脚本文件夹”后开启即可。向导会和走近的玩家打招呼、回答两个关键词、定时提醒，并在玩家整十级时发城镇提示。</p>
+<h3>mod.json</h3>
+<pre>{
+  "$schema": "./types/mod.schema.json",
+  "schema": 1,
+  "kind": "script",
+  "client": "115CN",
+  "id": "my-guide",
+  "name": "艾尔文向导",
+  "version": "1.0.0",
+  "author": "你的名字",
+  "description": "在艾尔文防线迎接玩家；聊天说“帮助”查看说明。",
+  "components": [
+    { "id": "guide", "title": "向导", "description": "出场一名向导", "defaultSelected": true }
+  ],
+  "server": {
+    "apiVersion": 5,
+    "robots": [
+      {
+        "id": "guide",
+        "component": "guide",
+        "profile": "guide.json",
+        "source": "guide.lua",
+        "spawn": { "town": 38, "area": 0, "x": 1650, "y": 240, "senseRadius": 200 },
+        "events": [ "player.level" ],
+        "combat": { "defaultMode": "stay" },
+        "config": { "greeting": "欢迎来到艾尔文防线！", "shoutEvery": 120 }
+      }
+    ]
+  }
+}</pre>
+<h3>guide.json（假人资料）</h3>
+<pre>{
+  "name": "向导莉娜",
+  "job": 0,
+  "growth": 0,
+  "level": 115,
+  "equipment": {
+    "weapon": { "item": 27013, "quality": 100 }
+  }
+}</pre>
+<h3>guide.lua（行为脚本）</h3>
+<pre>local Guide = {}
+
+function Guide:Start(ctx)
+    self.greeted = {}
+    -- 定时提醒：间隔写在 config 里，玩家可以改
+    self:Every(ctx.config.shoutEvery or 120, function(s, c)
+        s:Chat("有问题可以对我说“帮助”。")
+    end)
+    -- 聊天指令：同区玩家说的第一个词是“帮助”时调用
+    self:Command("帮助", function(s, c, args)
+        s:Say("%s，你可以问我：副本、强化。", c.event.name)
+    end)
+end
+
+-- 玩家走进 senseRadius：每位玩家只打一次招呼（uid 跨重连不变）
+function Guide:OnPlayerNear(ctx)
+    local p = self:GetPlayer(ctx.event.actor)
+    if p == nil or self.greeted[p.uid] then return end
+    self.greeted[p.uid] = true
+    self:Face(p.actor)
+    self:Say("%s，%s", p.name, ctx.config.greeting)
+end
+
+function Guide:OnChat(ctx)
+    local text = ctx.event.text
+    if util.contains(text, "副本") then
+        self:Chat("副本：从城镇的传送门进入，和朋友组队会轻松很多。")
+    elseif util.contains(text, "强化") then
+        self:Chat("强化：+10 以上有失败风险，记得量力而行。")
+    end
+end
+
+-- 订阅了 player.level：玩家升到整十级时发城镇提示
+function Guide:OnPlayerLevelUp(ctx)
+    local e = ctx.event
+    if e.to % 10 == 0 then
+        self:Announce(string.format("恭喜 %s 升到 %d 级！", e.player.name, e.to), { scope = "town" })
+    end
+end
+
+function Guide:OnPartyInvite(ctx)
+    self:Chat("我要留在这里迎接新朋友，就不组队啦。")
+    return false
+end
+
+function Guide:SelectCombat(ctx) return "stay" end
+
+return Guide</pre>
+<p class="tip">说话频率：<code>Chat</code> 每 2 秒最多 1 条，超出的会被丢弃并触发 <code>OnActionRejected</code>。人多时把招呼合并成一句，或用 <code>self:After</code> 错开。</p>
+
+<h2>三、个人商店：robot-shop</h2>
+<p>杂货商老王在艾尔文防线挂出“艾尔文杂货铺”招牌，出售魔力溶解剂和元素结晶。商品来自资料里的库存行：</p>
+<pre>"stock": [
+  { "id": "solvent", "item": 3227, "count": 500, "restock": { "count": 500, "everyHours": 24 },
+    "price": { "gold": 200 }, "limit": { "perPlayerPerDay": 300 } },
+  { "id": "high-crystal", "item": 3167, "count": 300, "restock": { "count": 300, "everyHours": 24 },
+    "price": { "gold": 2000 } }
+]</pre>
+<p>清单里的 <code>shop</code> 决定上架哪些行、是否改价，<code>open: "start"</code> 出场后自动开店：</p>
+<pre>"shop": { "name": "艾尔文杂货铺", "open": "start",
+          "items": [ { "stock": "solvent" }, { "stock": "high-crystal", "price": 1500 } ] }</pre>
+<p>脚本只负责“经营策略”：第 N 次光顾起打折、成交致谢、售罄提醒。结算（扣金币、发货、扣库存、记收入）由服务端在一个事务里完成。</p>
+<pre>function Shop:OnShopVisit(ctx)
+    local player = ctx.event.player
+    local orders = self:LoadPlayer(player, "orders") or 0
+    if orders &lt; (ctx.config.regularAfter or 3) then return true end
+    local prices = {}
+    for _, row in ipairs(self:GetShop().items) do
+        if row.price then prices[row.stock] = math.floor(row.price * (ctx.config.regularPercent or 90) / 100) end
+    end
+    self:Say("%s 是老主顾了，全场九折！", player.name)
+    return { prices = prices }          -- 只对这位顾客生效
+end
+
+function Shop:OnShopSold(ctx)
+    local e = ctx.event
+    self:SavePlayer(e.player, "orders", (self:LoadPlayer(e.player, "orders") or 0) + 1)
+    self:Say("谢谢惠顾！%s 买了 %d 个%s，共 %d 金币。", e.player.name, e.count, e.item.name, e.total)
+end</pre>
+
+<h2>四、附魔商店：robot-enchant-stall</h2>
+<p>附魔师艾琳需要在资料里声明带机器的副职业，才能摆附魔商店：</p>
+<pre>"expertJob": { "job": "enchanter", "level": 11, "machine": { "grade": 11 } }</pre>
+<pre>"stall": { "kind": "enchant", "fee": 3000, "x": 1600, "y": 235, "open": "start", "autoRepair": true }</pre>
+<p>顾客点击商店后放入装备和卡片，卡片与卷轴材料由顾客自备，手续费按次收取。脚本可以给老主顾单独报价，并在附魔成功后致谢：</p>
+<pre>function Enchanter:OnStallVisit(ctx)
+    local player = ctx.event.player
+    local count = self:LoadPlayer(player, "enchants") or 0
+    if count &lt; (ctx.config.regularAfter or 2) then return true end
+    local fee = math.floor(self:GetStall().fee * (ctx.config.regularPercent or 80) / 100)
+    self:Say("%s 是老主顾了，这次只收 %d 金币。", player.name, fee)
+    return { fee = fee }                -- 服务端会先为这位顾客刷新商店价格
+end
+
+function Enchanter:OnStallServed(ctx)
+    local e = ctx.event
+    self:SavePlayer(e.player, "enchants", (self:LoadPlayer(e.player, "enchants") or 0) + 1)
+    self:Say("附魔成功！%s 的 %s 附上了 %s。", e.player.name, e.item.name, e.card.name)
+end
+
+function Enchanter:OnStallRejected(ctx)
+    if ctx.event.reason == "repair-gold" then
+        self:Chat("收入不够修机器了，今天先收摊。")
+        self:CloseStall()
+    end
+end</pre>
+
+<h2>五、城镇祝贺员：robot-cheer</h2>
+<p>祝贺员常驻出场，订阅时就把事件过滤到“+10 以上的成功强化/增幅”和“史诗以上的拾取”，被滤掉的事件不会打扰脚本：</p>
+<pre>"events": [
+  { "type": "equipment.reinforce", "result": ["success"], "minTo": 10 },
+  { "type": "equipment.amplify", "result": ["success"], "minTo": 10 },
+  { "type": "item.loot", "minRarity": 4 },
+  "player.dungeonLeave",
+  "player.login"
+],
+"spawn": { "town": 38, "area": 0, "x": 1717, "y": 250, "senseRadius": 150, "presence": "always" }</pre>
+<p>收到事件后排队拜访；玩家在副本里拾取时先记下，回城（<code>player.dungeonLeave</code>）再去。跟随与停止完全由脚本根据聊天原文判断，冷却用 <code>SavePlayer</code> 记录，重启后仍有效：</p>
+<pre>local function said(text, words)
+    for _, word in ipairs(words) do if util.contains(text, word) then return true end end
+    return false
+end
+
+function Cheer:OnChat(ctx)
+    local e, cfg = ctx.event, ctx.config
+    if not e.player then return end
+    if said(e.text, cfg.stopWords) then                 -- 先判断停止口令
+        local visit = self:GetVisit()
+        if visit and visit.target == e.actor then self:StopVisit() end
+        self:SavePlayer(e.player, "quietUntil", ctx.time + cfg.quietMinutes * 60)
+        self:Say("好的，%s，我不打扰你了。", e.player.name)
+    elseif said(e.text, cfg.followWords) then
+        self:SavePlayer(e.player, "quietUntil", nil)
+        self:Escort(e.actor, { maxSeconds = 600, waitDungeon = 120 })
+    end
+end
+
+function Cheer:OnVisitArrived(ctx)
+    local p = ctx.event.player
+    self:Face(p.actor)
+    if self.current then self:Chat(self.current.text) end
+    self:SavePlayer(p, "cheers", (self:LoadPlayer(p, "cheers") or 0) + 1)
+    self:After(ctx.config.returnAfter, function(s) s:ReturnHome() end)
+end</pre>
+<p>强化达到 <code>config.announceAt</code> 时用 <code>Announce(…, {scope = "server"})</code> 发全服喜报，并用 <code>Rank("强化", player, to, {mode = "max"})</code> 记录排行；聊天“强化榜”“我的记录”是两个 <code>Command</code> 指令。</p>
+
+<h2>六、战斗伙伴：robot-companion</h2>
+<p>两名伙伴接受组队并跟随。队长打开选图时，<code>SelectCombat</code> 用清单 <code>config</code> 里的操控方式、技能页与禁用表决定出战方式：阿瑞斯 <code>config.mode = "native"</code> 交给精锐 AI，莉娅 <code>config.mode = "scripted"</code> 交给客户端战术脚本 <code>tactics.lua</code>。服务端脚本只负责台词和记录：</p>
+<pre>function B:SelectCombat(ctx)
+    self:SetSkillPage(ctx.config.page or 0)
+    self:SetSkillPolicy({ deny = ctx.config.deny or {} })
+    return ctx.config.mode or "native"
+end
+
+function B:OnDungeonEnter(ctx) self:PartyChat(ctx.config.greeting or "出发！") end
+function B:OnBossKill(ctx) self:PartyChat("拿下首领！") end
+function B:OnDungeonExit(ctx)
+    if ctx.event.cleared then self.runs = self.runs + 1; self:Save("runs", self.runs) end
+end
+
+function B:OnChat(ctx)                                  -- 队长在副本里说“状态”
+    if ctx.inDungeon and util.words(ctx.event.text)[1] == "状态" then
+        local d = self:GetDungeon()
+        self:Chat("已击败 " .. d.kills .. " 个敌人，用时 " .. util.formatTime(d.elapsed) .. "。")
+    end
+end</pre>
+<p>莉娅的清单写 <code>"combat": { "defaultMode": "scripted", "source": "tactics.lua" }</code>。<code>tactics.lua</code> 在队长客户端运行，每次思考决定目标、技能和走跑（手册第十三节）：</p>
+<pre>local T = { tacticsApi = 2, thinkInterval = 300 }
+-- 机制档案也写在战术脚本里：按怪物 ID 标出集火和不追打的目标（ID 为示意，
+-- 实际 ID 看登录器日志里的“[假人战术] 副本 … 房间 … 附近敌人ID”）
+T.mechanics = { focus = { [61235] = true }, ignore = { [61236] = true } }
+
+local function pick(ctx)                               -- 先打集火目标，跳过不追打的
+    local nearest
+    for _, e in ipairs(ctx.enemies) do
+        if T.mechanics.focus[e.id] then return e end
+        if not nearest and not T.mechanics.ignore[e.id] then nearest = e end
+    end
+    if ctx.target and not T.mechanics.ignore[ctx.target.id] then return ctx.target end
+    return nearest
+end
+
+function T:Think(ctx)
+    local me, leader = ctx.me, ctx.leader
+    if leader and (me.x - leader.x) ^ 2 + (me.y - leader.y) ^ 2 &gt; 700 ^ 2 then
+        return { dest = "leader", move = "run" }        -- 队长跑远了先跟上
+    end
+    for _, id in ipairs(ctx.config.buffs or {}) do      -- 增益掉了、冷却好了就补
+        if self:SkillOn(id) == false and self:Ready(id) then return { action = { skill = id }, dest = "stay" } end
+    end
+    local enemy = pick(ctx)
+    if not enemy then return { dest = "leader", move = "walk" } end
+    for _, e in ipairs(ctx.enemies) do                  -- 首领进了技能范围：三觉、二觉、一觉依次看
+        if e.isBoss and e.distance &lt;= 450 then
+            for stage = 3, 1, -1 do
+                local id = me.awakenings and me.awakenings[stage]
+                if id and self:Ready(id) then
+                    return { target = e, action = { skill = id }, dest = "target" }
+                end
+            end
+        end
+    end
+    if enemy.distance &lt;= 450 then
+        for _, skill in ipairs(me.skills) do              -- 有按键的技能槽顺序，觉醒留给首领
+            if skill.key and not skill.awakening and skill.slot &lt; 12 and self:Ready(skill.id) then
+                return { target = enemy, action = { skill = skill.id }, dest = "target", move = "walk" }
+            end
+        end
+    end
+    if enemy.distance &lt;= 160 then return { target = enemy, action = "attack", dest = "target" } end
+    return { target = enemy, action = "none", dest = "target", move = "run" }
+end
+
+return T</pre>
+<p>回城后两人出现在队长身边并自动归队（<code>OnPartyJoined</code> 的 <code>reason</code> 为 <code>"dungeon-return"</code>）。想禁用某个大招，把它的技能 ID 填进 <code>config.deny</code>；想让莉娅也交给精锐 AI，把她的 <code>config.mode</code> 改成 <code>"native"</code>；<code>config.buffs</code> 填她技能槽里增益技能的 ID，增益掉了会自动补。</p>
+
+<h2>七、冒险向导：robot-guide（联网 AI）</h2>
+<p>清单声明 <code>"permissions": ["ai"]</code> 与 <code>"server": {"apiVersion": 6, "ai": {"provider": {"kind": "openai-chat", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "maxOutputTokens": 400, "temperature": 0.6}, "system": "prompts/guide.txt"}}</code>。MOD 里不放 Key：使用者在齿轮里勾选“允许联网 AI”并填写自己的 API Key（默认 DeepSeek，也可在“模型服务”里换成任何兼容 OpenAI 的服务）后，向导请模型回答；否则用 <code>config.faq</code> 关键词兜底，<code>config.notifyFailures</code> 为 true 时再用系统提示告诉提问者原因：</p>
+<pre>function Guide:OnChat(ctx)
+    local p = ctx.event.player
+    local q = p and question(ctx)                 -- “向导 …”、“冒险向导 …”或带名字的句子
+    if not q then return end
+    local ai = self:GetAIStatus()
+    if not (ai and ai.ready) then                  -- 未授权、没填 Key 或总开关关闭：原因在 ai.problem
+        self:ChatLong(faq(ctx, q), { maxLines = ctx.config.maxLines }); return
+    end
+    self:Chat(ctx.config.thinking)
+    self:AskAI({
+        prompt = q, conversation = p.uid, maxReply = ctx.config.maxReply,
+        context = { player = { name = p.name, level = p.level } },
+        tag = { name = p.name, question = q },
+    }, function(s, reply)
+        local e = reply.event
+        if e.ok then s:ChatLong(e.tag.name .. "，" .. e.text, { maxLines = reply.config.maxLines })
+        else s:ChatLong(faq(reply, e.tag.question), { maxLines = reply.config.maxLines }) end
+    end)
+end</pre>
+<p>会话按玩家 <code>uid</code> 保存在宿主内存，“向导 忘记”调用 <code>AIForget(p.uid)</code>；同一玩家的冷却、问候间隔、兜底问答都在 <code>config</code>。玩家名默认由网关换成代号再发给模型，回复里的代号在本机换回真名。</p>
+<p>1.1.0 起向导兼做附魔师并有一间小铺（清单 <code>stall</code>、<code>shop</code> 都是 <code>"open": "script"</code>，库存在 profile 的 <code>stock</code>），提问时把工具表一起交给模型：“向导 开个附魔店，每次 3000”时模型调用 <code>open_enchant_stall{fee=3000}</code>，向导复述“要我开设附魔商店，每次收 3000 金币吗？”，提问者回复“确认”才执行：</p>
+<pre>-- 提问时：tools = ctx.config.commands and TOOLS or nil
+local call = e.calls and e.calls[1]
+if call then
+    local order, problem = plan(s, reply, call)   -- 检查参数：手续费 0～10000、库存 ID、店名长度……
+    if not order then s:ChatLong(e.tag.name .. "，" .. problem .. "，这件事我办不了。"); return end
+    pending[e.tag.uid] = order                     -- 60 秒内回复“确认”才 execute：OpenStall / SetStallFee / OpenShop …
+    s:ChatLong(string.format("%s，要我%s吗？回复“确认”执行。", e.tag.name, order.summary))
+end</pre>
+<p>附魔商店和小铺不能同时开：切换时先 <code>CloseShop</code>/<code>CloseStall</code>，等 <code>OnShopClosed</code>/<code>OnStallClosed</code> 再开另一家。<code>config.commands = false</code> 时只聊天。</p>
+
+<h2>八、常用写法</h2>
+<h3>定时与作息（换套装）</h3>
+<pre>-- 资料里声明两套外观："outfits": { "day": { ... }, "night": { ... } }
+function Bot:Start(ctx)
+    self:Every(60, function(s, c)
+        local want = (c.clock.hour &gt;= 22 or c.clock.hour &lt; 6) and "night" or "day"
+        if c.outfit ~= want then s:SetOutfit(want) end
+    end)
+end</pre>
+<h3>只在晚上营业</h3>
+<pre>-- 清单里 "shop": { "name": "夜市小摊", "open": "script", "items": [ ... ] }，由脚本决定何时开店
+function Bot:Start(ctx) self:SetTimer("business", 300, true) end
+
+function Bot:OnTimer(ctx)
+    if ctx.event.name ~= "business" then return end
+    local evening = ctx.clock.hour &gt;= 18
+    local shop = self:GetShop()
+    local open = shop ~= nil and shop.open
+    if evening and not open then self:OpenShop()
+    elseif not evening and open then self:CloseShop() end
+end</pre>
+<h3>按玩家记录与排行</h3>
+<pre>-- 需要在 events 里订阅 "dungeon.cleared"
+function Bot:OnPlayerDungeonCleared(ctx)
+    local p = ctx.event.player
+    local n = (self:LoadPlayer(p, "clears") or 0) + 1
+    self:SavePlayer(p, "clears", n)
+    self:Rank("通关次数", p, 1, { mode = "sum" })
+end</pre>
+<h3>假人之间配合</h3>
+<pre>-- 甲：发现玩家需要帮助时通知同包的乙
+self:SendTo("my-guide/helper", "need-help", { actor = ctx.event.actor })
+-- 乙：
+function Helper:OnBroadcast(ctx)
+    if ctx.event.topic == "need-help" then self:Visit(ctx.event.data.actor, { distance = 80 }) end
+end</pre>
+<p class="tip">写完先用《制作规范与流程》第三节的离线检查跑一遍：模拟事件、看动作与日志，确认没有报错再进游戏实测。</p>

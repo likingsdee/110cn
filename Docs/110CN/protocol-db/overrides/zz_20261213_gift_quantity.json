@@ -1,0 +1,32 @@
+{
+  "domain": "inventory_assets",
+  "functions": [
+    {
+      "rva": "0x4b4f920",
+      "name": "gift_use_quantity_mode_selection",
+      "class_or_module": "礼盒使用",
+      "summary_cn": "110CN 47.0.16.0 本服扩容版静态核对。批量入口通过物品和界面资格检查后，选择整批确认模式 20 或逐个开启模式 26。显示数量框不能证明会发送整批数量。",
+      "related_opcodes": ["C160"],
+      "key_offsets": "基址 0x140000000，SHA256 E49B9CE18D5C9F6AED8D7C30E83DBF615299FE68A04A1ED57AB3FFB72B401A47，Capstone 5.0.7 x64。0x4b4f9ad 8b1b 读模板，0x4b4f9ce 8bf0 保留槽位；0x4b500d6 418d5014 和 0x4b5016a 418d501a 传给 0x55ffdc0。",
+      "domain": "inventory_assets"
+    },
+    {
+      "rva": "0x55ff0ae",
+      "name": "gift_bulk_quantity_stock_bound",
+      "class_or_module": "整批使用数量上限",
+      "summary_cn": "模式 20 取库存后限制到 500，再按所需材料限制。模式 26 在 0x55ff208 附近另限 100。",
+      "related_opcodes": ["C160"],
+      "key_offsets": "同版 0x55ff0b4 ff90b8000000 取数量，0x55ff0ba 498dbecc000000 指向上限，0x55ff0c3 3df4010000 比较 500。模板编号在同对象 +0xc8，数量上限 +0xcc。",
+      "domain": "inventory_assets"
+    },
+    {
+      "rva": "0x4b51040",
+      "name": "gift_bulk_random_send",
+      "class_or_module": "整批随机礼盒确认",
+      "summary_cn": "模式 20 在 0x55fc75c 至 0x55fc76e 传入背包槽位与确认数量。随机分支用 C160 的 8 字节正文一次提交。模式 26 在 0x55fc8af 进入逐个开启流程。",
+      "related_opcodes": ["C160"],
+      "key_offsets": "槽位 u16、数量 u32、两个零字节，均为小端。0x4b51077 458be8、0x4b5107a 448bfa、0x4b5107d 894c2444 保留参数。静态证据，非实机验收。",
+      "domain": "inventory_assets"
+    }
+  ]
+}

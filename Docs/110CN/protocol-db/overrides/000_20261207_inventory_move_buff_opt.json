@@ -1,0 +1,103 @@
+{
+  "domain": "entry_assets",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 19,
+      "name_cn": "物品移动应答",
+      "name_en": "ENUM_CMDPACKET_MOVE_ITEMSPACE",
+      "domain": "entry_assets",
+      "logical_len": "成功 11B；失败 3B",
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.cs::MoveHandler.HandleAsync",
+      "wire_layout": "成功: U8(1) + U8(srcList) + U16(srcSlot) + U32(count) + U8(dstList) + U16(dstSlot) [11B]；失败: U8(0) + U16(errorCode) [3B]",
+      "notes": "【铁律 2026-12-07 反汇编实锤】DNF.exe ACK19 (0x3f8ada0 -> 0x3f8b673 -> 0x467f880) 使用容器位掩码 0x2000000001004（bit 2=个人仓库 2、bit 12=账号金库 12、bit 49=扩展个人仓库 0x31），与普通背包(0) 之间所有跨容器/同容器移动、堆叠合并与互换均在收到 11B ACK19 时由客户端内存原生完成。服务端首次成功移动(Moved)对 0/2/12/0x31 严禁紧跟重发几十 KB 的全量 N13（会导致客户端每移 1 件就销毁重建全部数百件 CItem 与 UI，连拖 12 件 BUFF 换装严重卡顿）；仅网络重传(Replayed)时才按需下发 188B N14 重断言受影响的 1~2 格。",
+      "verified_source": "DNF.exe RVA 0x3f8ada0 / 0x3f8b673 / 0x467f880 + Client110AssetsSkillsModule.cs::MoveHandler",
+      "client_rvas": ["0x3f8ada0", "0x3f8b673", "0x467f880"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 14,
+      "name_cn": "容器单格/多格增量更新通知",
+      "name_en": "ENUM_NOTIPACKET_UPDATE_ITEM_LIST",
+      "domain": "entry_assets",
+      "logical_len": "变长（3B头 + N×188B项）",
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsPackets.cs::OrdinaryBagDelta",
+      "wire_layout": "U8(list) + U16(count) + Entry[count] (每项 188B，templateId=0 表示清空该槽位)",
+      "notes": "【2026-12-07 反汇编确认】DNF.exe N14 (0x3fed210) 直接调用 GetInventory(list) (0x45ed240)，原生支持普通背包(0)、个人仓库(2)、穿戴栏(3)、账号金库(12)、扩展个人仓库(0x31) 等全容器的 188B 槽位增量更新，因此 C19 网络重传(Replayed)仅需下发 1~2 格 N14 即可完成纠偏。",
+      "verified_source": "DNF.exe RVA 0x3fed210 / 0x45ed240 + Client110AssetsSkillsModule.cs::ReassertOrdinaryMoveSlots110Async",
+      "client_rvas": ["0x3fed210", "0x45ed240"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1360,
+      "name_cn": "BUFF换装栏38部位槽位同步通知",
+      "name_en": "ENUM_NOTIPACKET_BUFF_ENHANCE_EQUIP_LIST",
+      "domain": "entry_assets",
+      "logical_len": "191",
+      "server_status": "implemented",
+      "server_handler": "LocalBuffRegistrationModule.cs::ProjectionHandler",
+      "wire_layout": "U8(38) + 38 × { U8(present:0/1) + U8(part:0..37) + U8(list:0/1/2/3/7 或 110CN空哨兵50) + U16(slot 或 0xFFFF) } [191B]",
+      "notes": "【2026-12-07 优化实锤】DNF.exe 0x24df7a0 收到 N1360 会重扫全部 38 部位槽位并刷新 BUFF 换装 UI。110CN 下仅在角色重建(N2 Mode1)、整理(C20)/进图(C37)或 38 部位实际槽位列表相对上次投影发生变化时才下发 N1360，移动非换装普通物品禁止重复推送。",
+      "verified_source": "DNF.exe RVA 0x24df7a0 + LocalBuffRegistrationModule.cs::ProjectionHandler",
+      "client_rvas": ["0x24df7a0"]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1421,
+      "name_cn": "BUFF换装技能选择与装备登记请求",
+      "name_en": "ENUM_CMDPACKET_BUFF_ENHANCE_REGISTER",
+      "domain": "entry_assets",
+      "logical_len": "6",
+      "server_status": "implemented",
+      "server_handler": "LocalBuffRegistrationModule.cs::RegistrationHandler",
+      "wire_layout": "U16(skillId) + U8(part:0..37或38表示选技能) + U8(list:0/1/2/3/7或50表示空) + U16(slot或0xFFFF) [6B]",
+      "notes": "【2026-12-07 性能实锤】云服 events.jsonl 实测此前单次 C1421 耗时 57.5~66.4ms（因每次先全库 ReadAssetsAsync 再进事务）。LocalBuffRegistrationExecutor 已优化为复用会话已验证的 LocalAssetsSnapshot 做规划，有变更直接进事务锁与租约校验，仅当缓存规划结果为 Unchanged 时才回源 ReadAssetsAsync 核验租约。",
+      "verified_source": "云服 events.jsonl 纳秒耗时实测 + LocalBuffRegistration.cs::LocalBuffRegistrationExecutor",
+      "client_rvas": []
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3f8ada0",
+      "name": "PacketHandler_ACK19_MoveItemSpace",
+      "domain": "entry_assets",
+      "role": "处理 11B ACK19 物品移动成功应答；经 0x3f8b673 调 0x467f880 按掩码 0x2000000001004 直接在客户端内存完成普通背包(0)/个人仓(2)/账号金库(12)/扩展仓(0x31) 的移动、堆叠合并与交换，无需服务端追加全量 N13。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x3f8ada0 / 0x3f8b673 / 0x467f880"
+    },
+    {
+      "rva": "0x3fed210",
+      "name": "PacketHandler_N14_UpdateItemList",
+      "domain": "entry_assets",
+      "role": "处理 N14 188B 槽位增量更新，通过 0x45ed240 GetInventory(list) 原生支持 0/2/3/12/0x31 全容器单格更新与清空。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x3fed210 / 0x45ed240"
+    },
+    {
+      "rva": "0x24df7a0",
+      "name": "PacketHandler_N1360_BuffEnhanceEquipList",
+      "domain": "entry_assets",
+      "role": "处理 191B N1360 BUFF 换装 38 部位槽位同步并重刷换装 UI。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x24df7a0"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "inventory_cargo_move_buff_lag_opt_20261207",
+      "title": "110CN 背包与仓库互移及 BUFF 换装低延迟投影规范",
+      "domain": "entry_assets",
+      "steps": [
+        "1. 普通背包(0)/个人仓(2)/账号金库(12)/扩展仓(0x31) 之间或同容器内 C19 首次移动成功：仅回 11B ACK19，禁止追加全量 N13。",
+        "2. 相同序列号 C19 网络重传(Replayed)：回 11B ACK19 后仅对受影响的 1~2 格发 188B N14 增量，仍禁止全量 N13。",
+        "3. 穿戴栏(3) / 未央(47/48) 保持原投影逻辑（N13 + N2 Mode0/Mode1 + N14 + N2090 + N2342）。",
+        "4. 已登记 BUFF 换装角色执行 C19：仅当 38 部位解析槽位相对上次缓存变化（或角色重建/C20/C37）时才发 191B N1360。",
+        "5. C1421 有效变更复用会话已验证 LocalAssetsSnapshot 直接进入事务；仅 Unchanged 时回源 ReadAssetsAsync 核验租约；MySqlStateStore OrdinaryMoveScope 纳入扩展个人仓库 0x31。"
+      ],
+      "verified_source": "DNF.exe 反汇编 + 云服 events.jsonl + Client110AssetsSkillsModule.cs / LocalBuffRegistrationModule.cs / LocalBuffRegistration.cs / MySqlStateStore.DungeonPickup.cs"
+    }
+  ]
+}

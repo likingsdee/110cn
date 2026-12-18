@@ -1,0 +1,103 @@
+{
+  "domain": "inventory_assets",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 902,
+      "name_cn": "Premium 类临期窗口标记通知",
+      "name_en": "ENUM_NOTIPACKET_PREMIUM_EXPIRE_NOTI",
+      "domain": "inventory_assets",
+      "logical_len": "4 + 8*count",
+      "wire_layout": "I32(count>=0) + count*{I32(kind), I32(rowKey)}",
+      "notes": "0x452c5f0 将 kind=1 映射到窗口组0，kind=0 映射到组1，其余跳过。0x452c6a1 检查 UI 行+0x3c 是否匹配 rowKey，0x452c6d9 才将行+0x38置1；不传普通背包实例期限。窗口 0x42b 会在 0x42a6de0..0x42a6e10 发现标记时打开，关闭回调 0x452d570 清标记。桥接 Server/src 未找到 N902 发包，当前普通回城现象与该包没有实机对应证据。",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, registration cache and disassembly 0x4009cb0..0x4009d4e",
+      "client_rvas": [
+        "0x4009cb0",
+        "0x452c5f0",
+        "0x452c640",
+        "0x452c6d9",
+        "0x452d4f0",
+        "0x452d570",
+        "0x42a6de0"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x4304060",
+      "name": "dnf110_actor_mode1_read_skill_switching_inventory",
+      "class_or_module": "CNRDUserInfoPacketHandler",
+      "domain": "inventory_assets",
+      "summary_cn": "N2 Mode1 技能换装读取。当前编码写零计数，跳过按列表读取容器的循环。38 个穿戴槽仍由独立路径恢复。",
+      "key_offsets": "0x4304184→0x4304749 count=0; 0x43041cf container lookup",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N2"
+      ]
+    },
+    {
+      "rva": "0x3fde0bb",
+      "name": "dnf110_n13_existing_inventory_object",
+      "class_or_module": "Inventory",
+      "domain": "inventory_assets",
+      "summary_cn": "N13 根据行槽位查找原对象，模板匹配时可更新原对象。完整投影不能表述为每次必销毁所有普通背包对象。",
+      "key_offsets": "0x3fde0bb slot lookup; 0x3fde0d1 template test; 0x3fde130 new object branch",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N13"
+      ]
+    },
+    {
+      "rva": "0x3fedf15",
+      "name": "dnf110_n14_list0_remove_slot",
+      "class_or_module": "Inventory",
+      "domain": "inventory_assets",
+      "summary_cn": "N14 普通物品 template=0xffffffff 时删除指定槽。",
+      "key_offsets": "row+0x00 U16 slot; row+0x02 U32 template; 0x3fedf28→0x4678820",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N14"
+      ]
+    },
+    {
+      "rva": "0x447930d",
+      "name": "dnf110_item188_read_deadline",
+      "class_or_module": "ItemCore",
+      "domain": "inventory_assets",
+      "summary_cn": "N13/N14 共用 0x4479160。物品行期限进入客户端实际时间状态判断，不能改期限来处理提示重复。",
+      "key_offsets": "wire+0x38 U32→parsed+0x68→0x3d0b48e object+0x651 or 0x466becd object+0x938; 0x4664c80 reads object+0x938",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N13",
+        "N14"
+      ]
+    },
+    {
+      "rva": "0x3c242e0",
+      "name": "dnf110_period_item_notifier_track_live_item",
+      "class_or_module": "PeriodItemNotifier",
+      "domain": "inventory_assets",
+      "summary_cn": "0x4698680 安装新对象时移出旧对象再注册新对象。当前对象集合按期限、有效客户端物品对象指针、容器编号排序和消重。CONFIG_PERIOD_ITEM_CHECK 是全局阈值天数，当前集合不能当作服务器实例已提醒凭据。",
+      "key_offsets": "0x3c23c8d expiry; record+0x08 weak item reference; record+0x20 list; 0x3c23965..0x3c239dc comparator; 0x3c26459 days*86400",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N13",
+        "N14"
+      ]
+    },
+    {
+      "rva": "0x3c24e30",
+      "name": "dnf110_period_item_notifier_indicator_predicate",
+      "class_or_module": "PeriodItemNotifier",
+      "domain": "inventory_assets",
+      "summary_cn": "0x42a6ec9/0x42a6ed1 查询有效候选或积分期限状态，经 0x3d0c410 更新临期组件布尔状态。没有已证的按物品服务端控制位。实际玩家看见的提示形态仍待对照。",
+      "key_offsets": "manager+0x58 candidate control block; +0x60 candidate pointer; +0x70 point expiry state; widget+0x7e0 output",
+      "verified_source": "DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b, Capstone targeted static analysis",
+      "related_opcodes": [
+        "N13",
+        "N14"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1183 @@
+{
+  "Schema": 1,
+  "SourceCommit": "6e8ab067e3bf7788d656c84ef28ee835fe5ca7f0",
+  "CopiedGitHistory": false,
+  "TopLevelLicense": "PENDING",
+  "GameplayChange": "After the initial import: PVF-backed Gran entrance and ordinary first-room loading; persistent single-weapon projection. This delivery only updates documentation; no combat formula or PVF changes.",
+  "PublicChanges": [
+    "Public documentation and entries",
+    "Configuration sample paths",
+    "Independently generated synthetic tests with preserved external original hash checks",
+    "External real Host tests use independent synthetic reference fields; original capture replay and hashes remain external",
+    "Expanded README/AGENTS/contribution and task/module navigation; wrapper capture/menu/check/publish scripts only",
+    "Public local configuration template, non-overwriting INIT_CONFIG.bat and README/menu instructions",
+    "Separate server resource/configuration deployment and client-side START_CLIENT tools; original research tools retained as optional",
+    "Client START auto-creates defaults on first run while preserving existing local configuration",
+    "Source-only first-start initialization and automatic BUILD; interactive startup failures remain visible",
+    "Include the four maintainer-designated matched server resources with exact Git byte preservation, source startup integrity checks and resource documentation"
+  ],
+  "Files": [
+    {
+      "PublicPath": "Server/Next/.gitattributes",
+      "SourcePath": "Server/Next/.gitattributes",
+      "SourceSHA256": "7F3CA5F3202EF712F1D38F72F6C3C9D099E5FC3F9A0F46E72FB4EFFF4CCDA424",
+      "PublicSHA256": "1EEC4A00D6ADB27F31557D9E112B162BCE3BA1F47C0F870E40F8E4BC624FE137",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/.gitignore",
+      "SourcePath": "Server/Next/.gitignore",
+      "SourceSHA256": "A24FA221748092E7A40F423A455B523ECFCD9A8D4D0E6B68818501D48E824B33",
+      "PublicSHA256": "626621220054265FA9968A7BE4E2FE2DA36FFD2F4937D66BA87FBED773EF544F",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/BUILD.bat",
+      "SourcePath": "Server/Next/BUILD.bat",
+      "SourceSHA256": "69768BD84E568BB01F2974D90D8D6F074BBA644DBF70269E9AF82C0724B95F6D",
+      "PublicSHA256": "69768BD84E568BB01F2974D90D8D6F074BBA644DBF70269E9AF82C0724B95F6D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/BUILD.ps1",
+      "SourcePath": "Server/Next/BUILD.ps1",
+      "SourceSHA256": "2454224D0935942841A24EBC712674B346806A62ADCA5F38F5466B4A03948508",
+      "PublicSHA256": "2454224D0935942841A24EBC712674B346806A62ADCA5F38F5466B4A03948508",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Directory.Build.props",
+      "SourcePath": "Server/Next/Directory.Build.props",
+      "SourceSHA256": "1C8308C88A1C5F1E0147373D983B068AA3746F4F8C441AE2F8D8D699BF66F615",
+      "PublicSHA256": "1C8308C88A1C5F1E0147373D983B068AA3746F4F8C441AE2F8D8D699BF66F615",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/LAUNCH_CLIENT.bat",
+      "SourcePath": "Server/Next/LAUNCH_CLIENT.bat",
+      "SourceSHA256": "B0CD63085A0258F3EE287EE4F8197B080447D6C9101ED1F2CA6ADD250252027B",
+      "PublicSHA256": "B0CD63085A0258F3EE287EE4F8197B080447D6C9101ED1F2CA6ADD250252027B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/PRECHECK_INPUTS.bat",
+      "SourcePath": "Server/Next/PRECHECK_INPUTS.bat",
+      "SourceSHA256": "47880E073430716E379997C362F2EDE9F43FE0BBA0E9C1C5E5E6FDE14754FE33",
+      "PublicSHA256": "47880E073430716E379997C362F2EDE9F43FE0BBA0E9C1C5E5E6FDE14754FE33",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/START_SERVER.bat",
+      "SourcePath": "Server/Next/START_SERVER.bat",
+      "SourceSHA256": "8074CDBAB2BB0FA382C37F02F1297141D32B8E7E52B06DC2DC76C5BC597AB3AF",
+      "PublicSHA256": "8074CDBAB2BB0FA382C37F02F1297141D32B8E7E52B06DC2DC76C5BC597AB3AF",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/STOP_SERVER.bat",
+      "SourcePath": "Server/Next/STOP_SERVER.bat",
+      "SourceSHA256": "897846CBC37E5224EF854DFFE116D3906054263AE361D7E67AC3DC0F536922EB",
+      "PublicSHA256": "897846CBC37E5224EF854DFFE116D3906054263AE361D7E67AC3DC0F536922EB",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Serve100.Next.slnx",
+      "SourcePath": "Server/Next/Serve100.Next.slnx",
+      "SourceSHA256": "44F546E5A60F7F4CD0668D5815477D88FA9B0C6125198B6D0C6B2DF1001787F9",
+      "PublicSHA256": "44F546E5A60F7F4CD0668D5815477D88FA9B0C6125198B6D0C6B2DF1001787F9",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/TEST.bat",
+      "SourcePath": "Server/Next/TEST.bat",
+      "SourceSHA256": "BBE50AA76C56DFE455064DE5377FC92B11A81DF7A5ABF36C9163F7E7E017D4CE",
+      "PublicSHA256": "BBE50AA76C56DFE455064DE5377FC92B11A81DF7A5ABF36C9163F7E7E017D4CE",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Tool/BuildIdentity.ps1",
+      "SourcePath": "Server/Next/Tool/BuildIdentity.ps1",
+      "SourceSHA256": "957A8DF87556DA9F6767D6A7135C65F20829541EA40339705E1E5117F9610770",
+      "PublicSHA256": "957A8DF87556DA9F6767D6A7135C65F20829541EA40339705E1E5117F9610770",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Tool/Check-Portable.ps1",
+      "SourcePath": "Server/Next/Tool/Check-Portable.ps1",
+      "SourceSHA256": "CF7EA21AF28E7BF7B771BC5C25F725B09F65CCC7FC98C1F848545520C51C0E26",
+      "PublicSHA256": "CF7EA21AF28E7BF7B771BC5C25F725B09F65CCC7FC98C1F848545520C51C0E26",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Tool/Generate-PublicFixtures.py",
+      "SourcePath": "Server/Next/Tool/Generate-PublicFixtures.py",
+      "SourceSHA256": "9BB2691AE27401AA858C43C1B6E93E873B406B887B35104FA4FCCC5C0D71B867",
+      "PublicSHA256": "51F6FB941B78FB38BFCC9A0EEE10996302AC999D4BE22098D64BBA7C03ED854F",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/Tool/Generate-SyntheticPvf.py",
+      "SourcePath": "Server/Next/Tool/Generate-SyntheticPvf.py",
+      "SourceSHA256": "2F2236946ABC83782491F6CA1EECE9DFFBE2C7199FE773BB2DA46A3D2D5DDD52",
+      "PublicSHA256": "2F2236946ABC83782491F6CA1EECE9DFFBE2C7199FE773BB2DA46A3D2D5DDD52",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Tool/Launch-Client.ps1",
+      "SourcePath": "Server/Next/Tool/Launch-Client.ps1",
+      "SourceSHA256": "ACD7FD21C69D9E09CD218AA55F366869139173514E948FC43132C7AA37733891",
+      "PublicSHA256": "ACD7FD21C69D9E09CD218AA55F366869139173514E948FC43132C7AA37733891",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/Tool/Smoke-Default.ps1",
+      "SourcePath": "Server/Next/Tool/Smoke-Default.ps1",
+      "SourceSHA256": "EDE3DF55AF39A814BB0593CCBF44D1D9922EFBE7CC702314C0B97A3734048460",
+      "PublicSHA256": "EDE3DF55AF39A814BB0593CCBF44D1D9922EFBE7CC702314C0B97A3734048460",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/config/counter-test.example.json",
+      "SourcePath": "Server/Next/config/counter-test.example.json",
+      "SourceSHA256": "DF247D99FEE76A78CDA7DE47BE4146299E1F58B56D53ABC1FF96BACFCB2ACAD5",
+      "PublicSHA256": "DF247D99FEE76A78CDA7DE47BE4146299E1F58B56D53ABC1FF96BACFCB2ACAD5",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/config/private-inputs.example.json",
+      "SourcePath": "Server/Next/config/private-inputs.example.json",
+      "SourceSHA256": "9B203F1EB6A9E863BF512900EEB091DECB94A109686DC9C464EC9AB764201DCE",
+      "PublicSHA256": "C337F000FA45FFCFE407EEFE455B1CEE18CF7E30B2016F00DE34B18EF29F93ED",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/config/server.json",
+      "SourcePath": "Server/Next/config/server.json",
+      "SourceSHA256": "6F207C83D257EDF4CFBA2ACBBFBF3E10BBBCE5AFA9D3ED88AB301EE8CD7EC3DB",
+      "PublicSHA256": "DBAD4F734CF9379B5B6BBDE476DBC3D4DE3EB7C8A35E3548DA7360FE214494E4",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/global.json",
+      "SourcePath": "Server/Next/global.json",
+      "SourceSHA256": "158B4729631E7021F4FF6A188EB6FC5A5E117092DDB21222433FD0A83B6CD61D",
+      "PublicSHA256": "158B4729631E7021F4FF6A188EB6FC5A5E117092DDB21222433FD0A83B6CD61D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/ChannelEntry.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/ChannelEntry.cs",
+      "SourceSHA256": "925AF8AFACCF7B6002D0B0F56FD7AA4DDAF7AD0B93123FC57E0218E5425DB68C",
+      "PublicSHA256": "925AF8AFACCF7B6002D0B0F56FD7AA4DDAF7AD0B93123FC57E0218E5425DB68C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/Contracts.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/Contracts.cs",
+      "SourceSHA256": "FE450715E5CBDCF3B27E3B620F676A8B6C4270A4EAC15E762C776B42FA803E67",
+      "PublicSHA256": "FE450715E5CBDCF3B27E3B620F676A8B6C4270A4EAC15E762C776B42FA803E67",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/GameSession.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/GameSession.cs",
+      "SourceSHA256": "CF6DAD5787BB68A63FD0F57DB7B3E1647FBE8690665EABCA0E08D75F5DFAFFA0",
+      "PublicSHA256": "CF6DAD5787BB68A63FD0F57DB7B3E1647FBE8690665EABCA0E08D75F5DFAFFA0",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/LocalEntry.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/LocalEntry.cs",
+      "SourceSHA256": "90EA8A0AF862B13031E841236FAE26F5DC86A7E81885E2A87F0438470B252DE1",
+      "PublicSHA256": "90EA8A0AF862B13031E841236FAE26F5DC86A7E81885E2A87F0438470B252DE1",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/LocalTownRoutes.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/LocalTownRoutes.cs",
+      "SourceSHA256": "2766E28C21E4ACEC4C3E4337BF630662289B5B5200619E0A88FFA21C05470102",
+      "PublicSHA256": "2766E28C21E4ACEC4C3E4337BF630662289B5B5200619E0A88FFA21C05470102",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/SampleAdjustment.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/SampleAdjustment.cs",
+      "SourceSHA256": "C794BEEABAED847C8420012BF18BBAC1EC8B6E9DE7FDB4A20C9AEF6FA75B536C",
+      "PublicSHA256": "C794BEEABAED847C8420012BF18BBAC1EC8B6E9DE7FDB4A20C9AEF6FA75B536C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/SampleCounter.cs",
+      "SourcePath": "Server/Next/src/Serve100.Game/SampleCounter.cs",
+      "SourceSHA256": "BA3E4C2F777E069B6759E34309874B7189EB8DB168CBAEF3D5894D437632C52D",
+      "PublicSHA256": "BA3E4C2F777E069B6759E34309874B7189EB8DB168CBAEF3D5894D437632C52D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Game/Serve100.Game.csproj",
+      "SourcePath": "Server/Next/src/Serve100.Game/Serve100.Game.csproj",
+      "SourceSHA256": "8D654C44B7BEBB6B31A9F2F606927F45B5072193ADC4EEF8CCE3F3CF3B278DF3",
+      "PublicSHA256": "8D654C44B7BEBB6B31A9F2F606927F45B5072193ADC4EEF8CCE3F3CF3B278DF3",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/AdjustmentModule.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/AdjustmentModule.cs",
+      "SourceSHA256": "01E0021C5DC7C363EE8C199F46DB9F2D2830FB99317756661D352E4285CC2C9B",
+      "PublicSHA256": "01E0021C5DC7C363EE8C199F46DB9F2D2830FB99317756661D352E4285CC2C9B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/ClientLaunchPreparation.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/ClientLaunchPreparation.cs",
+      "SourceSHA256": "86F1AFEEFF8105B23862AF12FD9EB5892C88EF8E282530C817B3796A775AA605",
+      "PublicSHA256": "86F1AFEEFF8105B23862AF12FD9EB5892C88EF8E282530C817B3796A775AA605",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/CounterModule.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/CounterModule.cs",
+      "SourceSHA256": "124402B4A55D833D87863E82DE4A9AD5C8A5791EAB0878DD01A6CAA49D58D7B4",
+      "PublicSHA256": "124402B4A55D833D87863E82DE4A9AD5C8A5791EAB0878DD01A6CAA49D58D7B4",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/EffectiveConfiguration.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/EffectiveConfiguration.cs",
+      "SourceSHA256": "E61D45C119A6EA3EB754B7370881BD6EC64AC846136DABE1352023BD3724372B",
+      "PublicSHA256": "E61D45C119A6EA3EB754B7370881BD6EC64AC846136DABE1352023BD3724372B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/InputPreflight.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/InputPreflight.cs",
+      "SourceSHA256": "5C511CAF92484BE965D9F052783CE8058F9FC080C08671831C410F3FE0CD47C9",
+      "PublicSHA256": "5C511CAF92484BE965D9F052783CE8058F9FC080C08671831C410F3FE0CD47C9",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/LocalEntryModule.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/LocalEntryModule.cs",
+      "SourceSHA256": "8DA01833776587C545D979F86904FF109F6C9CFC90D042C31683F5325949F15E",
+      "PublicSHA256": "8DA01833776587C545D979F86904FF109F6C9CFC90D042C31683F5325949F15E",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/LocalEntryOptions.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/LocalEntryOptions.cs",
+      "SourceSHA256": "FCC62781D89B7C9194294911B091928C07F00B3C40C71EFC29B5CFD9D04F8A97",
+      "PublicSHA256": "FCC62781D89B7C9194294911B091928C07F00B3C40C71EFC29B5CFD9D04F8A97",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/Program.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/Program.cs",
+      "SourceSHA256": "39B3A8D0907D6CB3DE3B8151E56DF03E6C9F4014928C798E549BFDA863B689A1",
+      "PublicSHA256": "39B3A8D0907D6CB3DE3B8151E56DF03E6C9F4014928C798E549BFDA863B689A1",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/Routing.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/Routing.cs",
+      "SourceSHA256": "F9242E261559EDBD36EF478F99F9CC09E4B9E37BEAB431077BE98E6982980B5A",
+      "PublicSHA256": "F9242E261559EDBD36EF478F99F9CC09E4B9E37BEAB431077BE98E6982980B5A",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/Serve100.Host.csproj",
+      "SourcePath": "Server/Next/src/Serve100.Host/Serve100.Host.csproj",
+      "SourceSHA256": "0CE98342E67C1EA3C4C14D097E4216D93AF4EA55F56FF3EB4C3BE37811CC6A8C",
+      "PublicSHA256": "0CE98342E67C1EA3C4C14D097E4216D93AF4EA55F56FF3EB4C3BE37811CC6A8C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/ServerOptions.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/ServerOptions.cs",
+      "SourceSHA256": "2AD666E70CFC3351DE3B1E80797BC72158E52B90206F1C60B583A293C03F9C5B",
+      "PublicSHA256": "2AD666E70CFC3351DE3B1E80797BC72158E52B90206F1C60B583A293C03F9C5B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Host/TcpServer.cs",
+      "SourcePath": "Server/Next/src/Serve100.Host/TcpServer.cs",
+      "SourceSHA256": "CEEE939E757EDD978AECEEEECD06683677AC1B30A83D2647D4B647BEBDB6F23B",
+      "PublicSHA256": "CEEE939E757EDD978AECEEEECD06683677AC1B30A83D2647D4B647BEBDB6F23B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Diagnostics/JsonLinesDiagnosticSink.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Diagnostics/JsonLinesDiagnosticSink.cs",
+      "SourceSHA256": "ED8EAD983952DB2DAC9B6C2A7DAD39ADD896334A9486E6D449619749EDBA887B",
+      "PublicSHA256": "ED8EAD983952DB2DAC9B6C2A7DAD39ADD896334A9486E6D449619749EDBA887B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/LocalCharacterTemplates.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/LocalCharacterTemplates.cs",
+      "SourceSHA256": "488E22D54BE2050C839AC99F4E388051D5F9BEF52B30DD991A30453950F22719",
+      "PublicSHA256": "488E22D54BE2050C839AC99F4E388051D5F9BEF52B30DD991A30453950F22719",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/LocalTownRoutes.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/LocalTownRoutes.cs",
+      "SourceSHA256": "2E65DB20369FB490620DEC435D3359B9C898825829FDEFACDD96EF45D15DD38D",
+      "PublicSHA256": "2E65DB20369FB490620DEC435D3359B9C898825829FDEFACDD96EF45D15DD38D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/Client100Envelope.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/Client100Envelope.cs",
+      "SourceSHA256": "263A18CE688CE88ACB09863740D4CEDD10E0228811CD290BD4C64138DFE1465D",
+      "PublicSHA256": "263A18CE688CE88ACB09863740D4CEDD10E0228811CD290BD4C64138DFE1465D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/LICENSE",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/LICENSE",
+      "SourceSHA256": "EF469A6EAFA3596A5A8163EAF2B8E9583674076196D2E27A01FFC563EFF76B70",
+      "PublicSHA256": "EF469A6EAFA3596A5A8163EAF2B8E9583674076196D2E27A01FFC563EFF76B70",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/LocalizedStrings.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/LocalizedStrings.cs",
+      "SourceSHA256": "302A42CE14AF7AF727A764313F44D634ECE393642F0FB382260580DA9A5122A3",
+      "PublicSHA256": "302A42CE14AF7AF727A764313F44D634ECE393642F0FB382260580DA9A5122A3",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/PvfArchive.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/PvfArchive.cs",
+      "SourceSHA256": "5341D0C52C62E129D366C7D1B9CEE577C334141B83347D4EDA890A2E0AF2ABCF",
+      "PublicSHA256": "5341D0C52C62E129D366C7D1B9CEE577C334141B83347D4EDA890A2E0AF2ABCF",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/PvfDecryptor.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/PvfDecryptor.cs",
+      "SourceSHA256": "79918EEB526EBEB31CD04A2C63F86041A61F36B2D2A19F15BBB9781BA64354FE",
+      "PublicSHA256": "79918EEB526EBEB31CD04A2C63F86041A61F36B2D2A19F15BBB9781BA64354FE",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/README.md",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/README.md",
+      "SourceSHA256": "424D2C6116098FC1AD6A0508778DF18318D248A1F6D779552E7483CAF5FFBC6A",
+      "PublicSHA256": "C4F03D773D16496AD849DB74CF8C1A28365B57E9DF901B7BCA6212EBFA8B8772",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/SOURCE-SHA256.txt",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/NativePvf100/SOURCE-SHA256.txt",
+      "SourceSHA256": "81DB98C3F5D71DC3F4C14BCA1031FBC792B232C9A8669581C3509E42EE6281EF",
+      "PublicSHA256": "81DB98C3F5D71DC3F4C14BCA1031FBC792B232C9A8669581C3509E42EE6281EF",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Resources/PvfResourceProvider.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Resources/PvfResourceProvider.cs",
+      "SourceSHA256": "5077D655F33A3DBD29FC9E4190D7B0779903B87D69E4B9D2A39DBCF2E946CA70",
+      "PublicSHA256": "5077D655F33A3DBD29FC9E4190D7B0779903B87D69E4B9D2A39DBCF2E946CA70",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Serve100.Infrastructure.csproj",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Serve100.Infrastructure.csproj",
+      "SourceSHA256": "44A4436E47C5DEA2F8DD29345AA7CDB8D82F240D2B0DE348B1E07703F575DEC2",
+      "PublicSHA256": "44A4436E47C5DEA2F8DD29345AA7CDB8D82F240D2B0DE348B1E07703F575DEC2",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.Adjustment.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.Adjustment.cs",
+      "SourceSHA256": "40F061EC9E9AD27FF6952854E32C89CB8D012013A44226158767069D35E3D063",
+      "PublicSHA256": "40F061EC9E9AD27FF6952854E32C89CB8D012013A44226158767069D35E3D063",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.Counter.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.Counter.cs",
+      "SourceSHA256": "2C7374D35ED9D3B8D4F4C839207F1F27B475E2BC017C73D876D4908CDCBFC0AD",
+      "PublicSHA256": "2C7374D35ED9D3B8D4F4C839207F1F27B475E2BC017C73D876D4908CDCBFC0AD",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.LocalEntry.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.LocalEntry.cs",
+      "SourceSHA256": "25762300D944BE1A1A6B8318A5798372BEB5315074AAA5C2F30671739CAE7A42",
+      "PublicSHA256": "25762300D944BE1A1A6B8318A5798372BEB5315074AAA5C2F30671739CAE7A42",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteStateStore.cs",
+      "SourceSHA256": "91AB9C10FB2E618EE661326403625A9DB276D429114E13DBC0FFCC4198607748",
+      "PublicSHA256": "91AB9C10FB2E618EE661326403625A9DB276D429114E13DBC0FFCC4198607748",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteWindowsLoader.cs",
+      "SourcePath": "Server/Next/src/Serve100.Infrastructure/Storage/SqliteWindowsLoader.cs",
+      "SourceSHA256": "71F627006368624EEA15758D3DBAAD88052D312656350C958228D173B4CBA94D",
+      "PublicSHA256": "71F627006368624EEA15758D3DBAAD88052D312656350C958228D173B4CBA94D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/AdjustmentPackets.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/AdjustmentPackets.cs",
+      "SourceSHA256": "99553A3C13C6832058329BA09F4CB625284F77F0520F8E30C645297EDEF80EC7",
+      "PublicSHA256": "99553A3C13C6832058329BA09F4CB625284F77F0520F8E30C645297EDEF80EC7",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/ChannelProtection.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/ChannelProtection.cs",
+      "SourceSHA256": "8185126E42FEA2B7D37FCFC45AA3BB4157765976AFB7B6C37394676FAA2A865B",
+      "PublicSHA256": "8185126E42FEA2B7D37FCFC45AA3BB4157765976AFB7B6C37394676FAA2A865B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/Compression.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/Compression.cs",
+      "SourceSHA256": "EAB6CA8B471B82CA9B50985532589F8FDC8CEBA0283B2268CFE08CD73F670CA8",
+      "PublicSHA256": "EAB6CA8B471B82CA9B50985532589F8FDC8CEBA0283B2268CFE08CD73F670CA8",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/CounterPackets.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/CounterPackets.cs",
+      "SourceSHA256": "F08FA6EE89F07A6F42C41239D59C70D569D552894B2A0C375D37D65B7A44EF9D",
+      "PublicSHA256": "F08FA6EE89F07A6F42C41239D59C70D569D552894B2A0C375D37D65B7A44EF9D",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/FrameAccumulator.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/FrameAccumulator.cs",
+      "SourceSHA256": "F00CC3BC13E382430D6A8491A118992E7FE6540CB9695BCF3C8A987C8773B240",
+      "PublicSHA256": "F00CC3BC13E382430D6A8491A118992E7FE6540CB9695BCF3C8A987C8773B240",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/LauncherCompatibility.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/LauncherCompatibility.cs",
+      "SourceSHA256": "DAC3D7B49E1BC3226439AD2A3BFC620F2330D26A2B6A63A54F234BEC6585AA49",
+      "PublicSHA256": "DAC3D7B49E1BC3226439AD2A3BFC620F2330D26A2B6A63A54F234BEC6585AA49",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/LocalEntryPackets.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/LocalEntryPackets.cs",
+      "SourceSHA256": "9333F5B189F83E4586E46E41453B8C5DBD5426EBA9B4B4456734F5255D24FC99",
+      "PublicSHA256": "9333F5B189F83E4586E46E41453B8C5DBD5426EBA9B4B4456734F5255D24FC99",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/PacketCodec.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/PacketCodec.cs",
+      "SourceSHA256": "F4FF1E03AC6B40E01511DE0618DD99E3580C351EEDBF586850145D16ACAD2E5E",
+      "PublicSHA256": "F4FF1E03AC6B40E01511DE0618DD99E3580C351EEDBF586850145D16ACAD2E5E",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/PacketFields.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/PacketFields.cs",
+      "SourceSHA256": "FD947C78DFCDC2ADA8341E10E12A2836F3ECA6B24C5DAFB5EE08935ACEDBA184",
+      "PublicSHA256": "FD947C78DFCDC2ADA8341E10E12A2836F3ECA6B24C5DAFB5EE08935ACEDBA184",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/Requests.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/Requests.cs",
+      "SourceSHA256": "160764EC451BAB7CA7ECFD8E213C537319E4A4E88A4396DC3E10CEF76891922F",
+      "PublicSHA256": "160764EC451BAB7CA7ECFD8E213C537319E4A4E88A4396DC3E10CEF76891922F",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/Serve100.Protocol.csproj",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/Serve100.Protocol.csproj",
+      "SourceSHA256": "8D654C44B7BEBB6B31A9F2F606927F45B5072193ADC4EEF8CCE3F3CF3B278DF3",
+      "PublicSHA256": "8D654C44B7BEBB6B31A9F2F606927F45B5072193ADC4EEF8CCE3F3CF3B278DF3",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/VerificationTail.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/VerificationTail.cs",
+      "SourceSHA256": "8CCCE3F59F3CEF15EC369E89E925D52268EB14063422E80ABFB3D741F29E4BC8",
+      "PublicSHA256": "8CCCE3F59F3CEF15EC369E89E925D52268EB14063422E80ABFB3D741F29E4BC8",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/src/Serve100.Protocol/WireTypes.cs",
+      "SourcePath": "Server/Next/src/Serve100.Protocol/WireTypes.cs",
+      "SourceSHA256": "28DE6917A453764B0AA9B0419B0B39145034E9810853DF6A2A0B17C602EEA8A6",
+      "PublicSHA256": "28DE6917A453764B0AA9B0419B0B39145034E9810853DF6A2A0B17C602EEA8A6",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/BatTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/BatTests.cs",
+      "SourceSHA256": "98673533B571184EF6E918490C21C4CA52A95DA31C907C588DA92B8C6560BCAC",
+      "PublicSHA256": "98673533B571184EF6E918490C21C4CA52A95DA31C907C588DA92B8C6560BCAC",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/BuildIdentity.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/BuildIdentity.cs",
+      "SourceSHA256": "8AC5EE8B90AE4D0EC44482049DCBAE16D2E448C504734D7062DED667D4A55823",
+      "PublicSHA256": "8AC5EE8B90AE4D0EC44482049DCBAE16D2E448C504734D7062DED667D4A55823",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/CommitDiagnosticTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/CommitDiagnosticTests.cs",
+      "SourceSHA256": "56C0AFC55085045FEAA210A8733676BCCF931C4F68F26238C27CED38B6301434",
+      "PublicSHA256": "56C0AFC55085045FEAA210A8733676BCCF931C4F68F26238C27CED38B6301434",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/ConfigurationTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/ConfigurationTests.cs",
+      "SourceSHA256": "FD474A9A5BD96D67494225A442A17C42592681760E75B4669DCFDCC09ABB29D2",
+      "PublicSHA256": "FD474A9A5BD96D67494225A442A17C42592681760E75B4669DCFDCC09ABB29D2",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/ConnectionQuotaTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/ConnectionQuotaTests.cs",
+      "SourceSHA256": "669CBA653C12E65663E67D14751CB05D37E8627A8A126BBF0BB5AE361435DC3C",
+      "PublicSHA256": "669CBA653C12E65663E67D14751CB05D37E8627A8A126BBF0BB5AE361435DC3C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/CounterTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/CounterTests.cs",
+      "SourceSHA256": "6ED45136691B2212B03DEAF641C62C996332DD8F319C637FF5A9D49B70BA7836",
+      "PublicSHA256": "6ED45136691B2212B03DEAF641C62C996332DD8F319C637FF5A9D49B70BA7836",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/EvidenceTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/EvidenceTests.cs",
+      "SourceSHA256": "8FB118AFBE2AD8E66BD38D98ADA0BFB0D82213CDF57C8917FA0DF224D6948220",
+      "PublicSHA256": "8FB118AFBE2AD8E66BD38D98ADA0BFB0D82213CDF57C8917FA0DF224D6948220",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/Fixtures/PublicSamples.json",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/Fixtures/PublicSamples.json",
+      "SourceSHA256": "AB7F5726E27185BA9FD11389FA57FC1BE92391F4D48E6A7ADB0CD083211D13A3",
+      "PublicSHA256": "859688EE721746F6ED0DD4DE7F535225B07E03ADD653F5037C7A395239B44E4D",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/Fixtures/SyntheticPvf.json",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/Fixtures/SyntheticPvf.json",
+      "SourceSHA256": "268BA7B05872B978D0AFD5B15155AE4A7427AEF4B18CBAC336ADEBC406A361AC",
+      "PublicSHA256": "268BA7B05872B978D0AFD5B15155AE4A7427AEF4B18CBAC336ADEBC406A361AC",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/InputPreflightTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/InputPreflightTests.cs",
+      "SourceSHA256": "D61D62043F2EC5F0A3E2A9031E5466B3900214A326AC0C8F5D99BE5F27CA10BA",
+      "PublicSHA256": "D61D62043F2EC5F0A3E2A9031E5466B3900214A326AC0C8F5D99BE5F27CA10BA",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/LifecycleTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/LifecycleTests.cs",
+      "SourceSHA256": "E32A34B4E86BE86B0806C2DBC059C22A3472B5F11F5465CC33B0569DCF42BD6E",
+      "PublicSHA256": "E32A34B4E86BE86B0806C2DBC059C22A3472B5F11F5465CC33B0569DCF42BD6E",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/LocalEntryHostTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/LocalEntryHostTests.cs",
+      "SourceSHA256": "5FE6B5BA8213BEAA7C2B2D354FCD8BCD97DB4B70D3211748AD7523FFAB9588B5",
+      "PublicSHA256": "3ACC0E3E543549127E46CDEF5CEA1AF3BDFB3447F695A00C2EBC8D5D14AC61C1",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/LocalEntryTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/LocalEntryTests.cs",
+      "SourceSHA256": "A9D5F9668F3ACFD9BE01CB09B31AF7E89B8FC6DCF29F95E004079E3E60D33A14",
+      "PublicSHA256": "F0A030000FFB711F0E4CDB3070A31E14C9EED27CFDD00F7B28306AF3F56F6D3B",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/LocalTownResourceTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/LocalTownResourceTests.cs",
+      "SourceSHA256": "9155E3753FB6C0335176CA368027A0342F1ED64C9AC6B250BEBCE31BD1A7CDCA",
+      "PublicSHA256": "9155E3753FB6C0335176CA368027A0342F1ED64C9AC6B250BEBCE31BD1A7CDCA",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/LongTaskTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/LongTaskTests.cs",
+      "SourceSHA256": "C3715EACF3AB34690706E15E87852C8C41E63F268FEE9A9ACB7F46EC002D1FAE",
+      "PublicSHA256": "C3715EACF3AB34690706E15E87852C8C41E63F268FEE9A9ACB7F46EC002D1FAE",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/Program.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/Program.cs",
+      "SourceSHA256": "856F6DB3EC386E021408AE56EEC064B6018F89108E2184A69150090FBADB7EFA",
+      "PublicSHA256": "7C049C29D7C0203E49DCD46B94CC474664260BF9775671BDA6E529FEB58226F6",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/ProtocolTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/ProtocolTests.cs",
+      "SourceSHA256": "7F12628790A9999CB8CB4BBC23575F6B4AEB5426DF604BC608079BFF2C4E88AB",
+      "PublicSHA256": "B299365932F6BF0D638AAAE419B9DBC03357523B14A350EE45C9975784DF8FA6",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/PublicationTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/PublicationTests.cs",
+      "SourceSHA256": "22DB56C7DD4DB43D1386FDB7C704A89B6DDFF4F01C88F441C203BD38E9D966A2",
+      "PublicSHA256": "22DB56C7DD4DB43D1386FDB7C704A89B6DDFF4F01C88F441C203BD38E9D966A2",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/ResourceProfileTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/ResourceProfileTests.cs",
+      "SourceSHA256": "9CF85B4617E132816DE176EF3DBD9168AE17011AC0F76CF601BDD0688D465615",
+      "PublicSHA256": "9CF85B4617E132816DE176EF3DBD9168AE17011AC0F76CF601BDD0688D465615",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/Serve100.Tests.csproj",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/Serve100.Tests.csproj",
+      "SourceSHA256": "6E18B08E9D50F0B34B277B66EF39E045E7CE2AD2E616ADB19DE1EAE045007DCA",
+      "PublicSHA256": "6E18B08E9D50F0B34B277B66EF39E045E7CE2AD2E616ADB19DE1EAE045007DCA",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/SharedBoundaryTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/SharedBoundaryTests.cs",
+      "SourceSHA256": "64C6D55358E5ED98BF2D7E430536C0D13090B3D8B47E936AAD5E3BE40EFD0DDA",
+      "PublicSHA256": "64C6D55358E5ED98BF2D7E430536C0D13090B3D8B47E936AAD5E3BE40EFD0DDA",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/SqlitePathBoundaryTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/SqlitePathBoundaryTests.cs",
+      "SourceSHA256": "107E70305EFB327B6DE8763861A00E550E0D313407737138EBFE70F1D93BE7D6",
+      "PublicSHA256": "107E70305EFB327B6DE8763861A00E550E0D313407737138EBFE70F1D93BE7D6",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/TcpTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/TcpTests.cs",
+      "SourceSHA256": "7C06367C56147489679BE55905DF387388B51089F78E8C145A181A8B60A5A776",
+      "PublicSHA256": "0F863B0BDEFE24FB991CE642E436A850BF26E4289FB5E5B45EBC9D01A1446BEB",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/TownProtocolTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/TownProtocolTests.cs",
+      "SourceSHA256": "95D1BD53A4E5720ACCBE165F40FEEEA2864476A3598E970B6DF7EFAF855EDA87",
+      "PublicSHA256": "9F563831FA585C891EDC50745A83FF0851678C780F9BCEC0A848D103128BEC7C",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "Server/Next/tests/Serve100.Tests/TownTransitionTests.cs",
+      "SourcePath": "Server/Next/tests/Serve100.Tests/TownTransitionTests.cs",
+      "SourceSHA256": "50DA25B0ABF5F49BD8498945772460408A507DC1C78AD0ABB18F53DD7922DD84",
+      "PublicSHA256": "7D5148448A6C4550FCACA187B66E955DEC3AE2B1106EE281E0DCC66A545AE70A",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": ".editorconfig",
+      "SourcePath": ".editorconfig",
+      "SourceSHA256": "E012AF97BC2BCBE15D4811B7A3C2E9B1498602C3AE421585D31437C46514AE9B",
+      "PublicSHA256": "1F92977CB31709E9525624C2F18F85DBB60CD92169CCBF5D074070067907382A",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": ".gitattributes",
+      "SourcePath": ".gitattributes",
+      "SourceSHA256": "850C00899445DD2E5BF7AC2D82341256C55B456A756C44C6A919E143FF403ADA",
+      "PublicSHA256": "FC76FDC288F92FA6AE3F4ADCE7C0893C5826AEE97999ADA151FD592CA4EFA07E",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "START.bat",
+      "SourcePath": "START.bat",
+      "SourceSHA256": "A7E22818F6B6B63BD6D9EB909980E620B90F275A9BA1ADF339EBBCBD1B91DB38",
+      "PublicSHA256": "97BBA9CE23FC95BAE9F085A9555EF468C002F9411E5001AEAA151A2338908E6E",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "STOP.bat",
+      "SourcePath": "STOP.bat",
+      "SourceSHA256": "FC39A513279A7F3711CEE7B4DF460CA17A63F56A3503C097C686418789B6093C",
+      "PublicSHA256": "FC39A513279A7F3711CEE7B4DF460CA17A63F56A3503C097C686418789B6093C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "START_SERVER.bat",
+      "SourcePath": "START_SERVER.bat",
+      "SourceSHA256": "A7E22818F6B6B63BD6D9EB909980E620B90F275A9BA1ADF339EBBCBD1B91DB38",
+      "PublicSHA256": "4EE4CABE9AC40AFCF21647E31C5094E97171C7915D6953A4623AE188A729F09D",
+      "ModifiedForPublicCandidate": true,
+      "TextChangedBeyondLineEndings": true
+    },
+    {
+      "PublicPath": "STOP_SERVER.bat",
+      "SourcePath": "STOP_SERVER.bat",
+      "SourceSHA256": "FC39A513279A7F3711CEE7B4DF460CA17A63F56A3503C097C686418789B6093C",
+      "PublicSHA256": "FC39A513279A7F3711CEE7B4DF460CA17A63F56A3503C097C686418789B6093C",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "TEST.bat",
+      "SourcePath": "TEST.bat",
+      "SourceSHA256": "9B6A13D7BDB54E1A41FCF7414637E199FED1CA661A01AB618039CB789719E263",
+      "PublicSHA256": "9B6A13D7BDB54E1A41FCF7414637E199FED1CA661A01AB618039CB789719E263",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "MANAGE.bat",
+      "SourcePath": "MANAGE.bat",
+      "SourceSHA256": "0312797D4F4049F2320AC6CF0CDD8E984FFED025EA64D801A91D4230E4C05341",
+      "PublicSHA256": "0312797D4F4049F2320AC6CF0CDD8E984FFED025EA64D801A91D4230E4C05341",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "LAUNCH_CLIENT.bat",
+      "SourcePath": "LAUNCH_CLIENT.bat",
+      "SourceSHA256": "72C6E7A38F18B52B6CF73B374714ACFFA0DD042597D2A5ED68DC41938D8CE13B",
+      "PublicSHA256": "72C6E7A38F18B52B6CF73B374714ACFFA0DD042597D2A5ED68DC41938D8CE13B",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    },
+    {
+      "PublicPath": "PRECHECK_INPUTS.bat",
+      "SourcePath": "PRECHECK_INPUTS.bat",
+      "SourceSHA256": "328F82E13281DDEFFCD7F64D976E4C5BFD4F4FCC00964484A18CFC3702BF1532",
+      "PublicSHA256": "328F82E13281DDEFFCD7F64D976E4C5BFD4F4FCC00964484A18CFC3702BF1532",
+      "ModifiedForPublicCandidate": false,
+      "TextChangedBeyondLineEndings": false
+    }
+  ],
+  "RuntimeSourceChange": "C# runtime and tests retained; ordinary server defaults use own Data resources; standalone client scripts never read server files",
+  "AddedFiles": [
+    {
+      "Path": ".forgejo/ISSUE_TEMPLATE/bug.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": ".forgejo/ISSUE_TEMPLATE/feature.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": ".forgejo/PULL_REQUEST_TEMPLATE.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": ".gitignore",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "AGENTS.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "BUILD.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "BUILD.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CAPTURE.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CAPTURE_NETWORK.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CAPTURE_START.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CHECK.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CONTRIBUTING.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "ClientTools/INIT_CLIENT_CONFIG.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "ClientTools/README.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "ClientTools/START_CLIENT.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "ClientTools/Start-Client.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "ClientTools/client-launch.example.json",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Architecture.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Capture.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/ClientStartup.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Development.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Distribution.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Features.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Modules/Entry.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Modules/Framework.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Modules/Resources.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Modules/Storage.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Modules/Town.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Protocol.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Protocols/Entry.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Protocols/Frames.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Protocols/Registry.json",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Protocols/Town.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/PublicationScope.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/PublishedReadme.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/README.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/RepairGuide.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Setup.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Templates/FeatureTask.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Templates/Handoff.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Templates/ModuleContract.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Templates/PullRequest.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Testing.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Docs/Troubleshooting.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "INIT_CONFIG.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "LICENSE_STATUS.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Licenses/Apache-2.0.txt",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "MENU.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "PUBLISH.bat",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "README.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "START_HERE.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Server/Next/AGENTS.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Server/Next/README.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Server/Next/config/local.example.json",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "THIRD_PARTY_NOTICES.md",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Capture-Frames.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Check-PublicSource.py",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Check-Repository.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Docs-Menu.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Publish-Original.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Runtime-Config.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "Tool/Start-Source.ps1",
+      "Origin": "Documentation, standalone client tooling or source startup tooling"
+    },
+    {
+      "Path": "CHECK_RESOURCES.bat",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Docs/BundledResources.md",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Tool/Check-Resources.ps1",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/README.md",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/resource-manifest.json",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/channel_info.etc",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/Pvf/Script.pvf",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/Pvf/sk.dat",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    },
+    {
+      "Path": "Server/Next/Data/Pvf/Client100Profile.json",
+      "Origin": "Maintainer-requested resource-inclusive distribution; exact asset identities in resource-manifest.json"
+    }
+  ],
+  "ResourceDistribution": {
+    "Included": true,
+    "Manifest": "Server/Next/Data/resource-manifest.json",
+    "MatchingClientPVFUnmodified": true,
+    "GameplayCodeChanged": false
+  },
+  "Scope": "Files contains historical initial-public-import comparisons; it is not a current package file manifest.",
+  "HistoricalImportGameplayChange": "No gameplay/runtime implementation changes; text line endings normalized",
+  "CodeBaselineCommit": "ec11aa507f6ec0e04cdb54039f0fad355a281f40",
+  "SubsequentCommits": [
+    {
+      "Commit": "a03fc13",
+      "Change": "UTF-8 downloaded source-root detection"
+    },
+    {
+      "Commit": "0fb5f7c",
+      "Change": "PVF-backed Gran entrance and ordinary first-room loading"
+    },
+    {
+      "Commit": "e7f21de",
+      "Change": "Confirmed first-room client acceptance documentation"
+    },
+    {
+      "Commit": "ec11aa507f6ec0e04cdb54039f0fad355a281f40",
+      "Change": "Persist and project one provisioned plain weapon across character scenes"
+    }
+  ]
+}

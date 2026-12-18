@@ -1,0 +1,41 @@
+{
+  "domain": "entry_assets",
+  "functions": [
+    {
+      "rva": "0x5d6d170",
+      "name": "ClientLocale_LookupText",
+      "domain": "entry_assets",
+      "summary_cn": "界面文字按数字编号查询。必要时先初始化词库，再取表并查找对应值。已确认通用取词路径，未逐个确认创建页控件的调用点。",
+      "related_opcodes": [],
+      "key_offsets": "04AF7C83 B9C3A50000 E8E3542701 传入编号 0xA5C3 并调用本函数。05D6D19F 调 05D6D2C0，05D6D1B9 E8E27D45FA 调 001C4FA0，05D6D1C6 8BD7 传编号，05D6D1C8 E8A37145FA 调 001C4370，05D6D1D5 488B442460488B00 取值。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000。先查 query_110cn.py，再以 Capstone 5.0.7、pefile 2024.8.26 对原 PE x64 目标函数定向静态核对。REA 入口不可用，无 Ghidra 结果。"
+    },
+    {
+      "rva": "0x5d6d2c0",
+      "name": "ClientLocale_InitTextTable",
+      "domain": "entry_assets",
+      "summary_cn": "通用取词路径的延迟初始化分支调用本地文字资源加载函数。配套 dstr.dat 的 101031xxx 和 501031xxx 两组分别含有创建页的转职列表、职业名、觉醒名和描述。表中 185、395 槽为男女圣职者，189、194、199、204 槽为复仇者及其三次觉醒。槽位依据为资源比对，界面结果待实测。",
+      "related_opcodes": [],
+      "key_offsets": "05D6D19F 调用本函数，05D6D3C3 E8987345FA 调 001C4760。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000。先查 query_110cn.py，再以 Capstone 5.0.7、pefile 2024.8.26 对原 PE x64 目标函数定向静态核对。REA 入口不可用，无 Ghidra 结果。原词库 SHA256 5B958E48B1ACCC8E243AD8FE13F6E73FDC2D07E115C48C08D9BE173A1C29A401。"
+    },
+    {
+      "rva": "0x1c4760",
+      "name": "ClientLocale_LoadTableFile",
+      "domain": "entry_assets",
+      "summary_cn": "读取独立词库后将缓冲区和长度传入 SC01 资源解析函数。",
+      "related_opcodes": [],
+      "key_offsets": "05D6D3C3 E8987345FA 调用本函数，001C4A94 E897F9FFFF 调 001C4430，RDX 为缓冲区，R8D 为长度。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000。先查 query_110cn.py，再以 Capstone 5.0.7、pefile 2024.8.26 对原 PE x64 目标函数定向静态核对。REA 入口不可用，无 Ghidra 结果。"
+    },
+    {
+      "rva": "0x1c4430",
+      "name": "ClientLocale_ParseTableBuffer",
+      "domain": "entry_assets",
+      "summary_cn": "检查文字资源的 SC01 标记并读取长度，解析结果交给后续处理。此处为本地资源格式，不涉及网络协议。",
+      "related_opcodes": [],
+      "key_offsets": "001C4489 803B53、001C4492 807B0143、001C449C 807B0230、001C44A6 807B0331 逐字节比较标记。001C44B0 448B6304 取长度，001C451C 调 05A09980，001C4721 E8AA030000 调 001C4AD0。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000。先查 query_110cn.py，再以 Capstone 5.0.7、pefile 2024.8.26 对原 PE x64 目标函数定向静态核对。REA 入口不可用，无 Ghidra 结果。"
+    }
+  ]
+}

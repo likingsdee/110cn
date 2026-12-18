@@ -1,0 +1,21 @@
+[Unit]
+Description=DNF100 private GM workbench
+After=network.target dnf100-cloud.service
+Requires=dnf100-cloud.service
+
+[Service]
+Type=simple
+User=dnf100
+Group=dnf100
+RootDirectory=/opt/dnf100-cloud/runtime
+WorkingDirectory=/opt/dnf100
+ExecStart=/bin/bash /opt/dnf100/start-gm-web.sh
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

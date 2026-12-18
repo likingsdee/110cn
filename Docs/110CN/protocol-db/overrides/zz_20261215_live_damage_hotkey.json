@@ -1,0 +1,196 @@
+{
+  "functions": [
+    {
+      "rva": "0x47f9c30",
+      "name": "WriteMonsterDeathDamageRows",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "生成怪物死亡上报时遍历场景角色，读取怪物对各攻击者保存的累计量。",
+      "key_offsets": "0x47fa5e6 e825c01500，0x47fa605 e8b699faff，0x47fa619 e8a299faff。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x47a3fc0",
+      "name": "ReadMonsterDamageForActor",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "以攻击者对象为键，未命中返回零。",
+      "key_offsets": "+0x4680 4881c180460000，0x47a3fde e81d1c32fd，+0x4690 比较哨兵，0x47a3ff1 488b4018 读取节点+0x18 的 64 位累计伤害。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x1ac5c00",
+      "name": "FindDamageByActor",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "伤害表节点的攻击者键为指针，不能直接当角色 ID。",
+      "key_offsets": "节点+0x10 键，+0x18 值。怪物+0x4690 链表头，+0x4698 计数。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x4956610",
+      "name": "GetStageParticipantAt",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "按索引访问场景参与对象。",
+      "key_offsets": "+0x1b8..+0x1c0，步长 24。0x4956614 4c8b91b8010000。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x49566b0",
+      "name": "GetStageParticipantCount",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "计算场景对象列表长度。",
+      "key_offsets": "+0x1c0 与 +0x1b8 之差除以 24。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x1e58e0",
+      "name": "ReadStageObjectReference",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "0x4958800 内 0x4958a61..0x4958aac 按类型与编号查表后检查引用。",
+      "key_offsets": "0x4958a61 488b96e0010000，0x4958aac e82fce88fb。场景+0x1e0 哨兵，+0x1e8 计数。节点+0x10 为 type<<16|id，+0x20 控制块，+0x28 指针减 0x30。控制块+8 为零时引用失效。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x20c9a0",
+      "name": "ReadActorId",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "与 0x20469e0 的类型交叉匹配玩家 0x111、怪物 0x211。",
+      "key_offsets": "8b813c010000 对象+0x13c 编号，8b8134010000 对象+0x134 类型。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x4720a40",
+      "name": "ReadStageFromActor",
+      "class_or_module": "DungeonDamage",
+      "domain": "dungeon_combat",
+      "summary_cn": "由本地角色取得场景弱引用，读取前后场景不同需丢弃样本。",
+      "key_offsets": "0x4a3fc70 读取模块+0xbd76828/+0xbd76830，备用 +0xbd76810/+0xbd76818，角色指针减 0x30。0x48551d0 跳转此函数。488b8168010000 角色+0x168 控制块，+0x170 场景指针。",
+      "related_opcodes": [
+        "C39"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。pefile 2024.8.26 / Capstone x64，当前地图实体与存活怪物累计值另经本机只读抽样，未做连续攻击验收。"
+    },
+    {
+      "rva": "0x4288a70",
+      "name": "ReadCharacterHotkeys",
+      "class_or_module": "Preferences",
+      "domain": "entry_assets",
+      "summary_cn": "处理 N2302 的快捷键存在标志和快照。",
+      "key_offsets": "0x4288ade 调用 0x5921490 读取小于 1400 的块，0x428b000 保存角色数据 +0xcf0。",
+      "related_opcodes": [
+        "N2302"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "rva": "0x4289c00",
+      "name": "ReadCharacterQuickChat",
+      "class_or_module": "Preferences",
+      "domain": "entry_assets",
+      "summary_cn": "处理 N2302 的快捷聊天存在标志，0 沿用账号聊天。",
+      "key_offsets": "0x3fd16ea 调用。存在时两轮 300 字节块。",
+      "related_opcodes": [
+        "N2302"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "rva": "0x3fd13d0",
+      "name": "ApplyCharacterKeysAndChat",
+      "class_or_module": "Preferences",
+      "domain": "entry_assets",
+      "summary_cn": "按键区与聊天区分开。",
+      "key_offsets": "0x3fd15c4 → 0x428b000，0x3fd16b0 → 0x4287a30，0x3fd16ea → 0x4289c00。",
+      "related_opcodes": [
+        "N2302"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "rva": "0x1d3ba90",
+      "name": "ApplySelectedGuildTrainerBenefits",
+      "class_or_module": "GuildHall",
+      "domain": "guild",
+      "summary_cn": "训练官状态 2 为已购买，状态 3 才激活。",
+      "key_offsets": "0x1d38548 / 0x1d3ba90。0x1d3d0df..0x1d3d267 按 5001..5016 选择至多 12 个，0x1d3d281 发 C1762 action 6。N70 0x4006ffd..0x400700e 使用 class+3 选择大厅阶段，0x400703a / 0x400708f 状态 1 对已在城镇 8 的角色触发重载。",
+      "related_opcodes": [
+        "N70",
+        "C1762",
+        "N1822"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    }
+  ],
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 198,
+      "domain": "entry_assets",
+      "name_cn": "快捷键配置保存",
+      "logical_len": "6 + len B (1..1399)",
+      "wire_layout": "U32(len) + Raw(len) + U8(scope) + U8(layout)",
+      "notes": "0x428a775 / 0x428a786。scope 0 仅角色，1 账号全角色。0x428a797..0x428a7cc 的两分支及 ui/hotkey/savetypeselectionwindow.xui option_confirm_00/01 交叉核对。0xd2ecf0 +0x470 至 0x86c8c0 +0x538，0x428a4e4 / 0x428a92d 比较 1。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 440,
+      "domain": "entry_assets",
+      "name_cn": "账号快捷键与布局",
+      "logical_len": "5 + len B",
+      "wire_layout": "U8(layout) + U32(len) + Raw(len)",
+      "notes": "0x428b043 读布局写 +0x520，0x42899d4..0x42899d9 读取长度小于 1400 的按键块。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2302,
+      "domain": "entry_assets",
+      "name_cn": "角色快捷键和快捷聊天",
+      "logical_len": "变长",
+      "wire_layout": "U8(hasHotkey) + [U32(len) + Raw(len)] + U8(hasChat) + [2 × (U32(300) + Raw(300))]",
+      "notes": "0x3fd13d0，0x3fd15c4，0x3fd16b0，0x3fd16ea。按角色选择时跟在 N440 后应用，未覆盖聊天时 hasChat=0。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 105,
+      "domain": "entry_assets",
+      "name_cn": "宠物详情列表",
+      "logical_len": "变长",
+      "wire_layout": "U8(count) + count × (U32(serial) + U8(satiety) + U8(mode) + U32(exp) + [mode==1: U8(evolution) + U8(progress)] + U8(level) + DSTR(name) + U8(tail))",
+      "notes": "0x3fd24ae mov edx,1 后 e8cd02a501，读取 1 字节计数。行读取 0x3fd24c8..0x3fd253b。与 LocalSpecialAssetsPackets.Creatures 一致。",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
+    }
+  ]
+}

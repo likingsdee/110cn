@@ -1,0 +1,89 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 211,
+      "name_cn": "变装外观生效上报",
+      "name_en": "ENUM_CMDPACKET_DISGUISE_REQUEST",
+      "domain": "quest_adventure",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "9B (bs=8 -> 16B)",
+      "expects_ack": 0,
+      "client_rvas": ["0x474df70", "0x4b263c0", "0x4b4ca00", "0x4b4cce0"],
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.DisguiseFollowUpHandler",
+      "wire_layout": "U8(kind: 1=npc, 2=monster, 3=other) + U32(formId) + U32(sourceTemplateId)",
+      "notes": "使用 [disguise] 或 [random disguise] 消耗品（C44 成功扣 1 个后，如 490714401 徐福记变装玩具、490708126 变装书）后客户端发送 9B 单向包（slot 1 Cast5 bs=8B 对应 16B 密文，Codec 必须裁剪至 9B），无 ACK；服务端校验已提交的变装收据与 PVF 形态表后写入 LocalDisguiseState 并回推 110CN N2 Mode0。",
+      "verified_source": "Server/src/Serve100.Protocol/Client110PacketCodec.cs + Client110FestivalItemsModule.cs + Script.pvf stackable/cash/chn_490714401.stk (2026-12-08)"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 212,
+      "name_cn": "取消变装上报",
+      "name_en": "ENUM_CMDPACKET_DISGUISE_CANCEL",
+      "domain": "quest_adventure",
+      "crypto_slot": 2,
+      "block_size": 16,
+      "logical_len": "0B (bs=16 -> 16B)",
+      "expects_ack": 0,
+      "client_rvas": ["0x15d7430", "0x47777b0", "0x4778ae0", "0x4b263c0"],
+      "server_status": "implemented",
+      "server_handler": "Client110FestivalItemsModule.DisguiseFollowUpHandler",
+      "wire_layout": "0B (empty; bs=16 zero-padded)",
+      "notes": "取消当前变装或在贵族机要切棋盘覆层(0x15d7430)时附带发送 0B 单向包，无 ACK；服务端有活跃变装收据时清零并回推 110CN N2 Mode0，无活跃变装时静默观察(Client110DisguiseCancelObserved)不报错。",
+      "verified_source": "Server/src/Serve100.Protocol/Client110PacketCodec.cs + Client110FestivalItemsModule.cs + DNF.exe 0x15d7430 (2026-12-08)"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2114,
+      "name_cn": "手柄遥测上报",
+      "name_en": "ENUM_CMDPACKET_LOG_GAME_PAD",
+      "domain": "entry_system",
+      "crypto_slot": 0,
+      "block_size": 16,
+      "logical_len": "variable (bs=16)",
+      "expects_ack": 0,
+      "client_rvas": ["0x828610"],
+      "server_status": "silent",
+      "server_handler": "Client110BridgeModule.ObservedNoReplyOpcodes",
+      "wire_layout": "opaque telemetry payload, no ACK",
+      "notes": "云服真实玩家触发的手柄遥测日志上报，expects_ack=0，在 110CN 桥接层静默观察。",
+      "verified_source": "cloud events.jsonl b2892cb8d0664f4ea52faf844dfcb655 (2026-12-07) + Server/src/Serve100.Host/Client110BridgeModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1198,
+      "name_cn": "110CN 神界见面礼每日签到状态(Event 2370, 37B)",
+      "name_en": "NOTI_EVENT_DAILY_ATTENDANCE_2370",
+      "domain": "event_mall",
+      "crypto_slot": 8,
+      "block_size": 8,
+      "logical_len": "37B (slot 8, bs=8)",
+      "expects_ack": 0,
+      "client_rvas": ["0x2cf6910", "0x2dde090", "0x2dde110", "0x2dde530", "0x4353f0d"],
+      "server_status": "implemented",
+      "server_handler": "Client110AttendanceEventsModule",
+      "wire_layout": "I32(2370) + U8(0) + I32(accDays -> +0x480) + I32[4](tierStates 0/1/2) + I32(todayProgress -> +0x478) + I32(todayAttended -> +0x4c8/+0x498) + I32(highlightDayIndex -> +0x4cc)",
+      "notes": "【2026-12-08 反汇编与 PVF 实证】1) event/chn_event/chn_dailyattendanceanytimeevent.evt 配置 [auto send daily reward]=1，对应 UI EventDailyAttendanceWindow(3weeks).xui 仅有 1 个按钮 ID=701(领取累积奖励 C1288 action=1)，无每日签到按钮；服务端必须在角色每日首次进城 Sync(Arg0=1) 自动完成当日签到（UTC+8 周日自动双倍 +2 天，单轮末日不跨轮清空掩码）并通过系统邮件发放奖励+推送 N99；2) N108 (0x4353f0d -> 0x2dde090) 对 Event 2370 下发的 int_data[0] 写入 this+0x47c(每日任务目标次数=1，而非总天数 21，21 由客户端从 .evt 读取写入 this+0x4d4)，int_data[1..10] 为最多 10 个双倍签到日 MMDD(如 1213)；3) N1198 +0x19 写入 this+0x478(今日完成次数)，+0x21 写入 this+0x4cc(当日高亮格子 0-based 索引，决定格子框选与已签状态切换)。",
+      "verified_source": "DNF.exe RVA 0x4353f0d/0x2dde090/0x2cf6fbb/0x2dde110/0x2dde530 + Script.pvf chn_dailyattendanceanytimeevent.evt & EventDailyAttendanceWindow(3weeks).xui + Client110BattlePassAndAttendanceTests (2026-12-08)"
+    }
+  ],
+  "flows": [
+    {
+      "id": "client110_cloud_audit_20261208_fullchain",
+      "domain": "entry_system",
+      "title": "110CN 2026-12-08 云服日志全链路排查 7 条核心协议与资源铁律",
+      "summary_cn": "1) 110CN 特殊频道(52/80/81/82/83/84/87/88/91)退团回大厅 C36 可携带目标定位 NPC ID（如巴卡尔退团 Town 152 Area 2->1 携带 TargetNpcId=100001562），LocalSpecialChannelRules.Change 对同镇合法 AllowsArea 放行 TargetNpcId!=0；2) 105/110 成长装备含 [level linear ability] 块导致 [grade]/[repair price] 重复或双值（2804 件），另有 832 件活动装有 [durability]>0 却缺 [repair price]，LocalCommerceCatalog.ParseEquipmentRepair 必须优先取块外顶层值、缺失取块内上限值、再按 [price]/0 兜底，且升级预热缓存键至 commerce-item-sale-v4；3) 背包满降级发系统邮件（C1934 仲夏抽签等所有走 LocalPreparedGameplayProof 的执行器）时，必须同步校验并归一化 Mailbox 新附件 Guid.Empty->唯一新 Guid 物化；4) 流放者山脉/黑鸦/共进团本/魔界大战/基础入口全部 5 处 C16 必须走 Client110DungeonModule.SupportedOptions110 放行 Field7=1；5) 限时/光迹聚合商店 NPC（如 100001953 柏妮丝带 [limit trading system]）切换子商店 100000826/100000704 后发 C22 卖出仍填对话 NPC，RequireClient110SaleNpc 校验子商店归属+对话 NPC 商人角色即可放行；6) 110CN 变装玩具（[disguise]/[random disguise]，如 490714401 徐福记变装玩具）走 C44->ACK44+188B N14 + C211(9B)->N2 Mode0 + C212(0B)；7) C7 退选角后滞后 C120 在 CharacterList 阶段静默忽略防误踢，C2114 静默观察。",
+      "pitfalls_cn": "1) LocalCommerceCatalog 预热缓存键未升版本会导致磁盘旧缓存中的 Repair=null 持续导致一键全修 Slot=65535 整包失败；2) 任何调用 LocalPreparedGameplayProof.Validate 且背包满触发 LocalMailboxRules.Deliver 的玩法若漏做 Mailbox 附件 Guid 物化对照都会 100% 抛 Prepared gameplay changes its character or unrelated account facts；3) C211 在 slot 1 Cast5 bs=8B 下密文 16B，不裁剪至 9B 会被 LocalDisguisePackets.Read 拒绝。",
+      "related_opcodes": ["C16", "C22", "C23", "C36", "C44", "C120", "C211", "C212", "C1934", "C2114"],
+      "related_rvas": ["0x828610", "0x15d7430", "0x474df70", "0x4b263c0"],
+      "verified_level": "curated",
+      "verified_source": "cloud server events.jsonl + MySQL + Script.pvf + Client110RuntimeFixesTests::Client110CloudLog20261208FullChainFixes (2026-12-08)"
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 166,
+      "domain": "party_p2p",
+      "name_cn": "组队队员实时血蓝状态轮询请求",
+      "name_en": "ENUM_CMDPACKET_CALL_PARTY_MEMBER_REALTIME_INFO",
+      "logical_len": "0B (slot=12 Noekeon bs=16B -> 裁剪为 0B)",
+      "expects_ack": 0,
+      "wire_format": "空体 (0B)",
+      "server_status": "implemented",
+      "server_handler": "LocalPartyModule.HandleRealtimeCall110Async",
+      "client_rvas": ["0x58a7190", "0x58a94a4", "0x4009640"],
+      "notes": "客户端在组队期间约每 30 秒发送一次 C166 空包请求同步队友实时状态；expects_ack=0（无 ACK166），服务端采集全队在线成员实时 HP 百分比回发 N153 (1 + 6*count B: U8 count + count*(U16 actorUid + U8 hpPercent + 3*U8))。",
+      "verified_source": "DNF.exe RVA 0x58a7190..0x58a94a4, 0x4009640 (2026-12-10); LocalPartyModule.cs / Client110PacketCodec.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1662,
+      "domain": "party_p2p",
+      "name_cn": "掉线重登归队信息提示通知",
+      "name_en": "ENUM_NOTIPACKET_PARTY_DISCONN_INFO",
+      "logical_len": "13B (slot=10 Xor32)",
+      "wire_format": "U32(partyKey) + U8(channelGroup) + U16(channelIndex) + U16(0) + U32(modeFlag)",
+      "server_status": "implemented",
+      "server_handler": "LocalPartyModule.TryNotifyDisconnectedPartyRejoin110 / Client110PartyPackets.DisconnInfo110",
+      "client_rvas": ["0x3fe26b0", "0x3fe27ae"],
+      "notes": "仅单播给掉线后 3 分钟内重登城镇 (C35) 的原队员本人（绝不发给在线队友）。同频道下 modeFlag==1 弹出原生 0x692 确认框，玩家确认后发 C1646(partyKey)；modeFlag!=1 客户端自动直发 C1646(partyKey)。",
+      "verified_source": "DNF.exe RVA 0x3fe26b0..0x3fe27d0 (2026-12-10); Client110PartyPackets.cs / LocalPartyModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1646,
+      "domain": "party_p2p",
+      "name_cn": "掉线重登请求重新加入原队伍",
+      "name_en": "ENUM_CMDPACKET_REJOIN_PARTY",
+      "logical_len": "4B (slot=8 LittleEndianXtea bs=8B -> 裁剪为 4B)",
+      "expects_ack": 1,
+      "wire_format": "U32(partyKey)",
+      "server_status": "implemented",
+      "server_handler": "LocalPartyModule.HandleRejoinParty110Async / LocalPartyDungeonHost.TryRejoinOrdinaryDungeonAsync",
+      "client_rvas": ["0x3fe27ae", "0x3ffac00", "0x1840140"],
+      "notes": "玩家确认 0x692 归队弹窗或自动归队时发送 4B U32(partyKey)。服务端校验 3 分钟暂存槽位票据后执行城镇归队或活跃普通共享副本内无损归队（保留原入场收据 FactOwner/FactEpoch 与未拾取掉落物）。",
+      "verified_source": "DNF.exe RVA 0x3fe27ae, 0x3ffac00, 0x1840140 (2026-12-10); Client110PartyPackets.cs / Client110PacketCodec.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1646,
+      "domain": "party_p2p",
+      "name_cn": "掉线重登归队响应",
+      "name_en": "ENUM_RESPACKET_REJOIN_PARTY",
+      "logical_len": "成功严格 1B [0x01]；失败严格 7B",
+      "wire_format": "成功: U8(1)；失败: U8(0) + U16(errorCode: 7=队伍已满, 20=队伍不存在/已解散, 21=正在过图或结算中, 23=P2P未就绪) + U32(partyKey)",
+      "server_status": "implemented",
+      "server_handler": "Client110PartyPackets.RejoinPartyAccepted110 / RejoinPartyRejected110",
+      "client_rvas": ["0x3f5e9c0", "0x3f5ea08"],
+      "notes": "非对称长度红线：1) 0x3f5e9c0 成功分支仅读 1B result==1 后直接 ret（不切换 GameState；若队伍正在副本中，必须随后下发 SendRoster -> PeerMode1 -> N3 -> N26 -> 44B N27 -> N28 -> N29 才能将重连者从城镇 GameState=1 切入副本 GameState=2，且对已在副本内的老队友必须发 N11 + N9(kind=2) 增量挂回槽位，严禁对老队友发 N9(kind=0)）；2) 0x3f5ea08 所有失败分支均无条件读取 U16(errorCode) 后的 U32(partyKey)，少写 4B 会直接读穿后续 TCP 包流！",
+      "verified_source": "DNF.exe RVA 0x3f5e9c0..0x3f5ec20, 0x4002d9b (2026-12-10); Client110PartyPackets.cs / LocalPartyDungeonHost.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 71,
+      "domain": "dungeon_pve",
+      "name_cn": "地下城通关翻牌与组队八席卡面实时互见快照",
+      "name_en": "ENUM_RESPACKET_SELECT_REWARD_CARD",
+      "logical_len": "成功 33 + 8*paidRows B；失败 35 + 8*paidRows B",
+      "wire_format": "头(成功 U8(1) / 失败 U8(0)+U16(err)) + 8 席固定循环(slot 0..7): U8(freeOwner: 已翻填 slot, 未翻填 0xFF) + U8(paidOwner: 已翻填 slot, 未翻填 0xFF) + U8(paidItemCount) + paidItemCount*(U32 itemId + U32 qty, 首项非金币装备须前置 (0,0) 金币占位) + U8(isSpecial 0/1)",
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.PartyCardSnapshotAck71 / LocalGuildDungeonModule.BroadcastPartyCardSnapshot110",
+      "client_rvas": ["0x3f50ee0", "0x3f50f94", "0x565bf50", "0x565bd80", "0x5653670", "0x45cb2e0"],
+      "notes": "110CN 组队翻牌铁律：1) 110CN 无独立队友翻牌 NOTI 包，且严禁在翻牌阶段重发 N35（0x3faff90 不清空 [ResultUI+0x368] 与 cardMemberCount(+0x360)，重发 N35 会导致卡席翻倍、奖励重复 push_back）；2) 客户端唯一翻开任意席位免费牌/付费金牌的入口 SetFreeCardOwner(0x565bf50)/SetPaidCardOwner(0x565bd80) 仅在 ACK71(0x3f50ee0) 中调用，且 ACK 分发器 0x45cb2e0 不校验本端是否发过 C71；3) 配合 C46 一次性下发含全队在场槽位免费牌的 N35 与 C70 含全队疲劳的 17B ACK70，任一成员触发翻牌时向全队同局结算页成员广播最新 8 席 ACK71（seq=0），客户端内置 0x5653670 幂等去重，原生实时播放队友翻牌动画与道具展示。",
+      "verified_source": "DNF.exe RVA 0x3faff90, 0x3f57a10, 0x3f50ee0..0x3f51120, 0x565bf50, 0x565bd80, 0x5653670, 0x45cb2e0 (2026-12-10); Client110DungeonPackets.cs / LocalGuildDungeonModule.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3fe26b0",
+      "name": "OnNotiPartyDisconnInfo_N1662",
+      "module": "PartyManager",
+      "domain": "party_p2p",
+      "summary": "解析 13B N1662 (partyKey, channelGroup, channelIndex, 0, modeFlag)：同频道且 modeFlag==1 时拉起 0x692 重连归队确认弹窗，确认后发 4B C1646(partyKey)；否则直接发 C1646。",
+      "related_opcodes": ["N1662", "C1646"],
+      "key_offsets": "popupId=0x692",
+      "verified_source": "DNF.exe RVA 0x3fe26b0..0x3fe27d0 (2026-12-10)"
+    },
+    {
+      "rva": "0x3f5e9c0",
+      "name": "OnResRejoinParty_ACK1646",
+      "module": "PartyManager",
+      "domain": "party_p2p",
+      "summary": "处理 ACK1646：成功仅读 1B [0x01] 即返回（依赖后续 N9 与副本态 N27 切换场景）；失败读 U8(0)+U16(err)+U32(partyKey) 共 7B 并提示归队失败原因。",
+      "related_opcodes": ["C1646", "ACK1646", "N27"],
+      "key_offsets": "",
+      "verified_source": "DNF.exe RVA 0x3f5e9c0..0x3f5ec20 (2026-12-10)"
+    },
+    {
+      "rva": "0x3f50ee0",
+      "name": "OnResSelectRewardCard_ACK71",
+      "module": "DungeonResultUI",
+      "domain": "dungeon_pve",
+      "summary": "处理 8 席全队翻牌快照 ACK71：固定遍历 slot 0..7 调用 SetFreeCardOwner(0x565bf50) 与 SetPaidCardOwner(0x565bd80)，并通过 0x5653670 对已翻开席位幂等去重，驱动自己与队友翻牌动画及道具展示。",
+      "related_opcodes": ["C71", "ACK71", "N35", "ACK70"],
+      "key_offsets": "[ResultUI+0x360]=cardMemberCount; [ResultUI+0x368]=rewardItemVec",
+      "verified_source": "DNF.exe RVA 0x3f50ee0..0x3f51120, 0x565bf50, 0x565bd80, 0x5653670 (2026-12-10)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_key": "party_110cn_disconn_rejoin_and_multiseat_cards",
+      "domain": "party_p2p",
+      "title": "110CN 组队掉线 3 分钟无损归队与通关结算 8 席翻牌实时互见帧序",
+      "steps": "1. 掉线登记：多成员队伍玩家 TCP 断开(ClosedAsync)时登记 3 分钟暂存槽位票据(保留原 Slot、PartyGeneration 及副本 RunId/FactOwner/FactEpoch/GroundDrops)；主动退队(C13)或被踢(C14)立即销毁票据。\n2. 重登提示：同角色重登进城发 C35 落地时单播 13B N1662(partyId, group, channel, 0, modeFlag=1) 拉起 0x692 弹窗 -> 玩家确认发 4B C1646(partyId)。\n3. 归队恢复：\n   - 城镇/等候区：回 1B ACK1646([1]) -> 全队刷新 SendRoster(Mode0 + N11 + N9(kind=0) + N11 + N26 + N153)；\n   - 活跃普通共享副本(Phase=Ready)：给重连者发 1B ACK1646([1]) -> SendRoster -> 队友 PeerMode1 -> N3 -> N26 -> 44B EmptyN27(切 GameState=2) -> EntryResumed(N28+N29+N3)，待重连者发 C37 时回发 ACK37+N37+N30+当前房已死怪 N38+倒地队友 N32；给已在副本内的老队友发重连者 Mode0+PeerMode1+N11+N9(kind=2)+N26+N3+N153（严禁对战斗中老队友发 N9(kind=0)）。\n4. 组队结算 8 席翻牌实时互见：C46 下发唯一一次含全队在场槽位免费牌的 N35 -> C70 回含全队真实剩余疲劳的 17B ACK70 + 全队资格交集 N261 -> 任一成员发 C71 或 4s 超时翻牌时，向本人回并向同局结算页全体队友广播(seq=0)最新 8 席幂等快照 ACK71。",
+      "pitfalls": "1) ACK1646 失败包必须严格写满 7B (U8(0)+U16(err)+U32(partyKey))；2) 副本重连必须恢复重连者的 ReceiptOwner=OriginalFactOwner 与 ReceiptEpoch=OriginalFactEpoch，否则通关结算校验入场收据会因新会话 OwnerGuid/Epoch 变化被拒；3) 严禁像 95JP 一样在翻牌时重发 N35，110CN 队友翻牌动画只由广播 8 席 ACK71 驱动。",
+      "verified_source": "DNF.exe RVA 0x3fe26b0, 0x3f5e9c0, 0x3faff90, 0x3f57a10, 0x3f50ee0, 0x45cb2e0 (2026-12-10); LocalPartyModule.cs / LocalPartyDungeonHost.cs / LocalGuildDungeonModule.cs"
+    }
+  ]
+}

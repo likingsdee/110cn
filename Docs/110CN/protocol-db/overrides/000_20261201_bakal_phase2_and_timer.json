@@ -1,0 +1,73 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x1202b30",
+      "name": "BakalPalaceHudTimerRender",
+      "domain": "bakal_legion",
+      "summary_cn": "巴卡尔正殿(100003149)副本内顶部倒计时 HUD 渲染函数。调用 GetNodeInfo(0x18)(slot=24) 并检查 [node+0x34] == 0x1c(keyKind=28)，随后调 GetTimer(28, 24) 计算 endSec-now：<60s 渲染红色(0xff3232bc)，>=60s 渲染浅蓝(0xff8edbff)，按 MM:SS 写入文本控件 [rdi+0x918]。",
+      "related_opcodes": ["N583"],
+      "key_offsets": "slot=0x18(24), keyKind=0x1c(28), node+0x34=keyKind, node+0x38=slot, rdi+0x918=HUD文本控件",
+      "verified_source": "110CN DNF.exe RVA 0x1202b30 反汇编 + Script.pvf contents/2022/bakalraid/etc/bakal.etc [SET TIMER] 28 24 600"
+    },
+    {
+      "rva": "0x11fb360",
+      "name": "BakalRaidManager::OnTimerChanged",
+      "domain": "bakal_legion",
+      "summary_cn": "N583(13B: I8 keyKind + U32 slot + U32 expireSec + U32 remainSec) 回调。slot<=54 写入 m_nodes[slot]+0x110/+0x114；当 keyKind==28(0x1c) 时，若 remainSec>0 启动 [rbp+0x12d0] 定时器（remainSec*1000-6500ms）到期走 0x11fcac0->0x11f72e0 触发正殿巴卡尔吹飞撤退演出；下发 (28, 24, 0, 0) 立即停掉该定时器并清除倒计时。",
+      "related_opcodes": ["N583"],
+      "key_offsets": "0x11fb379 cmp esi,0x36; 0x11fb579 cmp ebx,0x1c; rbp+0x12d0 吹飞定时器",
+      "verified_source": "110CN DNF.exe RVA 0x11fb360 / 0x11fcac0 / 0x11f72e0 反汇编 + Client110BakalRaidModule.Coordinator.Battle.cs"
+    },
+    {
+      "rva": "0x4a0123c",
+      "name": "CNRDMap::ChangeMap individual-movement member filter",
+      "domain": "bakal_legion",
+      "summary_cn": "独立切房副本(IsIndividualMapMovement=true)战斗中切房时，仅当 RoomInfo+0x48==1 且目标坐标等于初次进图坐标(dungeon+0x1db8/0x1dbc)才移动全队 0..7 槽位；战斗中切房(如正殿 1,1->1,5)仅移动本机 MyUser，队友位置须由异人 N29(peerSlot) 经 0x4a01740->0x49fbb93 迁入。",
+      "related_opcodes": ["C2069", "N29"],
+      "key_offsets": "RoomInfo+0x48=CreateRoom; dungeon+0x1db8/0x1dbc=初次入图坐标",
+      "verified_source": "110CN DNF.exe RVA 0x4a0123c..0x4a013da / 0x49fba10..0x49fbc77 反汇编"
+    },
+    {
+      "rva": "0x588e13b",
+      "name": "FadeOut completion -> CreateRoom(isSelf=1) and 0x589754a guard",
+      "domain": "bakal_legion",
+      "summary_cn": "本机 N29 触发 250ms FadeOut 结束后，0x588e162 调用 CreateRoom(x,y, isSelf=1, pUser=0)。若此前已收到异人 N29(CreateRoom=1) 经 0x3fc076a 提前建房(跳过 0x46c02de 本机注册与 0x46c0980 0x4a02700(1))，或收到 CreateRoom=0 经 0x3fbfd87 将 RoomInfo+0x48 覆写为 0，则 0x46bea7a/0x46beae6 双重早退跳过 CreateRoom(isSelf=1)，且 0x589754a 误入 0x49e3620(1,0)->0x4966820/0x4966760(0x3ddcd20) 清理对象状态。",
+      "related_opcodes": ["C2069", "N29", "C37", "N30"],
+      "key_offsets": "0x3fbfd87 写 RoomInfo+0x48; 0x46bea7a/0x46beae6 早退; 0x589754a 读 RoomInfo+0x48",
+      "verified_source": "110CN DNF.exe RVA 0x588e13b / 0x46bea50 / 0x46c02b0 / 0x46c0980 / 0x589754a / 0x49e3620 反汇编 + 云服双人日志 45ba01f9"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_palace_phase2_twostage_n29",
+      "domain": "bakal_legion",
+      "title": "巴卡尔正殿多人转二阶段 C2069(1,5) 两阶段 N29 建房时序铁律",
+      "sequence_summary": "1) 阶段 1（收到 C2069 时）：对独立切房副本同批迁房成员(movedEntries)，仅先下发本机 N29(selfSlot, CreateRoom=createRoom, ext=18B) + N36（首次入房 CreateRoom=1，与单人字节级一致），并把同批异人 N29(peerSlot, CreateRoom=0, ext=18B) + N30 暂存于 BakalPartyState.PendingPeerMovesBySession。\n2) 阶段 2（收到该成员 C37/C2072 加载完成后）：客户端已完成 250ms FadeOut + CreateRoom(isSelf=1) + ChangeMap 且目标房已建好，在 SyncPartyMemberLoadedN3Async 互发 N3 后自动吐出待补发的异人 N29(peerSlot, CreateRoom=0, ext=18B) + N30，幂等消费一次。",
+      "pitfalls": "严禁在 C2069 同批次向迁房成员先发异人 N29(CreateRoom=1) 再发本机 N29(CreateRoom=0)，也严禁在本机 250ms FadeOut 完成前同批次紧跟发异人 N29(CreateRoom=0)：前者会在 t=5ms 提前以 isSelf=0 建房并导致 0x3fbfd87 覆写 RoomInfo+0x48=0，后者同样覆写 RoomInfo+0x48=0 且触发 0x4a01740 250ms 队列竞态。巴卡尔正殿转二阶段中该破坏会导致 PhaseShiftObject/Die.act 投递的 PhaseShiftScreen(109105725, 10x10 RGBA(0,0,0,255) loop=1 layer=97) 卡死在 Base.act 无法自毁，bakal_2phase(109014483) 停在 Etc_InComing_1.act 死等 109105725==0 并锁死技能键，表现为全黑有血条但无法攻击。",
+      "related_opcodes": ["C2069", "N29", "N36", "C37", "C2072", "N30", "N3", "N570"],
+      "related_rvas": ["0x3fbfd87", "0x3fc0735", "0x3fc0912", "0x3fc0a56", "0x588e13b", "0x46bea7a", "0x46c02de", "0x46c0980", "0x589754a", "0x4a0123c"],
+      "verified_source": "110CN DNF.exe 反汇编 + Script.pvf PhaseShiftObject/PhaseShiftScreen/bakal_2phase + 云服单双人日志 1195d68f/45ba01f9 + Client110BakalRaidModule.Coordinator.Battle.cs + Client110BakalRaidTests"
+    },
+    {
+      "flow_id": "bakal_palace_combat_timer_n583_28_24",
+      "domain": "bakal_legion",
+      "title": "巴卡尔正殿小队 10 分钟作战限时 N583(28, 24) 全生命周期与最后一击槽位 56 分离",
+      "sequence_summary": "1) 进正殿(100003149)：PublishBakalDungeonEnteredAsync 广播 N583(keyKind=28, slot=24, expireSec=now+600, remainSec=600)，驱动客户端正殿 HUD 0x1202b30 显示 10:00 倒计时与 0x11fb579 到期前 6.5s 吹飞演出。\n2) 重连/初始同步：AppendInitialTimersN583Locked 若有小队在正殿未超时，补发剩余时间的 N583(28, 24, expireSec, remainSec)。\n3) 离开/撤退(C72/C2073)/切离/600s超时踢人/正殿通关：均广播 N583(28, 24, 0, 0) 清除倒计时与客户端吹飞定时器。\n4) 最后一击(100003165)：按 PVF bakal.etc [SET TIMER] 28 56 180 使用 slot=56，避免与正殿 slot=24 冲突。",
+      "pitfalls": "全巴卡尔团本仅巴卡尔正殿(100003149)有单次进图作战限时(600s)，三龙/门将/守卫均无进图限时。退出或通关正殿时务必下发 N583(28, 24, 0, 0) 清除，否则客户端残留倒计时或到期误触发 0x11f72e0。最后一击严禁复用 slot=24，须用 slot=56。",
+      "related_opcodes": ["C2061", "C72", "C2073", "N583"],
+      "related_rvas": ["0x1202b30", "0x11fb360", "0x11fb579", "0x11fcac0", "0x11f72e0", "0x120457c"],
+      "verified_source": "110CN DNF.exe RVA 0x1202b30/0x11fb360/0x120457c + Script.pvf contents/2022/bakalraid/etc/bakal.etc + Client110BakalRaidModule*.cs"
+    },
+    {
+      "flow_id": "bakal_camp_return_n9_and_c2115_grace",
+      "domain": "bakal_legion",
+      "title": "巴卡尔退图回营等待全员 C35 落地再刷 N9 与 C2115 未启动宽限铁律",
+      "sequence_summary": "1) 战斗中发生掉线重连或小队变更并挂起 PendingRosterRefresh 时，队长撤退回营(C72/C2073)仅先传送回营并保留 LocalTownRecovery；HasAnyOnlineMemberInActiveDungeon 同时拦截活跃副本(Loading/Ready)与 LocalTownRecovery 未确认成员，严禁在切城黑屏途中抢跑下发 N11->N9->N11->N26。\n2) 每名回营成员发来真实 C35 落地营地且解除 LocalTownRecovery 后，ObserveGameplayTransitionAsync(case 35) 触发 FlushPendingPartyRosterOnCampReturnAsync；仅当全员在线成员均安全落地营地时统一刷出 N9，确保 4 人同步在城镇态发起 C2115 UDP 探测。\n3) Client110PartyConnectArbitrationModule.HasOnlineMemberMissingRelayOrDirectLocked 同时检查 StartedMemberMask，即便某在线成员已完成 :11003 TCP 中继注册，只要尚未发来任何 C2115，在宽限窗口内继续等待，避免 TimeoutFallback(DirectPairs=0, RelayMask=0x0F) 将全队锁死在 TCP 中继导致 4 人锁步严重卡顿。",
+      "pitfalls": "2026-12-01 云服 4 人巴卡尔实机日志 738360ce (12:47:39..12:47:42) 实锤：撤退 C72 后 67ms 即抢跑刷 N9，导致 3 名切城中队员未触发 C2115 UDP 探测仅注册了 :11003，营地内 1 名队员 3s 触发 TimeoutFallback(DirectPairs=0, RelayMask=0x0F)，跨三网丢包下 TCP 队头阻塞令 4 人锁步严重卡顿；而全员营地落地后再刷 N9 时 1.17s~2.08s 即可 AllDirectFastPath 全通 UDP。",
+      "related_opcodes": ["C72", "C2073", "C35", "N9", "N11", "N26", "C2115", "N2380", "N2381"],
+      "related_rvas": ["0x5216f80"],
+      "verified_source": "云服 738360ce/events.jsonl 实机日志(12:37/12:47/12:53) + Client110BakalRaidModule.Coordinator.Lobby.cs + Client110BakalRaidModule.Coordinator.Battle.cs + Client110PartyConnectArbitrationModule.cs"
+    }
+  ]
+}

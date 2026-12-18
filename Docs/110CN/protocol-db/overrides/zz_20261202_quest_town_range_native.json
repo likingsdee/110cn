@@ -1,0 +1,61 @@
+{
+  "functions": [
+    {
+      "rva": "0x3c58920",
+      "name": "client110_quest_reach_range_qualify",
+      "class_or_module": "QuestManager",
+      "domain": "quests",
+      "summary_cn": "任务类型 0x40 的 subtype 1 从 intdata 取 Town、Area、X、Y、Width、Height，要求当前城镇场景状态 1 及相同 Town/Area。用人物位置对 [X,X+Width) × [Y,Y+Height) 执行 USER32!PtInRect，命中后按任务号插入待发送树。",
+      "related_opcodes": [
+        "C33",
+        "C35",
+        "C623",
+        "ACK33"
+      ],
+      "key_offsets": "Quest+0x4a0 type; +0x4d0 subtype; +0x4e0/+0x4e8 intdata; 0x3c58b2d subtype 1; 0x3c58c14/0x3c58c43 X/Y; 0x3c58c4b..0x3c58c5e RECT; 0x3c58b20 USER32!PtInRect (IAT RVA 0x7468fc8); 0x3c58d4c..0x3c58e07 manager+0x7e0 pending",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; reach-range-3c58920.asm; PE USER32 import; Q3160 匹配客户端 PVF"
+    },
+    {
+      "rva": "0x3c56160",
+      "name": "client110_quest_reach_range_dispatch_pending",
+      "class_or_module": "QuestManager",
+      "domain": "quests",
+      "summary_cn": "任务事件分派于 0x3c5794a 调用到达判定，遍历 manager+0x7e0 的未发送记录。范围命中记录经 0x3c57b34 -> 0x3c5e2c0 -> 0x3c5e5b0 进入普通 C33 写入器，任务号以 U16 写入，trigger 和末尾标记均为 0。",
+      "related_opcodes": [
+        "C33",
+        "ACK33"
+      ],
+      "key_offsets": "0x3c5794a range predicate; 0x3c57af3 pending tree; node+0x1c questId; node+0x30 sent flag; 0x3c57b34 drain; 0x3c5e5b0 -> 0x3ebc530",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; function-3c57891.asm; function-3c5e5b0.asm; c33-writer-3ebc530.asm"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_quest_reach_range_town_subtype1",
+      "domain": "quests",
+      "title": "110CN 城镇范围任务原生判定与 C33 上报",
+      "sequence_summary": "活动任务 reach the range/subtype 1 → 匹配 Town/Area → 同 C35/C623 的 X/Y 经 PtInRect → 按任务号入待发送树 → C33 trigger=0 → ACK33 更新剩余量；0 触发完成进度 UI。",
+      "pitfalls": "左边、上边包含，右边、下边排除。Q3160 的 intdata 40 3 1034 180 100 100 在 (1030,200) 不命中。本地玩家坐标函数与两种位置包一致。静态分析无法证明地图相位碰撞。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; 匹配 PVF Q3160; USER32!PtInRect 五点边界校验",
+      "related_opcodes": [
+        "C33",
+        "ACK33",
+        "C35",
+        "C623"
+      ],
+      "related_rvas": [
+        "0x3c58920",
+        "0x3c58b20",
+        "0x3c5794a",
+        "0x3c57b34",
+        "0x3c5e5b0",
+        "0x3ebc530",
+        "0x4721600",
+        "0x47216c0",
+        "0x477fb30",
+        "0x477f910",
+        "0x3f9c570"
+      ]
+    }
+  ]
+}

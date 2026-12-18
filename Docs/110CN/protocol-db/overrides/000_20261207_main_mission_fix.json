@@ -1,0 +1,114 @@
+{
+  "domain": "quest_mission",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1981,
+      "name_cn": "110级畅玩任务领奖与换签请求",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_ACTION",
+      "domain": "quest_mission",
+      "logical_len": "21",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.cs::RequestHandler",
+      "wire_layout": "Raw[13](固定0保留头) + I32(operation: 1=每日领奖 2=每周领奖 3=每日累计积分奖励 4=每周累计积分奖励 5=每日换签) + I32(target: slot 0..3 / milestoneIndex / -1) [21B]",
+      "notes": "【2026-12-07 修复与反汇编实证】DNF.exe 0x149bb10 发送 0x15(21B) C1981；Client110PacketCodec.cs 已补齐 1981 => 21 零填充 Trim 规则。领奖成功后必须同步普通背包 188B N14 增量(ProjectOrdinaryBagChange110Async) + 账号共用库存 list=45(ProjectCommonInventoryChange110Async，炉岩核/金绿柱石/迷雾/签到材料 10345205/10348585 等均落入 list=45) + 账号金库变化包，严禁漏发 list=45 或误发全量 N13(0)。同时支持普通城镇(TownReady)及特殊频道大厅(SpecialLobby Selected，80/81/82/83/84/87/88/91)。",
+      "verified_source": "DNF.exe RVA 0x149bb10 + Client110PacketCodec.cs + Client110MainMissionModule.cs",
+      "client_rvas": ["0x149bb10", "0xd3fdde", "0xd3fe51", "0xd40836"]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1981,
+      "name_cn": "110级畅玩任务操作应答",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_ACTION",
+      "domain": "quest_mission",
+      "logical_len": "成功/业务应答 13B；协议拒绝 3B",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionPackets.cs::Ack",
+      "wire_layout": "业务应答: U8(1) + I32(operation) + I32(applicationResult: 0=成功 4=静默清pending) + I32(0) [13B]；协议拒绝: U8(0) + U16(3) [3B]",
+      "notes": "DNF.exe 0x1499070 读取 12B 业务体（op + appResult + reserved），清除 pending 锁表(rbx+0x228) 并按 appResult 映射提示弹窗（appResult=4 仅解锁不弹误导弹窗）。",
+      "verified_source": "DNF.exe RVA 0x1499070 + Client110MainMissionPackets.cs",
+      "client_rvas": ["0x1499070"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2173,
+      "name_cn": "110级畅玩每日任务同步通知",
+      "name_en": "ENUM_NOTIPACKET_MAIN_MISSION_DAILY",
+      "domain": "quest_mission",
+      "logical_len": "182",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.cs::SendProjectionAsync",
+      "wire_layout": "I32(rest) + I32(changes) + I32(dailyPoints) + I32(dailyTier) + U8(claimedMilestone0) + U8(claimedMilestone1) + I32(changedSlot或-1) + Slot[4]×40B { I32(index或-1) + I32(progress) + Raw[28](0) + I32(status: 0=未领 1=普通已领 2=休息双倍已领) } [182B]",
+      "notes": "【2026-12-07 反汇编实证】DNF.exe 0x1499350 读取 0xB6(182B) 拷贝至 manager+0x19。UI 0x00d4461d/0x00d44a44 校验：status<=0 且 progress==target(0x149aaf0) 时亮起领取按钮；status>0 显示已领取；status==2 额外显示休息双倍角标。110CN 聊天任务需匹配 Client110ChatDelivered(kind=3)、Client110GuildChatDelivered 与 C416 Client110LinkedChatDelivered(kind=3/6)；新号0进度穿装升档自动重算 DailyTier/WeeklyTier。",
+      "verified_source": "DNF.exe RVA 0x1499350 / 0x1499a30 / 0xd4461d / 0xd44a44 + Client110MainMissionPackets.cs",
+      "client_rvas": ["0x1499350", "0x1499a30", "0x149aaf0", "0xd4461d", "0xd44a44"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2172,
+      "name_cn": "110级畅玩每周任务同步通知",
+      "name_en": "ENUM_NOTIPACKET_MAIN_MISSION_WEEKLY",
+      "domain": "quest_mission",
+      "logical_len": "169",
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.cs::SendProjectionAsync",
+      "wire_layout": "I32(weeklyPoints) + I32(weeklyTier) + U8(claimed200Milestone) + Slot[4]×40B { I32(index或-1) + I32(progress) + Raw[28](0) + I32(status: 0=未领 1=已领) } [169B]",
+      "notes": "【2026-12-07 反汇编实证】DNF.exe 0x1499560 读取 0xA9(169B) 拷贝至 manager+0x121。每周任务 id=42/43/44 含贵族机要入口 100003294，服务端 Observe 已兼容结算 Boss 房 400001978 与暮色 100003315；HigherDungeons 已补全盖波加 100003325 与未知之森 100003392/100003393；ProperDungeons 已纳入均衡仲裁者 100003305/100003395、风暴逆鳞及高级本最终图。",
+      "verified_source": "DNF.exe RVA 0x1499560 / 0x1499f40 + Client110MainMission.cs + LocalDungeonCatalog.Client110MainMission.cs",
+      "client_rvas": ["0x1499560", "0x1499f40"]
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x1499070",
+      "name": "PacketHandler_ACK1981_MainMissionAction",
+      "domain": "quest_mission",
+      "role": "处理 13B ACK1981 畅玩任务操作应答，解锁 pending map (manager+0x228) 并按应用码提示。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x1499070"
+    },
+    {
+      "rva": "0x1499350",
+      "name": "PacketHandler_N2173_MainMissionDaily",
+      "domain": "quest_mission",
+      "role": "读取 182B N2173 畅玩每日任务快照并拷贝至 manager+0x19，触发 0x1499a30 与 UI 0xEE 刷新。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x1499350 / 0x1499a30"
+    },
+    {
+      "rva": "0x1499560",
+      "name": "PacketHandler_N2172_MainMissionWeekly",
+      "domain": "quest_mission",
+      "role": "读取 169B N2172 畅玩每周任务快照并拷贝至 manager+0x121，触发 0x1499f40 与 UI 0xEE 刷新。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x1499560 / 0x1499f40"
+    },
+    {
+      "rva": "0x149bb10",
+      "name": "MainMissionManager_SendC1981",
+      "domain": "quest_mission",
+      "role": "检查 pending map 后发送 21B(0x15) C1981 畅玩任务领奖/换签请求。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x149bb10"
+    },
+    {
+      "rva": "0x149aaf0",
+      "name": "MainMissionManager_IsRowCompleted",
+      "domain": "quest_mission",
+      "role": "比对 40B 槽位 progress 与 PVF 目标值；配合 UI 0xd4461d/0xd44a44 的 status(0=未领,1=普通已领,2=双倍已领) 决定按钮与角标状态。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x149aaf0 / 0xd4461d / 0xd44a44"
+    }
+  ],
+  "flows": [
+    {
+      "name": "110CN畅玩任务全链路同步与领奖闭环",
+      "domain": "quest_mission",
+      "steps": [
+        "进城(C120/C143/C4)、退图回城(C42/C72)、特殊频道大厅(ch80/81/82/83/84/87/88/91) 或 110CN 聊天(C17/C416) 与分解/打怪通关后，经 Client110MainMissionModule 触发状态推进与 N2173(182B)/N2172(169B) 投影。",
+        "若当日或当周处于 0 进度且未领奖状态，账号/角色名望升档时由 Project 自动重算 DailyTier/WeeklyTier 与任务池，防止新号穿装后被 0 名望锁死整周。",
+        "玩家点击领奖/换签发送 21B C1981 -> 服务端回 13B ACK1981(op, 0) -> 增量下发 N14 普通背包变更 + N13(list=45) 账号共用库存变更 + 账号金库变化 -> 下发最新 N2173/N2172（status 精确区分 0/1/2）。"
+      ],
+      "verified_source": "DNF.exe RVA 0x1499070..0x149bb10 + Client110MainMissionTests 6/6 PASS"
+    }
+  ]
+}

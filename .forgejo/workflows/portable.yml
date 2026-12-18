@@ -1,0 +1,91 @@
+name: Linux 公共边界与 portable
+
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  portable:
+    # 沿用 ServerS5A9 的实际标签；目标仓库管理员须确认 runner 可用。
+    runs-on: codeberg-small
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/dotnet/sdk:10.0-noble
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        configuration: [Debug, Release]
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ env.CI_SOURCE }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      POWERSHELL_TELEMETRY_OPTOUT: '1'
+      GIT_TERMINAL_PROMPT: '0'
+      CI_CONFIGURATION: ${{ matrix.configuration }}
+      CI_SOURCE: source-${{ forgejo.run_id }}-${{ forgejo.run_attempt }}-${{ matrix.configuration }}
+      REPOSITORY_URL: ${{ forgejo.event.pull_request.head.repo.clone_url }}
+      CI_COMMIT: ${{ forgejo.event.pull_request.head.sha }}
+    steps:
+      - name: 准备 Python 与 SDK
+        working-directory: .
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends python3
+          python3 --version
+          git --version
+          pwsh --version
+          dotnet --list-sdks
+
+      - name: 检出并核对精确 PR head
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from urllib.parse import urlsplit
+          url = urlsplit(os.environ['REPOSITORY_URL'])
+          if url.scheme != 'https' or not url.hostname or url.username or url.password:
+              raise SystemExit('Expected an HTTPS clone URL without credentials')
+          if not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', os.environ['CI_COMMIT']):
+              raise SystemExit('Expected a complete commit SHA')
+          if not re.fullmatch(r'source-[0-9]+-[0-9]+-(Debug|Release)', os.environ['CI_SOURCE']):
+              raise SystemExit('Invalid isolated checkout directory')
+          PY
+          mkdir "$CI_SOURCE"
+          git -C "$CI_SOURCE" init
+          git -C "$CI_SOURCE" remote add origin "$REPOSITORY_URL"
+          git -C "$CI_SOURCE" -c protocol.file.allow=never -c protocol.ext.allow=never fetch --depth=1 origin "$CI_COMMIT"
+          git -C "$CI_SOURCE" checkout --detach "$CI_COMMIT"
+          test "$(git -C "$CI_SOURCE" rev-parse HEAD)" = "${CI_COMMIT,,}"
+
+      - name: 公开文件、文档链接与模板漂移
+        run: python3 Tool/Check-PublicSource.py --root .
+
+      - name: 构建并运行 portable
+        run: pwsh -NoProfile -File Server/Tool/Check-Portable.ps1 -Configuration "$CI_CONFIGURATION"
+
+      - name: 记录实际报告身份与结果
+        if: ${{ always() }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ['CI_SOURCE']) / 'Server/artifacts/test-results/latest-portable.json'
+          if not path.is_file():
+              print(json.dumps({'Suite': 'portable', 'Configuration': os.environ['CI_CONFIGURATION'], 'Report': 'NOT_RUN'}))
+          else:
+              report = json.loads(path.read_text(encoding='utf-8'))
+              source = report['Build']['Source']
+              if source['SourceCommit'].lower() != os.environ['CI_COMMIT'].lower() or source['Configuration'] != os.environ['CI_CONFIGURATION']:
+                  raise SystemExit('Test report identity does not match the requested commit/configuration')
+              for key in ('SourceFiles', 'GitStatus', 'FrameworkGitStatus'):
+                  source.pop(key, None)
+              summary = {key: report[key] for key in ('Time', 'Suite', 'Total', 'Passed', 'Failed', 'Assertions', 'ClientUI', 'Build')}
+              print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY

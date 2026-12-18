@@ -1,0 +1,102 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 9,
+      "name_cn": "110CN 扩展组队全量同步 / 成员增量更新(kind=2) / 离队移除(kind=3) / 搜索分页",
+      "name_en": "PartyRosterNotice",
+      "domain": "party_p2p",
+      "crypto_slot": 9,
+      "block_size": 16,
+      "logical_len": "12B (kind=3/4/7) / 13B (kind=5) / 29+14*n (kind=2/6) / 69+t (kind=1) / 88+t+14*(n-1) (kind=0)",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fe2880", "0x3ff3900", "0x3ff3c8b", "0x3ff407b", "0x3ff503b", "0x3ff5192", "0x3ff68c6", "0x3ff853c", "0x3ff8662"],
+      "server_status": "implemented",
+      "server_handler": "Client110PartyPackets.Self110 / Members110 / MembersUpdate110 (kind=2) / Remove110 (kind=3) & LocalPartyProjection",
+      "wire_layout": "公共12B头(partyCount=1): U16(1)+U16(headerWord=9999)+U16(partyIdx)+U8(group)+U8(ch)+U8(h2)+U8(kind 0..7)+U8(h4)+U8(h5)。\n块组合: A(PartyMeta: kind∈{0,1}); B(U8 memberCount + n*14B同频道成员 + U8 applicantCount + 10B PostMeta: kind∈{0,2,6}); C(清全槽: kind==3); D(+1B status58: kind==5); E(5B尾部 U32(0)+U8(0): kind∈{0,1,2,6})。\n副本战斗内减员/换队长专用 kind=2 (MembersUpdate110, 29+14*n B): 12B头(kind=2) + U8(n) + n*{U8(原稳定slot)+U16(uid)+7*U8+U32} + U8(0) + 10B PostMeta(第2字节leaderSlot) + U32(0)+U8(0)。",
+      "notes": "2026-12-09 DNF.exe 0x3ff3900 完整反汇编实证：1) wasMyParty==1 && isMyParty==1 时 0x3ff68c6 直接跳过 CNRDUdpModule::stop()；2) 离队旧槽位由 0x3ff8480..0x3ff853c 从当前房间摘除 CDungeonCharacter(0x4962980) 并单槽调用 CNRDUdpModule::removePeer(leftSlot)(0x5219560->0x5bd22e0)；3) 剩余队友槽位只要保持原稳定槽位号不压缩，0x3ff8662 命中 new[slot]==old[slot] 直接跳过 addPeer，零破坏存活队友 PeerTransport！切记严禁先发 N6 再发 N9，否则 N6 提前置空槽位会导致 N9 跳过 removePeer 残留僵尸 peer。",
+      "verified_source": "DNF.exe RVA 0x3fe2880 / 0x3ff3900..0x3ff8a88 / 0x52162d0 / 0x5219560 / 0x521b510 / 0x521b7c0 + Server/src/Serve100.Protocol/Client110PartyPackets.cs + Server/src/Serve100.Host/LocalPartyProjection.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 10,
+      "name_cn": "队员离队/被踢聊天与弹窗原因通知",
+      "name_en": "ENUM_NOTIPACKET_WALKOUT",
+      "domain": "party_p2p",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "2B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3ff0a80", "0x3ff0aad", "0x3ff0abc", "0x3ff0aea"],
+      "server_status": "implemented",
+      "server_handler": "Client110PartyPackets.Walkout110 + LocalPartyProjection.SendActiveDungeonMemberUpdate110",
+      "wire_layout": "固定 2B: U8(slot, 0..7) + U8(reason, 0..11; 0=离队/掉线, 1=被踢, 2/3=房间/PVP离场, 4..11=原因弹窗)",
+      "notes": "纯 UI/聊天提示包，不改 CPartyInfo、不删 CDungeonCharacter、不调用 removePeer。reason=0/1 时通过 PartyManager::GetMember(slot) 查找离队成员并输出系统提示，因此向剩余队员发送时必须排在 N9(kind=2) 清空该槽位之前。",
+      "verified_source": "DNF.exe RVA 0x3ff0a80..0x3ff0e50 + Server/src/Serve100.Protocol/Client110PartyPackets.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1662,
+      "name_cn": "掉线重登归队提示/自动重连通知",
+      "name_en": "ENUM_NOTIPACKET_PARTY_DISCONN_INFO",
+      "domain": "party_p2p",
+      "crypto_slot": 8,
+      "block_size": 8,
+      "logical_len": "13B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fe26b0", "0x3fe26de", "0x3fe2763", "0x3fe27ae"],
+      "server_status": "missing",
+      "server_handler": "-",
+      "wire_layout": "固定 13B: U32(partyKey) + U8(channelGroup) + U16(channelIndex) + U16(reserved) + U32(modeFlag: 1=弹窗确认0x692, !=1=同频道自动发C1646)",
+      "notes": "仅发给【掉线后重新登录的玩家本人】用于触发 C1646(ENUM_CMDPACKET_REJOIN_PARTY) 归队，绝不能发给副本内剩余在线队友。",
+      "verified_source": "DNF.exe RVA 0x3fe26b0..0x3fe2840 disassembly (2026-12-09)"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3ff0a80",
+      "name": "Noti10_PartyWalkout_Consumer",
+      "module": "Party",
+      "domain": "party_p2p",
+      "summary": "消费 2B N10(U8 slot, U8 reason 0..11)：reason=0/1 查 PartyManager::GetMember(slot) 并在聊天窗/弹框展示离队或被踢提示，不修改 CPartyInfo 或 P2P Peer。",
+      "related_opcodes": ["N10", "N9"],
+      "key_offsets": "+0 U8 slot; +1 U8 reason; 0x3ff0aea GetMember(slot) empty->ret",
+      "verified_source": "DNF.exe RVA 0x3ff0a80 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x3fe26b0",
+      "name": "Noti1662_PartyDisconnInfo_Consumer",
+      "module": "Party",
+      "domain": "party_p2p",
+      "summary": "消费 13B N1662：仅面向掉线重登玩家本人，同频道 modeFlag!=1 自动发 C1646(partyKey) 归队，modeFlag==1 或跨频道弹 0x692 确认框。",
+      "related_opcodes": ["N1662", "C1646"],
+      "key_offsets": "+0 U32 partyKey; +4 U8 group; +5 U16 ch; +7 U16 reserved; +9 U32 modeFlag",
+      "verified_source": "DNF.exe RVA 0x3fe26b0 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x5219560",
+      "name": "CNRDUdpModule::removePeer",
+      "module": "P2P",
+      "domain": "party_p2p",
+      "summary": "CNRDUdpModule (vtable 0x8d7fdc8 +0x50)：单槽移除指定 slot 的 P2P/Relay 对端（btr [this+0x20a760], slot + P2PSubMgr::RemovePeer 0x5bd22e0），不中断其余存活队友的连接。",
+      "related_opcodes": ["N9", "N26"],
+      "key_offsets": "g_pP2PNetwork=0xb498ea8; vtable+0x48 addPeer(0x52162d0); +0x50 removePeer(0x5219560); +0x98 start(0x521b510 idempotent); +0xa0 stop(0x521b7c0)",
+      "verified_source": "DNF.exe RVA 0x52162d0 / 0x5219560 / 0x521b510 / 0x521b7c0 / 0x5bd22e0 disassembly (2026-12-09)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "party_in_dungeon_member_departure_sync_and_c43_pickup_20261209",
+      "domain": "party_p2p",
+      "title": "110CN 副本内队友退队/掉线安全同步包序 (N10->N9 kind=2->N26->N6) 与组队 C43 拾取映射铁律",
+      "sequence_summary": "1) 副本战斗中(Loading/Ready)有队友退队/被踢/断线时，剩余在线队员必须严格保留原有稳定槽位号(严禁压缩重排)，服务端按序原子投递: [可选 N10(leftSlot, reason=0/1)] -> N9(kind=2, MembersUpdate110 29+14*n B) -> N26(newHostSlot) -> [仅离队者真正下线时最后发] N6(leftActorUid)；2) 客户端 0x3ff3900 处理 N9(kind=2) 时因 wasMyParty==1 && isMyParty==1 跳过 CNRDUdpModule::stop()，存活队友因 new[slot]==old[slot] 跳过 addPeer()，仅对消失槽位摘除副本房间 CDungeonCharacter(0x4962980) 并调用单槽 removePeer(leftSlot)(0x5219560)，彻底解决减员后不同步/卡死；3) 110CN 组队 C43 走 LocalGuildDungeonModule 时必须对客户端回传的 16 位 SceneSlot 执行 Client110DungeonModule.ResolvePickupCommand110 逆映射回 32 位真实 ObjectKey，陈旧/无效拒绝回错误码 21 静默清挂起；4) 共享副本投影锁必须按不变的 roster.Generation 获取(ForParty)，避免队长离队移交瞬间的换锁竞态。",
+      "pitfalls": "1) 严禁先发 N6 再发 N9(kind=2)：N6 会提前调用 SetMemberPtr(slot, nullptr)，导致随后 N9 比对 old[slot] 为空而永久跳过 CNRDUdpModule::removePeer(leftSlot) 留下僵尸 P2P peer；2) 严禁压缩剩余队员槽位或重发 N9(kind=0)+N11，否则触发 0x3ff8899 addPeer 重建连接并重跑 C2115 仲裁；3) 共享战斗中非 personal 事件若仅部分成员有资产 Plan，必须为无变更成员补齐只读基线 Commit，绝不可在 LocalPartyDungeonCoordinator.Guild.cs:204 抛 InvalidDataException 穿透防断线护栏掐断连接；4) LocalPartyDungeonGuardExecutor 必须放行 C1709(LocalCommunityStatusCommand) 等无副作用同步/查询命令，防止副本内狂弹 N488。",
+      "related_opcodes": ["N9", "N10", "N26", "N6", "C43", "ACK43", "C1709", "C45", "ACK45"],
+      "related_rvas": ["0x3fe2880", "0x3ff3900", "0x3ff853c", "0x3ff8662", "0x3ff0a80", "0x3fecd40", "0x400f150", "0x5219560", "0x5bd22e0"],
+      "verified_source": "DNF.exe disassembly + LocalPartyProjection.cs + LocalGuildDungeonModule.cs + LocalPartyDungeonGuardExecutor.cs + LocalPartyDungeonCoordinator.Guild.cs (2026-12-09)"
+    }
+  ]
+}

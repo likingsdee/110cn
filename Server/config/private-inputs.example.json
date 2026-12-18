@@ -1,0 +1,14 @@
+{
+  "Gameplay": {
+    "ClientDirectory": "../private-client/DNF100",
+    "Launcher": "../private-launcher/DNF100Launcher.exe",
+    "ChannelScript": "../private-inputs/channel_info.etc"
+  },
+  "Resources": {
+    "Pvf": "../private-inputs/Script.pvf",
+    "ClientProfile": "../private-inputs/Client100Profile.json"
+  },
+  "Verification": {
+    "EvidenceRoot": "../private-evidence/ProtocolFixtures"
+  }
+}

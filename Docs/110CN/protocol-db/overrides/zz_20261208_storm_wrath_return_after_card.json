@@ -1,0 +1,26 @@
+{
+  "domain": "dungeon_settlement",
+  "functions": [
+    {
+      "rva": "0x565f350",
+      "name": "ResultUI_ApplyAcknowledgedChoice",
+      "domain": "dungeon_settlement",
+      "summary_cn": "人工描述名。ACK72消费者03F4ECE0读取action和option后，以edx=option/r8d=action进入本函数；记录ResultUI+1484选择、+1488动作。action2只更新当前选择/控件，在0565F600比较action!=1即退出，不自动发送执行请求。不能把返回菜单仅有020201预选、或无后续C72，改成服务端直接提交退图。",
+      "related_opcodes": ["C72", "ACK72", "N261"],
+      "key_offsets": "03F4EF54/59分别取action/option，03F4EF66 448BC3 mov r8d,ebx，03F4EF69 8BD7 mov edx,edi，03F4EF6B E8E0037101 call0565F350；0565F3AD 899F84140000写+1484；0565F3B3 4489B788140000写+1488；0565F600 4183FE01 cmp r14d,1，0565F604 0F8577030000 jne0565F981",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000；先查query_110cn.py后以Capstone5.0.7/pefile2024.8.26对原PE字节有界反汇编03F4ECE0/0565F350；复用已确认REA目录不可用事实，无Ghidra结果，UI NOT_OBSERVED"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_storm_wrath_normal_after_free_card_unlock_return",
+      "domain": "dungeon_settlement",
+      "title": "风暴逆鳞普通无卡结算在手动/超时翻牌后仍须N261解锁返回控件",
+      "sequence_summary": "2026-12-08 11:13至11:16UTC四次普通逆鳞100003295通关均有C70→ACK70(17B)→N26109，随后C1426。约四秒后自动ACK71(sequence0,33B:0100FF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000FFFF0000)后没有N261。11:13:53和11:15:00返回预选C72=020201收到010202，但之后改走010001再次挑战；最后一次11:15:25自动翻牌后直到11:16:52 ESC C42之间完全没有C72。不能把无请求解释成服务端C72拒绝。Game原ClaimAsync成功后的Rechallenge白名单与CardSkip分支遗漏普通逆鳞三图，Host手动及单/多人自动时钟虽调用SendRechallengeIfPresent，但outcome为空。仅补100003295..100003297白名单后，免费牌完成/重放在ACK71之后发当前资格N261，C1426只发N261；沿既有资产/疲劳/门票规则，材料足9、材料不足5、无疲劳1。",
+      "pitfalls": "N261消费者03FD5530在scene3先SetReturnToTownEnabled(1)，再写ResultUI+1500资格、RefreshResultButtons；result board0路径还调用0565C5C0清+1488选择锁。这是已有匹配客户端证据，ACK70时发过一次不能替代稍后的免费牌结束刷新。PVF三图均reward card0/result board0/disable clear reward，set enable eplp button的0/1/2全为1；不能改客户端/PVF、把action2预选变退出成功、放宽C72永久结算收据，或额外发奖解决菜单无反应。无卡结果仍保留空奖励，重放零写入，无关普通图不新增N261。自动测试及Sent不代表客户端UI通过。",
+      "related_opcodes": ["C42", "C46", "C69", "C70", "ACK70", "C71", "ACK71", "C72", "ACK72", "C1426", "N35", "N261"],
+      "related_rvas": ["0x3fd5530", "0x565c5c0", "0x565f340", "0x565fa70", "0x5647d60", "0x3f4ece0", "0x565f350", "0x565c660"],
+      "verified_source": "2026-12-08 11:13:35/11:13:41/11:15:25/11:15:29/11:16:52真实已下载并校验帧及事件，私有现场标识不入Git；PVF SHA256 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C，三DGN原始SHA256 DDFDA9A8CD40ADE396C854974E0425326DAD4D277382BD747EBC06699ED91669/688ECAFD77F36C8D411909C916E576150B7B42ED935274046C0F793625DF2D0D/74E3877A3DC324911816E081C09B7B4222CDB20A551AE7366E94453DBFFFF01F；同EXE SHA的既有N261语义与定向ACK72反汇编；LocalDungeonSettlement.Executor.cs、Client110DungeonModule.Settlement.cs、LocalDeathLifecycle.cs、LocalGuildDungeonModule.cs；LocalDungeonSettlementTests.StormWrathReturn.cs；UI NOT_OBSERVED"
+    }
+  ]
+}

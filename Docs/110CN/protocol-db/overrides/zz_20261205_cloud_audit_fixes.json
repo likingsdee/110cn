@@ -1,0 +1,64 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 332,
+      "cn_name": "技能手搓指令全部恢复默认",
+      "en_name": "ENUM_CMDPACKET_SKILL_COMMAND_ALL_DEFAULT",
+      "domain": "skills_prefs",
+      "expects_ack": 1,
+      "logical_len": 0,
+      "wire_format": "0B 空包（槽 10 Xor32，Client110PacketCodec 已补充全零填充块 332 => 0 规则）。",
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.CommandAllDefaultHandler -> LocalSkillCommandSaveCommand([])",
+      "notes": "点击技能窗口「全部初始化」手搓指令时发送。服务端通过 LocalSkillCommandSaveCommand([]) 持久化清空 character.Gameplay.SkillCommands 并落库，回 1B ACK332 [1]（失败回 3B [0, errLo, errHi]）。",
+      "verified_source": "DNF.exe RVA 0x5575c10 + 0x3f9e4d0 + Client110SkillsMailPackets.cs + Client110AssetsSkillsModule.cs + Client110ActiveEventsFixTests"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 332,
+      "cn_name": "技能手搓指令全部恢复默认回执",
+      "en_name": "ENUM_CMDPACKET_SKILL_COMMAND_ALL_DEFAULT",
+      "domain": "skills_prefs",
+      "logical_len": 1,
+      "wire_format": "成功 1B [1]；失败 3B [0, errLo, errHi]。",
+      "server_status": "implemented",
+      "server_handler": "Client110SkillsMailPackets.ManualCommandAllDefaultAccepted / Rejected",
+      "notes": "0x3f9e4d0 仅检查 dl != 0 后直接调用 0x1455778c0 刷新技能手搓指令 UI，无额外字节流读取。",
+      "verified_source": "DNF.exe RVA 0x3f9e4d0 + Client110SkillsMailPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 863,
+      "cn_name": "顺序地下城(塔类)信息查询",
+      "en_name": "ENUM_CMDPACKET_SEQUENTIAL_DUNGEON_INFO",
+      "domain": "dungeon_combat",
+      "expects_ack": 0,
+      "logical_len": 4,
+      "wire_format": "I32(dungeonId)（槽 9 TweakedAnubis，Client110PacketCodec 已补充 863 => 4 去填充规则）。",
+      "server_status": "silent_observed",
+      "server_handler": "Client110BridgeModule.ObservedNoReplyOpcodes (SilentObserveHandler)",
+      "notes": "绝望/悲叹/冥灵之塔等旧塔（实包 dungeonId=194/28/42/106/109）在选图页触发的无 ACK 查询。当前旧塔未开放且 N589 后 6 字段缺实包佐证，严禁伪造零值 N589 污染客户端缓存，按静默观测降噪处理。",
+      "verified_source": "DNF.exe RVA 0x37b2860 / 0x3fe7af0 / 0x37b2350 + Client110BridgeModule.cs + Client110PacketCodec.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_cloud_audit_fixes_20261205",
+      "title": "110CN 云服日志专项修复：流放者/团本 C39 尾字节与 C72、op18 装备晶块、op19 移仓、op33 Boss 清房、C1758 公会币与 C332",
+      "domain": "dungeon_combat",
+      "steps": [
+        "1. 流放者山脉/黑鸦之境(LocalBlackExileModule)与团本(LocalRaidSharedModule)解析 110CN C39 时须先判 !death.OpaqueTrailer.IsEmpty 再决定是否补 4B 零尾，严禁对实机已带 4B trailer (0x4371d50) 的 74+14*n 帧二次 +4 导致 BodyMatches 必拒；LocalExileCoordinator 补接入 C72 (LocalDungeonSettlementExitCommand) 撤退回等候室。",
+        "2. 110CN PVF 共 357 件装备声明 [consume item]（含 3037x2、非 3037 晶块及多块声明），LocalCommerceCatalog.AllowsClient110EquipmentMaterial 按装备模板惰性解析 [then] 内全部合法共享晶块，并覆盖 Amalgamation 贴膜源装备。",
+        "3. 110CN 右键/快捷移仓 C19 发送 DestinationTemplate=0, DestinationStack=0，LocalAssets.Gameplay.cs 的 cargoHint 放行 DestinationTemplate==0 并继续由 SelectCargoDestination 分配真实可堆叠/空槽，不覆盖目标槽已有物品。",
+        "4. 剧本/常规 Boss 房（如黑暗都市 291100308 maze6 任务 5967）在所有非 Dummy Type>=3 Boss 提交 RoomCleared && DungeonCleared 永久死亡收据后，LocalQuestsRules.RequireCommittedRoomClear 经 CommittedBossClearRoom 直接认可清房，不再强求已被清场的小怪持独立收据。",
+        "5. C1758 回归活动公会硬币改用 AwardClient110ReturnGuildCoinAsync：已入公会按上限封顶入账，未入公会或满上限时跳过硬币入账而不阻断其余回归物品发放。",
+        "6. C332 (0B 空包) 接入 Client110AssetsSkillsModule.CommandAllDefaultHandler 清空 SkillCommands 持久化落库回 1B [1]；C863 加入 ObservedNoReplyOpcodes 降噪；100000194 三觉任务 6422 已通过 LocalDungeonCatalog.cs 的 row.Map != cinematic?.MapId 保留 MapAliases=[100000442] 并补齐防回归测试。"
+      ],
+      "verified_source": "云服日志 430987d7/c1a989ad/76c4b3bf + 云服 MySQL 收据实证 + 110CN Script.pvf + DNF.exe RVA 0x5575c10/0x3f9e4d0/0x37b2860 + Client110ActiveEventsFixTests"
+    }
+  ]
+}

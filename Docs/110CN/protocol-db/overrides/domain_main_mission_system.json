@@ -1,0 +1,113 @@
+{
+  "domain": "main_mission_system",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1981,
+      "name_cn": "畅玩任务操作",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "domain": "main_mission_system",
+      "logical_len": "21",
+      "client_rvas": [
+        "0x149bb10",
+        "0xd3fdde",
+        "0xd3fe51",
+        "0xd40836",
+        "0xd437a9",
+        "0xd43847",
+        "0xd43865"
+      ],
+      "wire_layout": "13B前缀，+13 I32操作，+17 I32参数。1/2 日/周普通领奖（槽0..3），3 日累计领奖（积分组索引0..1），4 周累计领奖（共用上一次日页UI的I32；每周只有单奖励），5 日任务换签（槽0..3）。",
+      "notes": "HalfInitBlowfish，逻辑21B。op4的I32不参与周奖选择。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.RequestHandler"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1981,
+      "name_cn": "畅玩任务操作应答",
+      "name_en": "ENUM_CMDPACKET_MAIN_MISSION_SYSTEM",
+      "domain": "main_mission_system",
+      "logical_len": "13共同成功帧 / 3共同失败帧",
+      "client_rvas": [
+        "0x1499070",
+        "0x1499115",
+        "0x1499119",
+        "0x14991fa"
+      ],
+      "wire_layout": "U8共同结果；1时 +1 I32操作回显，+5 I32应用结果（0成功），+9 I32无已知读取；0时接收回调直接使用公共 U16 错误码，无额外读取。",
+      "notes": "业务拒绝宜使用已读取的应用结果码解除对应等待操作，错误文本的业务语义待证。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.RequestHandler -> Client110MainMissionPackets.Ack"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2173,
+      "name_cn": "畅玩每日任务状态",
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_SYSTEM_INFO",
+      "domain": "main_mission_system",
+      "logical_len": "182",
+      "client_rvas": [
+        "0x1499350",
+        "0x149a600",
+        "0x149a660",
+        "0x149abe0",
+        "0xd44df3"
+      ],
+      "wire_layout": "+0 I32休息奖励累积计数，+4 I32当日已换次数，+8 I32日积分，+12 I32 PVF奖励组键，+16 U8奖励领取标记0，+17 U8标记1，+18 I32换签槽（常规-1）。+22开始4*40B槽：I32 PVF任务键(-1空)，8*I32分条件进度，I32状态（0未领取，由进度计算可领；2已领）。",
+      "notes": "正常同步保持换签槽=-1。客户端使用槽0..3进行换签动画。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.SendProjectionAsync"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2172,
+      "name_cn": "畅玩每周任务状态",
+      "name_en": "ENUM_NOTIPACKET_WEEKLY_MISSION_SYSTEM_INFO",
+      "domain": "main_mission_system",
+      "logical_len": "169",
+      "client_rvas": [
+        "0x1499560",
+        "0x149a600",
+        "0x149a660",
+        "0x149abc0"
+      ],
+      "wire_layout": "+0 I32周积分，+4 I32 PVF奖励组键，+8 U8累计奖励已领；+9开始4*40B槽与N2173一致。",
+      "notes": "由资源分组键选择显示和发奖资源。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.SendProjectionAsync"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2268,
+      "name_cn": "畅玩每日任务重置",
+      "name_en": "ENUM_NOTIPACKET_DAILY_MISSION_RESET_DAILY",
+      "domain": "main_mission_system",
+      "logical_len": "0客户端读取",
+      "client_rvas": [
+        "0x14992e0",
+        "0x1499327",
+        "0x149934b"
+      ],
+      "wire_layout": "客户端无网络正文读取，清每日换签相关缓存并通知UI刷新。",
+      "notes": "日切先N2268，再发新的N2173。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，原生程序读写与实际PVF资源",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110MainMissionModule.SendProjectionAsync"
+    }
+  ]
+}

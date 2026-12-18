@@ -1,0 +1,198 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2127,
+      "cn_name": "未知之森开始任务",
+      "en_name": "ENUM_CMDPACKET_UNKNOWN_FOREST_START",
+      "domain": "advanced_dungeon",
+      "expects_ack": 1,
+      "logical_len": 0,
+      "wire_format": "0B 纯空体（槽 13 TweakedTwofish，Client110PacketCodec 已补充 2127 => 0 去填充规则）。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule.HandleUnknownForestStartAsync",
+      "notes": "频道 87（Town 183, Area 2 等候区，逻辑 Gate 358 避开伊斯大陆 330 冲突）开始未知之森/隐秘之林。无疲劳无门票，先预检全员名望（未知之林 4176，隐秘之林在 C16 按 45142 复核）与每周 99 次配额，成功回 1B ACK2127 [1] 并广播 N2418(state=1, subState=0, remain=2100s)。",
+      "verified_source": "DNF.exe RVA 0xe64ce0 + Script.pvf unknown_forest.cos + Client110AdvancedDungeonPackets.cs + Client110AdvancedDungeonModule.EnhancedMechanics.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 2127,
+      "cn_name": "未知之森开始任务回执",
+      "en_name": "ENUM_CMDPACKET_UNKNOWN_FOREST_START",
+      "domain": "advanced_dungeon",
+      "logical_len": 1,
+      "wire_format": "成功 1B [1]；失败 39B = U8(0) + U16(errCode) + U32(subErr, 0xD9 触发成员弹错) + I32[8](memberErrs, -1=正常, 0xDD=名望/资格不符)。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.AckUnknownForestStartSuccess / AckUnknownForestStartFailure",
+      "notes": "客户端 0xe60e10 -> 0xe623d0 解析：dl != 0 直接结束；dl == 0 读取 2B errCode、4B subErr 与 8x4B memberErrs。",
+      "verified_source": "DNF.exe RVA 0xe60e10 -> 0xe623d0 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2418,
+      "cn_name": "未知之森状态同步",
+      "en_name": "ENUM_NOTIPACKET_UNKNOWN_FOREST_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": 13,
+      "wire_format": "13B = I32(state: 7=空闲, 1=进行中, 3=通关横幅, 5=结束) + I32(subState: state=5 时 2=失败, 0=开奖励窗 0x247) + U32(remainTimeSec, 总 2100s) + U8(reserved=8)。槽 10 Xor32。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2418UnknownForestInfo",
+      "notes": "通关瞬间先推 N2419 再推 N2418(state=3)；C42/C72 离图回城镇 183 Area 2 后推 N2418(state=5, subState=0) 打开奖励窗 0x247；未通关中途撤退/C1735 放弃推 N2418(state=5, subState=2)。",
+      "verified_source": "DNF.exe RVA 0xe60fe0 -> 0xe639a0 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2419,
+      "cn_name": "未知之森通关奖励通知",
+      "en_name": "ENUM_NOTIPACKET_UNKNOWN_FOREST_CLEAR_REWARD",
+      "domain": "advanced_dungeon",
+      "logical_len": 1208,
+      "wire_format": "1208B = U32(headerFlag) + U32(0) + Member[8] * 150B；每 Member = U16(pad) + I32(lastValidIndex 闭区间, -1=空, 0=1件) + Slot[16]*(I8(rewardType) + I32(itemId) + I32(count))。槽 11。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2419UnknownForestClearReward",
+      "notes": "未知之林 (100003392) 发放礼盒 10348851 (内含 490032742x20)，隐秘之林 (100003393) 发放礼盒 10348852 (内含 490032742x250)；通关瞬间同步直发落库 MySQL。",
+      "verified_source": "DNF.exe RVA 0xe60e70 -> 0xe64990 + Script.pvf 10348851/10348852 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2420,
+      "cn_name": "未知之森结果事件通知",
+      "en_name": "ENUM_NOTIPACKET_UNKNOWN_FOREST_RESULT",
+      "domain": "advanced_dungeon",
+      "logical_len": 8,
+      "wire_format": "8B = U32(param0) + U32(param1)。槽 12。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2420UnknownForestResult",
+      "notes": "0x7c92a0 -> 0xe63d30 解析 8 字节辅助结果通知。",
+      "verified_source": "DNF.exe RVA 0x7c92a0 -> 0xe63d30 + Client110AdvancedDungeonPackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1990,
+      "cn_name": "机械七战神载具遭拦截者受击上报",
+      "en_name": "ENUM_CMDPACKET_MEISTER_ATTACKED_INTERCEPTOR",
+      "domain": "advanced_dungeon",
+      "expects_ack": 1,
+      "logical_len": 0,
+      "wire_format": "0B 纯空体（槽 2 Xor32，Client110PacketCodec 已补充 1990 => 0 去填充规则）。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule (case MeisterAttackedInterceptorOpcode)",
+      "notes": "DNF.exe 0x15e5040 实证无任何载荷字段；服务端扣减载具当前 HP 并广播 N2181，回 1B ACK1990 [1]。",
+      "verified_source": "DNF.exe RVA 0x15e5040 + Client110PacketCodec.cs + Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1990,
+      "cn_name": "机械七战神载具受击回执",
+      "en_name": "ENUM_CMDPACKET_MEISTER_ATTACKED_INTERCEPTOR",
+      "domain": "advanced_dungeon",
+      "logical_len": 1,
+      "wire_format": "成功 1B [1]；失败 3B [0, errLo, errHi]。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.AckEmptySuccess",
+      "notes": "DNF.exe 0x15df410 验证成功仅读 1B 标志位。",
+      "verified_source": "DNF.exe RVA 0x15df410 + Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1660,
+      "name_cn": "小队过场动画跳过/关闭通知",
+      "name_en": "ENUM_NOTIPACKET_PARTY_MOVIE_SKIP",
+      "domain": "advanced_dungeon",
+      "logical_len": "0",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x39a8f70",
+        "0x37d9b50",
+        "0x443a0a0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonModule + Client110LegionPreBakalModule.PartyMovieSkipHandler (C1645 -> N1660)",
+      "wire_layout": "0B 纯空体（槽 8 LittleEndianXtea）。客户端 0x39a8f70 不读任何字节，直接调用 0x37d9b50 -> 0x443a0a0 关闭 0x642/0x692 全屏过场动画窗。",
+      "notes": "覆盖全客户端 18 处 0x642 全屏过场动画窗（机械七战神 1/2 阶段、贵族机要：暮色、白云溪谷、索利达里斯、代号：盖波加、机械崛起：开战、军团本等）：收到 C1645(skip!=0) 时统一向单人/全队广播 N1660(0B) 秒关电影窗；其中机械七战神 1 阶段 (400001561) 额外执行安全退回城镇并补推 N2181(phase=1,state=2) 防止无自动 C72 死锁。",
+      "verified_source": "云服日志 70c24a08 L2332..L2344 + DNF.exe 0x15e5955 / 0x39a8f70 / 0x37d9b50 / 0x443a0a0 + Client110AdvancedDungeonModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2181,
+      "cn_name": "机械七战神实验室状态同步（2026-12-05 字段纠偏）",
+      "en_name": "ENUM_NOTIPACKET_MEISTER_LABORATORY_INFO",
+      "domain": "advanced_dungeon",
+      "logical_len": 82,
+      "wire_format": "82B：+0x00 state, +0x04 difficulty, +0x08 subState, +0x0c remainTime, +0x10 p1ClearSec, +0x14 recoveryDeadlineTs(必须=0), +0x18 boardingFlag, +0x19 DestroyedPartType(0..3=Core/LeftArm/RightArm/Body, 默认4=无破坏, 非驾驶员职能!), +0x1a ridableHp, +0x1e partGimmickIdx[4](2阶段4部位机关被动索引, 默认4), +0x2e partProgress[4](存真实已击杀领主怪物ID: 407003280/407003556/407002200/407003879)。",
+      "server_status": "implemented",
+      "server_handler": "Client110AdvancedDungeonPackets.N2181MeisterInfo",
+      "notes": "重大纠偏：DNF.exe 0x15df350 / 0x15e3120 / 0x15e08f0 / 0x15e3508..0x15e364c 实证：客户端将 +0x2e..+0x3a 的 4 个 int32 直接与领主怪物 ID (407003280/407003556/407002200/407003879) 比对置脚本全局击杀标记 *_Kill，且同步满足 N2248 > 0 计数。",
+      "verified_source": "DNF.exe RVA 0x15df350 / 0x15e3120 / 0x15e08f0 / 0x15e3508..0x15e364c + Client110AdvancedDungeonModule.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x5647d60",
+      "name": "ResultUI::RefreshResultButtons",
+      "module": "UI / ResultUI",
+      "domain": "dungeon_combat",
+      "summary": "根据 [ResultUI+0x1500] (N261 state) 刷新结算界面 6 个退图按钮 ([rbp+0x1420..+0x1470]，其中 +0x1420=再次挑战F10、+0x1430=选择其他地下城F11、+0x1440=返回城镇F12)。关键铁律：仅当 state==9 (N261([9])) 时才进入 0x145648160 -> 0x1456481b0 读取 PVF [set enable eplp button] 表 (CanEnableResultButton 0x46ca140)；state==5 (N261([5])) 会跳过该表并仅禁用 +0x1420/+0x1470 而不会重新启用 +0x1440。",
+      "related_opcodes": ["N261", "C70", "ACK70", "C71", "ACK71", "C72"],
+      "key_offsets": "ResultUI+0x1420(F10), +0x1430(F11), +0x1440(F12), +0x1500(N261 state); 0x145648160..0x1456481d7 PVF button map loop",
+      "verified_source": "DNF.exe-0x140000000.mapped.bin RVA 0x5647d60 / 0x3fd5530 / 0x56607aa + 110CN Script.pvf MeisterLaboratory_2/DestroyedCastleOfDead/NoblesseCode.dgn"
+    },
+    {
+      "rva": "0x46ca140",
+      "name": "Dungeon::CanEnableResultButton",
+      "module": "Dungeon",
+      "domain": "dungeon_combat",
+      "summary": "查询当前地下城 PVF [set enable eplp button] 映射表 ([dungeon+0x1f10]+0x18c8, size @ +0x18d8) 返回按钮 idx (0..5) 是否启用。机械七战神2阶段(400001392)、毁坏的寂静城(100002627)、贵族机要:暮色(100003315) 均配 0->0, 1->0, 2->1。",
+      "related_opcodes": ["N261", "N34"],
+      "key_offsets": "[dungeon+0x1f10]+0x18c8 map; +0x18d8 count; 0x46d0800 HasResultButtonMap",
+      "verified_source": "DNF.exe-0x140000000.mapped.bin RVA 0x46ca140 / 0x46d0800 + 110CN Script.pvf"
+    },
+    {
+      "rva": "0x565f340",
+      "name": "ResultUI::SetReturnToTownEnabled",
+      "module": "UI / ResultUI",
+      "domain": "dungeon_combat",
+      "summary": "直接调用 [rcx+0x1440]->vtable+0x18(dl) 启用或禁用结算界面返回城镇 (F12) 按钮；由 N261 消费者 0x3fd55a6 以 dl=1 调用。",
+      "related_opcodes": ["N261", "C72"],
+      "key_offsets": "[ResultUI+0x1440]->vtable+0x18 (SetEnable)",
+      "verified_source": "DNF.exe-0x140000000.mapped.bin RVA 0x565f340 / 0x3fd55ab"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "advanced_dungeons_20261205_full_audit",
+      "title": "110CN 全高级地下城 2026-12-05 全景修复铁律（通关 state=3 即时发奖 / 严格仿官周次与名望 / 未知之森 Ch87 / 贵族机要持久化）",
+      "domain": "advanced_dungeon",
+      "steps": [
+        "1. 白云溪谷 (N2422) / 毁坏的寂静城 (N2192) / 索利达里斯 (N2424) 通关瞬间（C39/C46/C42）必须立即推送 state=3 并原子直发专属通关奖励落库 MySQL（失败才降级入内存队列重试），杜绝翻完空牌后强退断线与重启丢奖。",
+        "2. 严格仿官每周次数（Client110AdvancedDungeonWeeklyState 存 foundation_state KV，周四 06:00 按 LocalOculusEntryRules.Periods 切周）：寂静城/机械七战神/暮色各 6 次/周、贵族机要原版 2 次/周、白云溪谷与索利达里斯共享 2 次/周、盖波加 3 入场/1 奖励、未知之森 99 次/周；C120/C143 进城与扣次后实时投影 N537+N1734（N1734 剩余上限放宽至 99）。",
+        "3. 全高级本接入 antievilinfo.etc 实证名望线与 Start 预检 + C16 激活守卫 + 3 难度钳位：寂静城 17612/24472/30267、机械七战神 26933/31159/33043、贵族机要原版 [channel kind] 80 16880/23788/27483、暮色 12656/22498/28224、白云溪谷 & 索利达里斯 36132/47624/54098、盖波加 31489、未知之林 4176 / 隐秘之林 45142。",
+        "4. 未知之森 (Ch87 / Town 183 Area 2 / 逻辑 Gate 358 / 100003392 & 100003393) 完整闭环：C2127 -> ACK2127(1B/39B) -> N2418(state=1,2100s) -> C16 -> 通关瞬间 N2419(1208B) + N2418(state=3) + 礼盒 10348851/10348852 直发落库 -> 离图 N2418(state=5,sub=0)。",
+        "5. 贵族机要原版 (Ch80) 持久化与 Bug 清零：编队与棋盘进度落库 foundation_state（重启后 C1997 完整恢复）；C1998 拦截未清战斗格向前跳格；C2006 通过 location=3 真实读取主号与同账号副角色已穿戴装备；C2004 修复 OptionRoll 步进碰撞、先按目标 CharacNo 真实原子投递到主/副角色邮箱后再清空 LootItems；C2002 彻底清空并重推 N2184。",
+        "6. 风暴逆鳞普通 (10334795 不可交易金绿柱石优先扣减 + 10327283 混扣)、均衡仲裁者 (10345005/10345006 雾核兼容)、风暴逆鳞每周组队补推 N2267、组队缺料提示透传、LocalPartyModule 补委托组队 C45 与频道 87。"
+      ],
+      "verified_source": "DNF.exe 反汇编 + 110CN Script.pvf + 云服日志 + Client110AdvancedAndNoblesseTests (21/21) + Client110RouteArchitectureTests + Client110HostSemiRaidTests"
+    },
+    {
+      "flow_id": "advanced_dungeons_auto_entry_clear_cards_and_return_button",
+      "title": "110CN 五大周常高级本开局倒计时自动进图、Boss专属掉落、真实4选1翻牌与N261返回城镇按钮铁律",
+      "domain": "advanced_dungeon",
+      "steps": [
+        "1. 自动进图 (C1986/C2007/C2083/C2129/C2131)：GameplayRoutes 配置 startCountdownMs=3000ms。队长点开始任务后，服务端先回 ACK 并向全队广播 state=1 (remainTimeSec=3s) 驱动客户端开场倒计时动画；3秒结束自动切 state=2 并通过 TryEnterAdvancedDungeonForPartyAsync (带 C12 建队难度 Difficulty + <=24帧分片) 自动拉单人/全队入图。中途 C1735/C1991 放弃立即取消倒计时；机械七战神 1->2 阶段回城后仍由玩家点「继续」手动进 2 阶段。",
+        "2. 图内掉落 (选项 A / Client110AdvancedClearCards.IsBossOnlyDropDungeon)：机械七战神 (400001561/400001392)、毁坏的寂静城 (100002627)、贵族机要：暮色 (100003315)、白云溪谷 (100003312)、索利达里斯 (100003318) 必须同时在常规掉落目录 (LocalDungeonDropCatalog)、105 史诗目录 (LocalClient110EpicDropCatalog) 与世界/觉醒材料通道 (LocalAwakeningMaterialDropRules.Eligible) 三处拦截普通小怪/普通绿名/物件杂物掉落，仅保留 Boss（及暮色中路 4 领主）掉落 105 史诗与专属材料。",
+        "3. 真实 4 选 1 通关翻牌 (Client110AdvancedClearCards.SupportsClearCards + Client110AdvancedClearCardPlanner)：上述五大周常高级本最终通关图解除 DisableClearReward=true 硬编码（机械七战神 1 阶段 400001561 过场保持 true），由 LocalDungeonSettlementExecutor 调用 Client110AdvancedClearCardPlanner 将专属材料 + 保底 1 件高词条 105 史诗（强化票额外 +1 件强化高词条 105 史诗）装入免费翻牌 (ZeroGoldFreePolicy, Gold=0, PaidCard=null)，随 N35 下发、C71 原子入包并推 188B N14+N13 刷新背包；Client110AdvancedDungeonModule 仅更新状态与周次、不再重复后台发邮件双发。",
+        "4. 返回城镇按钮 (N261([9]) / N261([5]) + C71 翻牌后补推)：DNF.exe 0x5647d60 实证只有 N261([9]) 才会读取 PVF [set enable eplp button] 表 (0=0, 1=0, 2=1)。因此对 PVF 配有该表的机械七战神2阶段(400001392)/毁坏的寂静城(100002627)/贵族机要:暮色(100003315) 在 C70 与 C71 翻牌后均发 N261([9])（客户端自动灰掉 F10/F11 并点亮 F12 返回城镇）；对未配该表的白云溪谷(100003312)/索利达里斯(100003318) 发 N261([5]) 并在 C71 后补推刷新点亮 F12；同时 ExitAsync 服务端强制拒绝高级本 option=0 直接再挑战。"
+      ],
+      "verified_source": "DNF.exe-0x140000000.mapped.bin RVA 0x5647d60 / 0x46ca140 / 0x565f340 / 0x3fd5530 + 110CN Script.pvf 5张高级本.dgn + 云服日志 15235421 + LocalAwakeningMaterialDrop.cs + LocalDungeonSettlement.Rules.cs + LocalDungeonSettlement.Executor.cs + Client110DungeonModule.Settlement.cs + Client110AdvancedAndNoblesseTests"
+    }
+  ]
+}

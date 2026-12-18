@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+tests/Serve100.Tests/Fixtures/** -text
+
+Data/channel_info.etc -text -diff -merge -filter
+Data/Pvf/Script.pvf -text -diff -merge -filter
+Data/Pvf/sk.dat -text -diff -merge -filter
+Data/Pvf/Client100Profile.json -text -diff -merge -filter

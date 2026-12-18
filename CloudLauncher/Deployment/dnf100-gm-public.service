@@ -1,0 +1,26 @@
+[Unit]
+Description=DNF100 GM authenticated HTTPS reverse proxy
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/run/dnf100-gm-public/nginx.pid
+RuntimeDirectory=dnf100-gm-public
+RuntimeDirectoryMode=0755
+ExecStartPre=/usr/sbin/nginx -t -p /etc/dnf100-gm-public/ -c nginx.conf
+ExecStart=/usr/sbin/nginx -p /etc/dnf100-gm-public/ -c nginx.conf
+ExecReload=/bin/kill -s HUP $MAINPID
+ExecStop=/bin/kill -s QUIT $MAINPID
+KillMode=mixed
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=3
+UMask=0027
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/dnf100-gm-public /var/lib/dnf100-gm-public
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,89 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x4739dd0",
+      "name": "CMonster_And_CPassiveObject::IsControlHost",
+      "domain": "bakal_legion",
+      "summary_cn": "判断当前客户端是否为指定怪物或被动对象(CPassiveObject vtable 0x8795500 +0x558)的 AI 与网络控制宿主。若 GetTopParent()/GetParent()(0x4721330/0x4738960) != NULL 则递归委托顶层父对象的 IsControlHost()（0x4723060；因此带 [SET TOP PARENT] 的 PhaseShiftScreen 109105725 继承父对象控权归属）；否则进入 0x471f5a0 按 abs(GetObjectIndex()) % 8 与 8 槽队员映射比对。",
+      "related_opcodes": ["N29", "C654", "C39", "C2069"],
+      "key_offsets": "vtable+0x558=0x4739dd0 -> 0x4721330(GetTopParent) -> 0x4723060 / 0x471f5a0",
+      "verified_source": "110CN DNF.exe RVA 0x4739dd0 / 0x4721330 / 0x4723060 / 0x8795500 反汇编"
+    },
+    {
+      "rva": "0x471f5a0",
+      "name": "CObject::IsControlHostByActorIndex",
+      "domain": "bakal_legion",
+      "summary_cn": "组队场景对象控权核心判定：0x471f604 调用 0x45d1720 固定返回常量 8（非当前队伍人数），计算 edi = abs(GetObjectIndex()) % 8。若 GetPartyMember(edi)(0x45d15b0，对应 N9 下发的稀疏物理槽位 PartySlot 0..3) 存在，直接由槽位 edi 担任控权宿主；否则统计 0..edi-1 中的空槽序号 emptyOrd，按 active[emptyOrd % active.size()] 回退分配（如 3 人队 [0,1,2] 下 930%8=2->slot2，942%8=6/emptyOrd=3->slot0）。服务端按模数 8 对齐至 leader.PartySlot 且正殿步进取 8，可在 1~4 人及稀疏槽位(如 [0,2])下 100% 保证控权归队长且正殿一二阶段同余。",
+      "related_opcodes": ["N9", "N29", "C654", "C39", "C2061", "C2069"],
+      "key_offsets": "0x471f604 call 0x45d1720(=8); 0x471f612..0x471f628 abs(actorId)%8; 0x471f638..0x471f6cc GetPartyMember(0x45d15b0) + emptyOrd%activeCount 回退",
+      "verified_source": "110CN DNF.exe RVA 0x471f5a0..0x471f6e5 / 0x45d1720 / 0x45d15b0 反汇编 + 云服 2026-12-02 14:57 三人队日志(930 vs 942) + Serve100.Game/LocalDungeon.cs + Client110BakalRaidModule.Coordinator.Battle.cs"
+    },
+    {
+      "rva": "0x39f13f0",
+      "name": "CParty::SendMoveRoomC45_And_Ack45Lock",
+      "domain": "bakal_legion",
+      "summary_cn": "客户端过门/脚本切房 C45 发送函数与 ACK45 锁机制：0x39f1451 检查挂起锁 byte[this+0x3a98]，非 0 则忽略后续一切 C45；0x39f1ddf 发送 C45 后置 byte[this+0x3a98]=1（注意：发 C45 不会置 byte[mapMgr+0xb61]=1，全程序仅收到 N29 的 0x3fbfc26 置 [+0xb61]=1）。ACK45 失败分支 0x3f4ff90 调 0x39f3990(0) 清零 [+0x3a98]=0，err==4 在团本类型 7 下静默、err=18..20 无条件静默，且因 [+0xb61]==0 在 0x3f50093 直接返回（不触发 0x4a00990 队员重置）；ACK45 成功分支 0x3f500d0 不清 [+0x3a98]，须等后续收到 N29 清锁，故服务端严禁对同房 C45 裸回 ACK45([1]) 而不发 N29。",
+      "related_opcodes": ["C45", "ACK45", "N29"],
+      "key_offsets": "this+0x3a98 C45挂起锁(0x39f1451读/0x39f1ddf置1/0x39f3990清0); mapMgr+0xb61 N29切房标记(0x3fbfc26置1/0x3f50093判0跳过0x4a00990)",
+      "verified_source": "110CN DNF.exe RVA 0x39f13f0..0x39f1eb7 / 0x3f4ff90..0x3f500c8 / 0x3f500d0 / 0x3fbfc26 反汇编"
+    },
+    {
+      "rva": "0x571f120",
+      "name": "CAction::ExecuteBehavior_P2P0x94_And_OnRecv0x5209025",
+      "domain": "bakal_legion",
+      "summary_cn": "脚本动作行为同步 P2P 0x94：控权端在 CAction::ExecuteBehavior(0x571f120..0x571f769) 发送 P2P 0x94；接收端 0x5209025..0x52095b7 仅在 GetCurrentMap()(0x49f2840) 中按 (ownerKey, objIdx) 查找目标对象(0x5209540)，若接收端尚未切入目标房间则静默丢弃。与之相对，Action [CREATE PASSIVEOBJECT] 走 P2P 0x15(0x45b3870/0x45b3970 -> 0x5203e95..0x5204b40)。",
+      "related_opcodes": ["C2069", "N29", "C37"],
+      "key_offsets": "P2P 0x94: send 0x571f120, recv 0x5209025 -> 0x49f2840(GetCurrentMap) -> 0x5209540; P2P 0x15: send 0x45b3870, recv 0x5203e95",
+      "verified_source": "110CN DNF.exe RVA 0x571f120 / 0x5209025 / 0x45b3870 / 0x5203e95 反汇编"
+    },
+    {
+      "rva": "0x46bb9c0",
+      "name": "CNRDMap::PreCreateAllIndividualRooms",
+      "domain": "bakal_legion",
+      "summary_cn": "在启用 [individual map movement] 的副本首房建房（0x46be17c）时一次性预建全图所有单图格子（含巴卡尔正殿 100003149 的 (1,5) 100007763.map）。",
+      "related_opcodes": ["C2061", "N29", "C2069"],
+      "key_offsets": "0x46be17c -> 0x46bb9c0",
+      "verified_source": "110CN DNF.exe RVA 0x46be17c / 0x46bb9c0 反汇编"
+    },
+    {
+      "rva": "0x46c02c7",
+      "name": "CNRDMap::CreateRoom_RegisterPartyMembers",
+      "domain": "bakal_legion",
+      "summary_cn": "CreateRoom 成员注册分支：首房加载态 IsStageState(3) 经 0x3fc0513 传入 targetPlayer=r15。若首房 N29 尾字节为 0..3，则 r15 != NULL，在 [individual map movement] 副本建房时 0x46c02de 会跳过其余队友注册；仅当尾字节为 0xFF（r15 == NULL）时一次性将全队注册进首房。",
+      "related_opcodes": ["C2061", "N29"],
+      "key_offsets": "0x3fc0513 读 N29 尾字节; 0x46c02c7..0x46c02e1 targetPlayer(r15) 过滤分支",
+      "verified_source": "110CN DNF.exe RVA 0x3fc0513 / 0x46c02c7..0x46c02e1 反汇编 + Client110BakalRaidModule.Coordinator.Battle.cs"
+    },
+    {
+      "rva": "0x4721330",
+      "name": "CGameObject::GetTopParent_AliveCheck",
+      "domain": "bakal_legion",
+      "summary_cn": "递归获取对象的顶层父对象（供 [SET TOP PARENT] 被动对象如 PhaseShiftScreen 109105725 在 0x4739dd0 继承控权）：0x4721340 调 GetParent() 后，0x4721354 调用 parent->IsAlive()(vtable+0x148 -> 0x4723770 读 byte[+0x2e0])；一旦父对象已死亡(al==0)，0x472135c 立即返回 NULL，导致组队下被动对象脱离原父对象控权回退到 0x471f5a0 按自身 ObjectIndex % 8 重新判定。",
+      "related_opcodes": ["C39", "ACK39", "C2069", "N29"],
+      "key_offsets": "0x4721340 GetParent; 0x4721354 call vtable+0x148(0x4723770: byte[+0x2e0]); 0x472135c je return_NULL",
+      "verified_source": "110CN DNF.exe RVA 0x4721330..0x47213a5 / 0x4723770 / 0x3f4e2a0..0x3f4e3ae 反汇编"
+    },
+    {
+      "rva": "0x45b3970",
+      "name": "CPassiveObject::CreatePassiveObject_Core_SendUdp0x15",
+      "domain": "bakal_legion",
+      "summary_cn": "Action [CREATE PASSIVEOBJECT]（含 0x45b4b40 [CREATE OTHER MAP] MAP x y）的核心派发器：不直接插表，而是构造 P2P 0x15 消息写入目标房间坐标 word[+0x90]/word[+0x94] 与父对象句柄，经 0x52171d0/0x5217200 本地回环及向队友发送 UDP 0x15，统一由 0x5203f50(UdpPassiveObjectCreateReceiver_0x15) 调 CDungeon::GetObjectManager(0x46cd760, 校验 CMap+8 != 0) 落地。",
+      "related_opcodes": ["C2069", "N29"],
+      "key_offsets": "0x45b4b40 -> 0x45b4f3a call 0x45b3970; 0x45b3c15/0x45b45bd mov edx,0x15; 0x45b4215/0x45b4226 send P2P",
+      "verified_source": "110CN DNF.exe RVA 0x45b4b40..0x45b5005 / 0x45b3970..0x45b4b10 / 0x46cd760..0x46cd855 反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_4p_boss_host_align_and_deferred_phase2",
+      "domain": "bakal_legion",
+      "title": "巴卡尔多人 Boss 控权模 8 对齐队长、首房 N29 0xFF、正殿二阶段 DirectMove(0x3F) 无缝重入与二阶段 N570 全员就绪门控铁律",
+      "sequence_summary": "1) 控权按模数 8 收敛到队长物理槽位：巴卡尔团本 C2061 进图时，LocalDungeonActorSpace.Reserve 按模数 8 与 leader.PartySlot(0..3) 对齐主 Boss 的 ActorId，使 abs(ActorId) % 8 == leader.PartySlot；同时对巴卡尔正殿 100003149 的有怪房间步进按 BakalPalaceActorAlignStep=8 向上取整，保证 (1,1) 一阶段 109014482 与 (1,5) 二阶段 109014483 在 1~4 人及任意稀疏物理槽位(如 [0,2])下均 100% 归队长同一客户端控制。\n2) 首房加载 N29 尾字节统一 0xFF：C2061（含 FinalStrike）及多人正殿二阶段无缝重入进图加载态 IsStageState(3) 统一传 recipientSlot=null(0xFF)，让 0x46c02de 一次性把全队注册进首房。\n3) 多人正殿 1->2 阶段 C2069(1,5) 走 DirectMoveN27(0x3F) 首房(1,5) 全状态无缝重入：多人组队下同图切 (1,5) 时，PhaseShiftObject Die.act Frame 34 同时发出 TCP C2069(1,5) 与 P2P UDP 0x15 创建 PhaseShiftScreen(109105725, TopParent=109014482)，叠加 560ms 后 Etc_InComing_1 销毁 109014482(C39) 及异人 N29 250ms 延迟队列(0x4a01740)，导致双端 109105725 死锁黑屏锁键；改为对小队全员执行 DirectMoveReplaceActive + DirectMoveN27(DirectMoveKeepAllStateMask=0x3F) + 首房 N29(1,5, tail=0xFF, spawn=380,450)，保留 Buff/CD/HP/MP/正殿计时/复活币与药水次数，彻底析构 (1,1) 旧实体并一步同进 (1,5)。\n4) 全员 C37 就绪后再广播 N570(Symbol 230=1) 且全程禁弹 N488 模态框：待同队在线成员全部完成 (1,5) 加载上报 C37 进入 Ready（或 3s 超时兜底）后广播 N570(Symbol 230=1) 播放 Bakal_2phz.avi，且所有转阶段（1->2 阶段、2 阶段->最后一击）严禁下发 N488(UI503) 模态弹窗避免遮挡打断演出与操作。",
+      "pitfalls": "① 客户端 0x471f5a0 取模除数是 0x45d1720 返回的固定常量 8 而非 partySize；② 多人正殿 (1,1)->(1,5) 若走运行态同图 N29 切房，UDP 0x15 与 TCP N29(CreateRoom=1) 时序竞态及 560ms 父对象 109014482 销毁会导致 PhaseShiftScreen(109105725) 无人销毁，Etc_InComing_1 永久锁死技能键（云服 events_805dada3 #7054..#7070 实证，同场红队 DirectMove 直入 (1,5) 18s 丝滑通关）；③ N488(LocalServerNoticePackets.Opcode) 在 110CN 客户端为 UI503 模态确认弹窗，转阶段时严禁发送。",
+      "related_opcodes": ["C2061", "N27", "N29", "C2069", "C37", "C2072", "N30", "N570", "C654", "C39", "C45", "ACK45", "N488"],
+      "related_rvas": ["0x4739dd0", "0x4721330", "0x471f5a0", "0x45d1720", "0x45d15b0", "0x45b3970", "0x45b4b40", "0x5203f50", "0x46cd760", "0x39f13f0", "0x3f4ff90", "0x3f500d0", "0x571f120", "0x5209025", "0x46bb9c0", "0x46c02c7", "0x3fc0513"],
+      "verified_source": "云服 events_805dada3 (#7054 黄队 vs #7161 红队) + 110CN DNF.exe 反汇编 + Script.pvf + Serve100.Host/Client110BakalRaidModule*.cs + Client110BakalRaidTests"
+    }
+  ]
+}

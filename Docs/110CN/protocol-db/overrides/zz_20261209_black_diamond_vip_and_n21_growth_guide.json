@@ -1,0 +1,120 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 487,
+      "name_cn": "DNF VIP / 黑钻特权档位通知",
+      "name_en": "ENUM_NOTIPACKET_DNF_VIP_SERVICE",
+      "domain": "mall_premium",
+      "crypto_slot": 11,
+      "block_size": 8,
+      "logical_len": "1B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3f38660"],
+      "server_status": "implemented",
+      "server_handler": "Client110MallGiftPackets.VipServiceNoticeN487 + Client110MallGiftModule.ProjectPremiumContractsAsync",
+      "wire_layout": "U8(vipTier): 0=清除, 1=VIP1(type 104, 隐藏装备 101010287), 2=VIP2(type 103, 隐藏装备 101010288), 3=VIP3(type 102, 隐藏装备 101010289: 城镇移速+5%/进图移速+3%/负重+3kg)",
+      "notes": "客户端 0x3f38660 先清空 tier 1..3 对应的隐藏装备(0x47bc940)、状态栏图标 0x99..0x9b(0x4213a80)与 g_PremiumMgr 槽 0x66..0x68，再按 tier=1/2/3 挂载隐藏装备(0x47ba620)、状态栏图标(0x41fec10)并置位 g_PremiumMgr[104/103/102]。服务端在黑钻有效且非 PK 场下发 U8(3)，到期或 PK 场下发 U8(0)。",
+      "verified_source": "DNF.exe RVA 0x3f38660 / 0x47ba620 / 0x47bc940 + Script.pvf equipment 101010289 + Server/src/Serve100.Protocol/Client110MallGiftPackets.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 66,
+      "name_cn": "账号特权/黑钻会员状态通知",
+      "name_en": "ENUM_NOTIPACKET_PREMIUM_SERVICE",
+      "domain": "mall_premium",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "11B (subType=2)",
+      "expects_ack": 0,
+      "client_rvas": ["0x45dbac0", "0x45dba50"],
+      "server_status": "implemented",
+      "server_handler": "LocalPremiumPackets.Status + Client110MallGiftModule.ProjectPremiumContractsAsync",
+      "wire_layout": "U16(subType=2) + U8(premiumType: 22霸王/27达人/56黑钻会员/84成长/97晶之/128 QQ PC S/131 白金礼遇) + U64(remainingSeconds, 0=清除)",
+      "notes": "本服按 etc/premiumlist_new.etc 的 QQ PC S 映射，在普通频道同步 128，游戏内效果待验。110CN 实证 premiumType=56 (0x38, dstr.dat 0x1155b='黑钻会员') 写入 g_PremiumMgr(0xb47b0f8) +0x500+56*4 与 +0x728+56*8(剩余秒数，非绝对时间戳)，点亮 HUD 黑钻图标(etc/premiumserviceeffect.etc main=19 1)与越战越勇黑钻档(0x45d0f33/0x45d0fef/0x42acaeb/0x475a173)。",
+      "verified_source": "DNF.exe RVA 0xb47b0f8 / 0x45dbac0 / 0x45dba50 / 0x43e5c00 + Server/src/Serve100.Protocol/LocalPremiumPackets.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 35,
+      "name_cn": "地下城通关结算与黑钻经验/翻牌通知",
+      "name_en": "ENUM_NOTIPACKET_DUNGEON_RESULT",
+      "domain": "dungeon_settlement",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "var (>=263B)",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fb0e2f"],
+      "server_status": "implemented",
+      "server_handler": "Client110DungeonPackets.SettlementCardsN35 + Client110DungeonModule.Settlement",
+      "wire_layout": "Sec1 +0:clearExp(U32), +4:rankExp(U32), +8:blackDiamondExp(U32, expSlot=2 dstr 0x11f33='黑钻' icon 13); Sec5: paidCost(U32, 黑钻免费翻牌=0) + Kind1; Sec6 +8: U8(canSelectBonusCard, 写 ResultUI+0x153c)",
+      "notes": "通关黑钻 +10% 经验由服务端填入 Sec1 偏移 +8..+11(expSlot=2)，客户端原生渲染『黑钻 +XXX』；黑钻免费下排翻牌由服务端将 PaidCardReward.Cost 置 0（受副本 [disable black diamond card reward] 约束），C71 零扣金发奖。",
+      "verified_source": "DNF.exe RVA 0x3fb0e2f + dstr.dat 0x11f33 + Server/src/Serve100.Protocol/Client110DungeonPackets.cs + Server/src/Serve100.Game/LocalDungeonClearExperience.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 21,
+      "name_cn": "可接取任务列表通知（禁止混入成长指南 0x24）",
+      "name_en": "AvailableQuestsNotice",
+      "domain": "entry_assets",
+      "crypto_slot": 1,
+      "block_size": 8,
+      "logical_len": "2 + 2*count B",
+      "expects_ack": 0,
+      "client_rvas": ["0x2ab9fe0"],
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.BuildAvailableQuestIds",
+      "wire_layout": "U16(count) + count * U16(questId)",
+      "notes": "F1 任务手册 Tab0::PopulateActiveQuests (0x2ab9fe0) 第 1 轮遍历 N561 在 +0x2aba0b9 有 cmp esi,0x24 排除 110lv growth guide，但第 2 轮遍历 N21 (+0x2aba21f) 不过滤 0x24；且 GrowthGuideManager::0x3e0f80 全客户端 7 处调用均不依赖 N21。因此 N21 必须严格排除全部 grade==0x24 成长指南任务，防止 F1 进行中列表出现红字/空白已完成项。",
+      "verified_source": "DNF.exe RVA 0x2ab9fe0 / 0x2aba0b9 / 0x2aba21f + Server/src/Serve100.Host/Client110QuestsCommerceModule.cs (2026-12-09)"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3f38660",
+      "name": "Noti487_DnfVipService",
+      "module": "Premium",
+      "domain": "mall_premium",
+      "summary": "N487 (1B U8 tier) 消费者：清空旧 VIP1..3 隐藏装备(101010287..101010289)、状态栏图标(0x99..0x9b)与 g_PremiumMgr[102..104] 后，按新 tier 1/2/3 重新挂载隐藏装备与图标。",
+      "related_opcodes": ["N487", "N66", "N1755"],
+      "key_offsets": "tier 1->eq 101010287/icon 0x9b/type 104; tier 2->eq 101010288/icon 0x9a/type 103; tier 3->eq 101010289/icon 0x99/type 102",
+      "verified_source": "DNF.exe RVA 0x3f38660 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x45dbac0",
+      "name": "PremiumMgr_SetPremiumFlag",
+      "module": "Premium",
+      "domain": "mall_premium",
+      "summary": "g_PremiumMgr (RVA 0xb47b0f8) 写入激活标志 dword[mgr + type*4 + 0x500]，配套 SetPremiumExpire (0x45dba50) 写入剩余秒数 qword[mgr + type*8 + 0x728] 并记录 GetTickCount (+0x2dc + type*4)。",
+      "related_opcodes": ["ACK4", "N66", "N1755", "N487"],
+      "key_offsets": "g_PremiumMgr=0xb47b0f8; +0x500 active[137]; +0x728 remainSec[137]; type 56 (0x38) = 黑钻会员",
+      "verified_source": "DNF.exe RVA 0x45dbac0 / 0x45dba50 / 0x45d3f80 / 0x45d19b0 disassembly (2026-12-09)"
+    },
+    {
+      "rva": "0x2ab9fe0",
+      "name": "QuestBookTab0_PopulateActiveQuests",
+      "module": "Quest",
+      "domain": "entry_assets",
+      "summary": "F1 任务手册进行中列表填充函数：第 1 轮读 N561 在 +0x2aba0b9 跳过 grade==0x24 (110lv growth guide)，第 2 轮读 N21 (+0x2aba21f) 未跳过 0x24，故 N21 禁止包含成长指南任务 ID。",
+      "related_opcodes": ["N21", "N561", "N2437"],
+      "key_offsets": "+0x2aba0b9 cmp esi,0x24; +0x2aba21f N21 loop",
+      "verified_source": "DNF.exe RVA 0x2ab9fe0 disassembly (2026-12-09)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_black_diamond_and_vip3_full_lifecycle_20261209",
+      "domain": "mall_premium",
+      "title": "110CN 黑钻会员 (type=56) + VIP3 (N487) 全流程（商城2000点券/188疲劳/+10%经验/免费翻牌/在线过期）",
+      "sequence_summary": "1) 商城上架：Script.pvf 通过 festival2021-pvf-patch/v1 复用废弃活动凭证 490014639 为『黑钻会员 (30天)』([stackable type] [contract] 0，保留原生黑钻图标 Item/stackable/material_cn.img 133)，在 etc/(r)cerashop.etc [premium] 上架 SKU=105789、2000点券、不限购；2) C64 购买扣 2000 点券后 LocalContractActivation 自动激活并按 30 天叠加至 local_account_premium (premium_type=56)，随后 ProjectPremiumContractsAsync 推送 N66(56, rem) + N1755 + N487(3) + Heartbeat/N36(max=188, 即时+32疲劳)；3) 选角 ACK4 携带 type=56 剩余秒数，06:00 日切回满 188，疲劳药(含满疲劳药 490000031)上限放宽至有效上限 188；4) 通关结算在 N35 Sec1 +8 写入黑钻 +10% 基础经验（可与成长契约 +20% 叠加），并对未禁用 [disable black diamond card reward] 的副本将下排翻牌设为零扣金免费黑钻翻牌；5) PK 场自动抑制推 N66(56,0)+N487(0)，在线自然过期由 TcpServer + LocalFatigueItemModule 推 N36(max=156)+N66(56,0)+N487(0)。",
+      "pitfalls": "1) MySQL local_account_premium_chk_1 必须零停机迁移纳入 56 (22,27,56,84,97)；2) N35 Sec1 +8 是黑钻经验槽，必须同步更新 LocalDungeonClearExperienceProof.BlackDiamondBonusPercent 与校验；3) ValidatePaidPlan 必须仅在 BlackDiamondFree=true 且 Cost=0 时放行零金币下排牌，仍严禁非黑钻免费；4) 客户端黑钻图标复用原版 Item/stackable/material_cn.img 133，无需新增 PVF entry。",
+      "related_opcodes": ["C64", "ACK64", "ACK4", "N66", "N1755", "N487", "N36", "N35", "C71", "ACK71"],
+      "related_rvas": ["0x3f38660", "0x45dbac0", "0x45dba50", "0x43e5c00", "0x3fb0e2f", "0x3fd8b00"],
+      "verified_source": "DNF.exe disassembly + Script.pvf + Client110BlackDiamondTests (2026-12-09)"
+    }
+  ]
+}

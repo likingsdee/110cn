@@ -1,0 +1,20 @@
+{
+  "flows": [
+    {
+      "flow_id": "unknownforest_live_c12_six_seats",
+      "domain": "party",
+      "title": "未知之森频道87原生C12容量6被普通4人上限拒绝",
+      "sequence_summary": "2026-12-09T09:27:57Z currentRun4800c2ea2458435d8fcee1d409ee531d, connection11479197d3cd4a93add4ad0dc372bfd7, character15, C12 PlainBodyHex=000001000000310600000000050000001000000101020407070707FFFFFFFF. Existing parser yields capacity6, semiRaidType16, difficulty5, dungeon0. FrameOutcome LocalPartyRejected: Unsupported party settings for the current channel scope. PVF unknownforest.cos expand party player6 and native UI recommend6 agree. Only Client110Bridge ch87/type16 enables six-seat settings/projections; ordinary/100cap stay4. Shared unknown forest resource IDs100003392/100003393 retain existing cohort/transaction owner.",
+      "related_opcodes": [
+        "C12",
+        "N9",
+        "N11",
+        "N153",
+        "C2127",
+        "N2418"
+      ],
+      "pitfalls": "Screenshot weekly reward -1/1 remains unexplained; do not modify player counters. Tests/sent notices do not confirm actual game UI or six-player clear. No new binary disassembly.",
+      "verified_source": "Server live C12 plaintext capture and FrameOutcome; actual PVF; targeted host party regression."
+    }
+  ]
+}

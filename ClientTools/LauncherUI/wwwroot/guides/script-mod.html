@@ -1,0 +1,202 @@
+<style>
+.news-content code{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.86em;background:#f1e9df;color:#6b3b20;padding:1px 6px;border-radius:4px}
+.news-content pre{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.78em;line-height:1.65;background:#f6f1ea;border:1px solid #e5ded5;border-left:4px solid #bc9870;padding:12px 16px;margin:14px 0 22px;overflow-x:auto;white-space:pre}
+.news-content pre code{background:none;color:inherit;padding:0;font-size:1em}
+.news-content table{width:100%;font-size:.86em;line-height:1.7;margin:12px 0 22px}.news-content th{background:#eee7dd;color:#534438;text-align:left}
+.news-content .api-version{border:1px solid #e3c39c;background:#fff6ea;padding:12px 18px;margin:0 0 24px}
+.news-content .api-version b{color:#bd352a}.news-content .tip{border-left:4px solid #e4593c;background:#fdf1ec;padding:8px 16px;margin:14px 0}
+</style>
+<div class="api-version"><b>Lua API 3.0</b> · 清单写 <code>"apiVersion": 6</code>，在 2.0 上新增联网 AI（MOD 声明默认模型服务，使用者授权、填写自己的 API Key，也可换成任何兼容 OpenAI 的服务）；在首个对外版本 1.0 上，1.1 新增副本战斗，2.0 新增客户端战术脚本自行操控，这些写 <code>"apiVersion": 5</code> 的包行为不变。本篇讲规范与制作流程，接口细节见《Lua API 2.0 手册》，完整示例见《脚本 MOD 示例与模板》。</div>
+
+<h2>一、脚本 MOD 能做什么</h2>
+<p>脚本 MOD 由本地服务端加载，在城镇里放出“假人”——有名字、职业、装备和时装的角色，由你写的 Lua 脚本决定它说什么、去哪里、和谁打交道。城镇与出征行为在服务端 Lua 沙箱运行；2.0 的 combat.source 战术脚本在队长客户端的 Lua 沙箱运行。MOD 只提供脚本和资料，不携带或执行自定义 C# / DLL。</p>
+<ul>
+<li><b>城镇演出</b>：出场、喊话、表情、换套装、走动、跟随，跨区域前往玩家身边（不组队拜访、护送）。</li>
+<li><b>陪玩与出征</b>：接受组队、在队伍里聊天；队长进图时假人可随队出征：native 由原生 AI 战斗，scripted 由客户端战术 Lua 选择目标、技能与移动。服务端脚本决定出战页/禁用表、响应副本事件，回城后自动归队。</li>
+<li><b>经济</b>：和玩家交易、邮件赠送；副职业摊位（分解机、附魔商店）；挂招牌开个人商店。物品只能来自你在资料里声明的库存。</li>
+<li><b>全服动态</b>：订阅真人玩家的上线、升级、强化/增幅、拾取史诗、进出副本、聊天等事件，做祝贺、播报、口令互动。</li>
+<li><b>记录</b>：假人私有存储、同包共享存储、按玩家保存数据、排行榜。</li>
+</ul>
+<p>不能做：任意更改血量、伤害或冷却（战术按思考间隔决策，不提供任意坐标移动）、私聊/喇叭/公会/拍卖、修改客户端资源（图片、声音、PVF 请做成“资源 MOD”）、读写文件或直接访问网络（Lua API 3.0 的联网 AI 只能连本包声明或使用者选定的那一个模型服务，见手册第十四节）。</p>
+
+<h2>二、版本说明</h2>
+<table>
+<tr><th>Lua API</th><th>清单 apiVersion</th><th>说明</th></tr>
+<tr><td><b>3.0（当前）</b></td><td><code>6</code></td><td>在 2.0 上新增联网 AI 与长文本发送：<code>AskAI</code>/<code>OnAIReply</code>、会话、工具调用（AI 提出动作、脚本确认后执行）、<code>ChatLong</code>/<code>NotifyLong</code>。网络只能连本包在 <code>server.ai.provider</code> 声明的模型服务，或使用者在登录器换成的兼容 OpenAI 服务；同时声明权限 <code>ai</code>，由使用者在登录器勾选“允许联网 AI”并填写自己的 API Key（只加密保存在本机，不随 MOD 分享），详见手册第十四节。</td></tr>
+<tr><td>2.0</td><td><code>5</code></td><td>包含 1.0 城镇、1.1 随队出征及 2.0 客户端战术、感知与口令消息。战术返回表声明 tacticsApi = 2，清单契约仍为 5。</td></tr>
+<tr><td>1.0</td><td><code>5</code></td><td>首个对外版本：本手册除副本战斗外的全部内容。脚本拥有全部能力，启用时不需要管理员确认权限；新作品一律写 5。</td></tr>
+<tr><td>测试期旧版</td><td><code>3</code> / <code>4</code></td><td>早期示例使用的内部契约，仍可运行，但只能用对应的旧子集；交易、赠送、摆摊要在 <code>permissions</code> 里声明并在启用时确认。</td></tr>
+</table>
+<p>以后接口有变化时，会在登录器指南里标注新的 Lua API 版本与对应的 <code>apiVersion</code>；同一 apiVersion 下已有接口的含义保持不变。</p>
+
+<h2>三、制作流程</h2>
+<h3>1. 准备工作区</h3>
+<ul>
+<li>新建一个文件夹（建议与 MOD ID 同名），放 <code>mod.json</code>、假人资料 JSON 和 Lua 脚本，全部使用 UTF-8 编码。</li>
+<li>推荐 VS Code + “Lua”扩展（LuaLS）：把示例里的 <code>types</code> 目录复制到工作区，即可获得 <code>self:</code>、<code>util.</code> 的补全和参数提示；<code>mod.json</code> 第一行写 <code>"$schema": "./types/mod.schema.json"</code> 可以获得字段校验（运行时忽略这个键）。</li>
+<li>开发版 <code>Launcher\ModExamples\</code> 提供示例源码与编辑器资料；正式发行包可能只带默认脚本，完整示例可从独立《Lua API 2.0 作者手册》下载。最快的上手方式是复制一个示例文件夹，改掉 <code>id</code> 和名字再修改。</li>
+</ul>
+<h3>2. 用文件夹方式开发</h3>
+<p>开发期间不必打包：在登录器“工具箱 → 辅助设置 → 脚本 MOD”点“脚本文件夹”，把工作文件夹整个放进去（即客户端目录 <code>Mods\Scripts\&lt;包名&gt;\mod.json</code>）。放好后点页面上的“刷新”（或重新打开这一页），列表出现这个 MOD，打开开关即可；页面不会定时扫描文件夹。新包默认关闭，开启时使用你在 <code>components</code> 里写的默认选择。</p>
+<h3>3. 应用并启动</h3>
+<p>开关和组件选择在游戏运行时只保存、不立即生效：退出游戏后再从登录器启动，登录器会先应用 MOD，再启动本地服务端。修改了 Lua 或 JSON 之后同样需要重新启动才会加载新版本；假人的私有存储、库存和金库会保留。</p>
+<h3>4. 离线检查（推荐每次修改后都做）</h3>
+<p>不进游戏即可检查已应用的脚本 MOD：在登录器目录的 <code>Server</code> 文件夹里打开命令行，执行</p>
+<pre>DNF115CN.Server.exe --check-robot-mods --simulate events.json --seconds 5</pre>
+<p>它按当前 PVF 编译每个假人、加载脚本、空跑 <code>Enter/Start/Update</code>，并按 <code>events.json</code> 模拟玩家事件或聊天，打印每次回调的返回值、动作、日志和错误。使用隔离的临时存档，不监听端口，不影响正在用的存档。<code>events.json</code> 是步骤数组：<code>type</code> 为玩家事件（同样经过订阅与过滤，<code>item</code> 写物品 ID 会自动补全名称与稀有度），<code>callback</code> 直接调用某个回调，<code>wait</code> 空跑若干秒：</p>
+<pre>[
+  { "type": "player.level", "player": { "name": "测试玩家" }, "data": { "from": 49, "to": 50 } },
+  { "type": "equipment.reinforce", "player": { "name": "测试玩家" }, "data": { "item": 27013, "from": 11, "to": 12, "result": "success" } },
+  { "callback": "OnChat", "event": { "actor": 900001, "name": "测试玩家", "text": "跟着我", "mode": 3 } },
+  { "wait": 2 }
+]</pre>
+<h3>5. 进游戏实测</h3>
+<ul>
+<li>本地服务启动后，脚本 MOD 页底部的“假人运行与日志”点“刷新运行信息”，可查看每个假人的状态（等待出场、城镇活动、跟随队伍、脚本异常、已停用）、出错信息和最近的 <code>self:Log</code> 输出；“导出诊断”可打包发给他人排查。脚本出错时登录器日志里有带行号的调用栈。</li>
+<li>重点测试：玩家靠近/离开、聊天口令、组队邀请、跨区与换频道、下线重连、服务端重启后数据是否保留；涉及交易、摆摊、开店的，测一遍金币不足、背包已满、库存卖完。</li>
+</ul>
+<h3>6. 打包发布</h3>
+<p>把 <code>mod.json</code> 和它引用的文件一起压缩成 ZIP，可把后缀改为 <code>.dnfmod</code>。<code>mod.json</code> 放在压缩包根目录，或唯一的一层包目录里；一个压缩包只放一个 MOD。PowerShell 示例：</p>
+<pre>Compress-Archive -Path './my-guide/*' -DestinationPath './my-guide.zip'</pre>
+<p>玩家把压缩包放进“脚本文件夹”（客户端 <code>Mods\Scripts\</code>），复制完成后点“刷新”即可识别。更新时保持 <code>id</code> 不变、提高 <code>version</code>，替换旧包；不要同时放两个相同 ID 的版本。</p>
+
+<h2>四、包结构</h2>
+<pre>my-guide/
+  mod.json          包清单（必需）
+  guide.json        假人资料（每个假人一份，文件名自定）
+  guide.lua         行为脚本（每个假人一份）
+  types/            编辑器提示（可选，运行时忽略）</pre>
+<ul>
+<li>清单里引用的路径都是相对 MOD 根目录的路径，用 <code>/</code> 分隔，不能写绝对路径、<code>..</code>、<code>\</code> 或 <code>:</code>；资料须为 <code>.json</code>，脚本须为 <code>.lua</code>。</li>
+<li>每个包最多 500 个假人；全部已启用的包合计最多 500 个假人定义，同时活动最多 500 个。</li>
+<li>单个脚本文件不超过 64 KiB，每个假人的 <code>config</code> 不超过 16 KiB，展开后的资料不超过 16 KiB。</li>
+</ul>
+
+<h2>五、清单 mod.json</h2>
+<pre>{
+  "$schema": "./types/mod.schema.json",
+  "schema": 1,
+  "kind": "script",
+  "client": "115CN",
+  "id": "my-guide",
+  "name": "艾尔文向导",
+  "version": "1.0.0",
+  "author": "你的名字",
+  "description": "在艾尔文防线迎接新玩家，回答常见问题。",
+  "components": [
+    { "id": "guide", "title": "向导", "description": "出场一名向导", "defaultSelected": true }
+  ],
+  "server": {
+    "apiVersion": 5,
+    "robots": [
+      {
+        "id": "guide",
+        "component": "guide",
+        "profile": "guide.json",
+        "source": "guide.lua",
+        "spawn": { "town": 38, "area": 0, "x": 1650, "y": 240, "senseRadius": 200 },
+        "events": [ "player.login" ],
+        "config": { "greeting": "欢迎来到艾尔文防线！" }
+      }
+    ]
+  }
+}</pre>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>schema</code> / <code>client</code></td><td>固定 <code>1</code> / <code>"115CN"</code></td></tr>
+<tr><td><code>kind</code></td><td>脚本包写 <code>"script"</code>；只提供装备、时装等预设数据的资料库写 <code>"library"</code></td></tr>
+<tr><td><code>id</code></td><td>稳定且唯一：小写字母、数字、<code>-</code>、<code>_</code>，1～64 字符。假人的身份由“包 ID + 假人 ID”决定，改 ID 就是新假人</td></tr>
+<tr><td><code>name</code> / <code>version</code></td><td>必填；版本建议用 <code>主.次.修订</code></td></tr>
+<tr><td><code>author</code> / <code>description</code></td><td>登录器列表与配置弹窗里的说明</td></tr>
+<tr><td><code>components</code></td><td>玩家可开关的组件：<code>id</code>、<code>title</code>、<code>description</code>、<code>defaultSelected</code>；可选 <code>requires</code>（本包组件）、<code>exclusiveGroup</code>（同组最多选一项）。每个假人通过 <code>component</code> 归属一个组件</td></tr>
+<tr><td><code>requires</code> / <code>conflicts</code></td><td>可选，其他 MOD 的 ID 数组：依赖必须开启、冲突不能同时开启</td></tr>
+<tr><td><code>dependencies</code></td><td>可选，依赖资料库：<code>[{ "id": "equip-core", "version": "&gt;=1.2.0 &lt;2.0.0" }]</code>，支持精确版本、<code>&gt;=</code>、<code>&lt;</code>、<code>^</code>；可加 <code>optional</code> 与 <code>fallback</code></td></tr>
+<tr><td><code>server.apiVersion</code></td><td>写 <code>5</code>（Lua API 2.0，兼容 1.0 / 1.1）；用联网 AI 时写 <code>6</code>（Lua API 3.0）</td></tr>
+<tr><td><code>server.ai</code></td><td>仅 <code>6</code>：<code>{"provider": {"kind": "openai-chat", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat"}, "system": "prompts/guide.txt"}</code>，本包使用的模型服务（地址、模型，不含 Key）与包内人设提示词（≤ 8 KiB 的 .txt）；同时在 <code>permissions</code> 写 <code>["ai"]</code></td></tr>
+<tr><td><code>server.robots[]</code></td><td>假人定义，见下表</td></tr>
+</table>
+<table>
+<tr><th>robots[] 字段</th><th>说明</th></tr>
+<tr><td><code>id</code> / <code>component</code></td><td>包内唯一的假人 ID（规则同包 ID）/ 所属组件</td></tr>
+<tr><td><code>profile</code> / <code>source</code></td><td>假人资料 JSON / 行为脚本 Lua 的包内路径</td></tr>
+<tr><td><code>spawn</code></td><td><code>town</code>、<code>area</code>、<code>x</code>、<code>y</code> 出场位置；<code>senseRadius</code> 玩家靠近事件的半径（0～800）；<code>presence: "always"</code> 有玩家上线就出场（不必等玩家走进它的区域）</td></tr>
+<tr><td><code>events</code></td><td>订阅的真人玩家事件，可带过滤条件，见《Lua API 2.0 手册》第五节</td></tr>
+<tr><td><code>config</code></td><td>任意 JSON 对象（≤ 16 KiB），脚本里用 <code>ctx.config</code> 只读访问。把口令、价格、冷却等可调参数放这里，方便玩家或作者修改</td></tr>
+<tr><td><code>restart</code></td><td><code>"auto"</code>（默认）脚本出错停用后自动重建；<code>"never"</code> 不重建</td></tr>
+<tr><td><code>stall</code></td><td>副职业摊位（分解机 <code>disjoint</code> / 附魔商店 <code>enchant</code>），见手册第七节</td></tr>
+<tr><td><code>shop</code></td><td>个人商店招牌，见手册第八节</td></tr>
+<tr><td><code>combat</code></td><td>选图时的默认参战方式：<code>{ "defaultMode": "stay" }</code> 自动离队留城；<code>"native"</code> 随队进图由精锐 AI 战斗（可带 <code>page</code>、<code>deny</code>）；<code>"scripted"</code> 随队进图并由 <code>source</code> 指定的客户端战术脚本自行操控（2.0）。<code>SelectCombat</code> 的返回优先，见手册第十二、十三节</td></tr>
+<tr><td><code>targets</code></td><td>只带脚本、不带资料时使用：<code>["包id/假人id"]</code> 给所依赖 MOD 的假人换一套行为（需在 <code>dependencies</code> 里声明那个包）</td></tr>
+</table>
+
+<h2>六、假人资料（profile）</h2>
+<pre>{
+  "name": "向导莉娜",
+  "job": 0, "growth": 1, "awakening": 3, "level": 115,
+  "equipment": {
+    "weapon": { "item": 27013, "upgrade": 12, "quality": 100 },
+    "title": { "item": 690000001 }
+  },
+  "avatar": { "hair": 22001, "coat": 22101 },
+  "outfits": { "night": { "avatar": { "coat": 22102 } } },
+  "skills": "auto",
+  "stock": [
+    { "id": "potion", "item": 1020, "count": 200,
+      "restock": { "count": 50, "everyHours": 24 },
+      "price": { "gold": 1000 }, "limit": { "perPlayerPerDay": 20 } }
+  ]
+}</pre>
+<p>示例中的物品、职业编号只是占位，实际值以当前 PVF 为准。资料在服务端启动时按当前 PVF 校验并编译；编译失败只停用这一个假人，错误显示在“假人运行与日志”里。</p>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>name</code></td><td>1～20 字符，客户端 CP936 编码 1～30 字节，不能有首尾空格或控制字符；不能与已有玩家或优先级更高的假人同名，否则拒绝出场</td></tr>
+<tr><td><code>job</code> / <code>growth</code> / <code>awakening</code> / <code>level</code></td><td>职业、转职、觉醒（0～3，须等级达标）、等级（1～115）</td></tr>
+<tr><td><code>equipment</code></td><td><code>{ 槽位名: 装备对象 }</code>，或 <code>{ "preset": "库id:预设id", "override": { ... } }</code></td></tr>
+<tr><td><code>avatar</code></td><td>时装：<code>{ 槽位名: 物品ID }</code> 或预设</td></tr>
+<tr><td><code>creature</code></td><td>宠物：<code>{ "item": 物品ID, "name": "名字" }</code></td></tr>
+<tr><td><code>skills</code></td><td><code>"auto"</code> 按职业自动配技能；或 <code>{ "activePage": 0, "pages": [...] }</code></td></tr>
+<tr><td><code>outfits</code></td><td>备选套装（最多 8 套），每套可换 <code>avatar</code>、<code>creature</code>、<code>title</code>；脚本用 <code>self:SetOutfit("night")</code> 切换</td></tr>
+<tr><td><code>expertJob</code></td><td>副职业：<code>{ "job": "enchanter", "level": 11, "machine": { "grade": 11 } }</code>，<code>job</code> 可写 <code>enchanter</code>/<code>alchemist</code>/<code>disjointer</code>/<code>dollController</code>；摆分解机、附魔商店时必需</td></tr>
+<tr><td><code>stock</code></td><td>库存（最多 256 行）：交易、赠送、个人商店卖出的物品只能来自这里</td></tr>
+</table>
+<p>装备槽位名：武器 <code>weapon</code>、称号 <code>title</code>、上衣 <code>coat</code>、护肩 <code>shoulder</code>、下装 <code>pants</code>、鞋 <code>shoes</code>、腰带 <code>waist</code>、项链 <code>amulet</code>、手镯 <code>wrist</code>、戒指 <code>ring</code>、辅助装备 <code>support</code>、魔法石 <code>magicStone</code>、副武器 <code>supportWeapon</code>、耳环 <code>earring</code>、护石 <code>charm</code>。时装槽位名：<code>hat</code>、<code>hair</code>、<code>face</code>、<code>coat</code>、<code>pants</code>、<code>shoes</code>、<code>breast</code>、<code>waist</code>、<code>skin</code>、<code>aurora</code>、<code>weaponAvatar</code>、<code>auraAppearance</code>。</p>
+<p>装备对象常用字段：<code>item</code>（必填）、<code>upgrade</code> 强化、<code>amplify</code> 增幅、<code>refine</code> 锻造（武器）、<code>enchant</code> 附魔、<code>quality</code> 品级（0～100）。字段受物品自身条件约束，不适用的字段会被拒绝。</p>
+<table>
+<tr><th>库存行字段</th><th>说明</th></tr>
+<tr><td><code>id</code></td><td>库存行 ID（规则同包 ID），脚本里用它指代这行货</td></tr>
+<tr><td><code>item</code> + 装备字段</td><td>物品 ID；装备可带强化等字段</td></tr>
+<tr><td><code>count</code></td><td>初始库存（1～1,000,000），剩余数量持久保存</td></tr>
+<tr><td><code>restock</code></td><td><code>{ "count": 50, "everyHours": 24 }</code> 定时补货（1～8760 小时）</td></tr>
+<tr><td><code>price</code></td><td>标价：<code>{ "gold": 1000 }</code>；个人商店默认按它卖</td></tr>
+<tr><td><code>limit</code></td><td><code>perPlayerPerDay</code> 每人每日、<code>perTrade</code> 每笔数量上限，由服务端强制</td></tr>
+<tr><td><code>bind</code></td><td><code>"character"</code> 发出的物品绑定角色；缺省按 PVF</td></tr>
+</table>
+
+<h2>七、制作规范</h2>
+<h3>必须遵守</h3>
+<ul>
+<li><b>身份稳定</b>：发布后不要再改包 <code>id</code> 和假人 <code>id</code>；改了就是全新的假人，旧数据不会继承。</li>
+<li><b>不冒充官方</b>：假人名字、喊话和系统提示不得冒充 GM、管理员或系统公告，不得发布诱导充值、交易账号等内容。</li>
+<li><b>经济边界</b>：玩家能拿到的物品只能来自资料里声明的 <code>stock</code>，并受库存、补货和限购约束；在说明里写清楚这个 MOD 会发放或出售什么。</li>
+<li><b>可调参数放 config</b>：口令、价格、冷却时间、播报门槛等写在 <code>config</code> 里，不要散落在脚本中。</li>
+<li><b>尊重玩家</b>：主动拜访、跟随、全服播报要有冷却和停止口令（示例 <code>robot-cheer</code> 演示了“别跟着我”与 30 分钟冷却）。服务端不替你限制频率，节制由脚本负责。</li>
+<li><b>文字编码</b>：游戏内显示的文字（聊天、店名、提示）使用 CP936 能表示的字符；生僻符号、表情字符会导致发送失败。</li>
+</ul>
+<h3>建议</h3>
+<ul>
+<li>每个回调只做必要的事：回调有指令、时间和动作数预算（见手册第十节），重活拆到计时器里分批做。</li>
+<li>跨回调要保留的数据放 <code>self</code> 的字段；跨重启要保留的用 <code>Save</code>、<code>SaveShared</code> 或 <code>SavePlayer</code>。</li>
+<li>记录玩家用 <code>player.uid</code>（每个包得到不同的稳定值），不要用 <code>actor</code>（重连会变）。</li>
+<li>为被拒绝的动作写 <code>OnActionRejected</code>，用 <code>self:Log</code> 记录关键分支，方便玩家反馈问题。</li>
+<li>发布前完成第三节的离线检查与实测清单；在 <code>description</code> 里写明出场地点和聊天口令。</li>
+</ul>
+
+<h2>八、常见问题</h2>
+<h3>假人没有出现</h3>
+<p>确认 MOD 开关和组件已开启，并在开关后重新启动了游戏；查看“假人运行与日志”里的编译错误（名字冲突、物品不存在、字段拼写错误最常见）。没有 <code>presence: "always"</code> 的假人，要有玩家进入它的城镇区域才会出场。</p>
+<h3>脚本被停用了</h3>
+<p>参数类型错误、存储超限或运行错误会立即停用脚本，日志里有带行号的调用栈。<code>restart: "auto"</code> 时会按 30 秒、2 分钟、10 分钟自动重建（每小时最多 3 次）；修改脚本后重新启动即可。</p>
+<h3>中文显示为问号或发送失败</h3>
+<p>检查文件是否为 UTF-8，以及文字能否用 CP936 表示；聊天每条最多 255 字节（约 127 个汉字）。</p>
+<h3>改了没生效</h3>
+<p>游戏运行时修改开关或文件只会保存，退出游戏后从登录器重新启动才会应用。用文件夹方式开发时，替换文件后同样需要重新启动。</p>

@@ -1,0 +1,11 @@
+{
+  "flows": [{
+    "flow_id": "unknownforest_event826_waiting_and_auto_entry",
+    "domain": "advanced_dungeon",
+    "title": "未知之森歌里尼活动826与准备区及自动入场",
+    "sequence_summary": "PVF61F31: unknown_party/unknown_ready/unknown_seria.npc均声明default npc visible0、open visible event826、event id826。大厅放置100001859；准备区100001860和修理机317。此前N108及LocalServerActivities.Client110Extra遗漏826，商店资源也被过滤。线上a9fa800e80bb48109abcd875b91a1f0f在2026-12-09T09:52:51Z记录C12 LocalPartyCreated，后无C2127/C15/C16。PartyAsync先于advanced wrapper消费C12，不能依赖后者同步建队UI。现ch87/type16建队/接受邀请转183/2/800/220并同步N2418 state7；队长C2127按mode选择100003392/100003393，验证名望/周次/重复后倒计时自动入场，多人复用共享协调器，单人沿托管入场；保留六人槽位及共同run。",
+    "related_opcodes": ["C12", "N108", "N23", "N24", "C2127", "N2418", "N29"],
+    "pitfalls": "活动826的NPC/副本可见性与历史任务活动801独立。unknownforest_spec.evt期限2023-10-26至2023-11-16，未接入其任务奖励。无PVF/客户端补丁。合成集成及Sent不等于实际画面/通关验收。",
+    "verified_source": "实际PVF NPC/map/COS、当前run日志；Client110HostPartyTests NPC826 waiting room six-member automatic dungeon entry。无新反汇编。"
+  }]
+}

@@ -1,0 +1,14 @@
+{
+  "flows": [
+    {
+      "flow_id": "client110_full_repair_c23_skips_durability_free_titles",
+      "domain": "inventory_assets",
+      "title": "全部修理C23不能把历史称号默认耐久当作修理来源",
+      "sequence_summary": "110CN 2026-12-08T07:44:54Z/07:45:00Z/07:45:03Z/07:46:31Z实际全修请求均为C23 8B=00FFFFFFFF000000，返回3B失败且服务端原因Equipment repair definition is unavailable；07:46:33Z相同连接背包slot15的C23=000F00FFFF000000成功，ACK23=012A6E0400000F000000。只读装备与匹配PVF交叉核对称号400330267（伟大的意志）在原生槽13，资源无durability/repair price，而历史模板错误默认45且当前为0。称号沿既有免耐久装备规则投影0，单件及全修均跳过、保留存档UID及原值，其他损坏装备按冻结报价一次修复。",
+      "pitfalls": "C217是errorClass U8+errorOpcode U16读包越界报告，不是一键全修；012700表示ACK39越界。110CN沿Client110MallGiftModule既有PacketErrorReportHandler只记诊断，普通商务fallback不得将其转成修理、扣金币或伪ACK217。未知装备的报价缺失仍拒绝，不能用跳过所有无报价装备或删资格校验制造全修成功。",
+      "related_opcodes": ["C23", "ACK23", "C217", "N13", "N14", "C48"],
+      "related_rvas": ["0x5a220e0", "0x591e0d7"],
+      "verified_source": "实际帧连接8a19a297（2026-12-08T07:44:54Z..07:46:33Z）、118号角色只读资产摘要；DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B；匹配PVF SHA256 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C equipment/character/common/title/chn_400330267.equ资源SHA256 9B58422825B058D0CF692D58739AF59E69B2734F8E65A5CB38B006AE984ACFB7；C217函数复用既有匹配哈希知识，无新反汇编或Ghidra结果。"
+    }
+  ]
+}

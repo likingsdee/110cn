@@ -1,0 +1,72 @@
+{
+  "domain": "inventory_assets",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1421,
+      "name_cn": "BUFF 换装登记请求",
+      "name_en": "ENUM_CMDPACKET_SKILL_SWITCH_INVENTORY",
+      "domain": "inventory_assets",
+      "logical_len": "6",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "LocalBuffRegistrationModule.cs :: RouteKey (op=1421)",
+      "wire_layout": "U16(skill) + U8(part) + U8(list) + U16(slot)",
+      "notes": "slot=7 (HalfInitBlowfish, bs=8B)。110CN 清除空位 list=50 (Client110NoList)，100 级为 49。云服 frames.jsonl (340013025F00: Skill=52,Part=19,List=2,Slot=95) 与 DNF.exe N1360 消费者 0x24df7a0 反汇编实证：个人仓库 list=2 原生支持登记到 BUFF 换装，领域层 LocalBuffRegistration.Sources 与协议层 LocalBuffRegistrationPackets.Equipment 均须放行 list=2。",
+      "verified_source": "云服 frames.jsonl (2026-12-06 17:40:29) + DNF.exe RVA 0x24df7a0 + LocalBuffRegistration.cs + LocalBuffRegistrationPackets.cs",
+      "client_rvas": ["0x24e3220", "0x24df7a0"]
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1360,
+      "name_cn": "BUFF 换装装备槽位同步通知",
+      "name_en": "ENUM_NOTIPACKET_SKILL_SWITCH_INVENTORY",
+      "domain": "inventory_assets",
+      "logical_len": "191",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "LocalBuffRegistrationPackets.Equipment",
+      "wire_layout": "U8(38) + 38 * [U8(enabled) + U8(part) + U8(list: 0|1|2|3|7|noList) + U16(slot)] = 191B",
+      "notes": "反汇编 DNF.exe 0x24df7a0..0x24df929：当 enabled==1 时，0x24df898 调用 0x1445ed240(list) 获取背包(0)/装扮(1)/个人仓库(2)/宠物(7)容器并通过 0x14467c4c0(inven, slot) 取物品；返回 NULL 且 list==3 时走穿戴装备栏。110CN noList=50，100 级 noList=49。",
+      "verified_source": "DNF.exe RVA 0x24df7a0 + LocalBuffRegistrationPackets.cs",
+      "client_rvas": ["0x24df7a0"]
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x24df7a0",
+      "name": "NOTIFUNC_ENUM_NOTIPACKET_SKILL_SWITCH_INVENTORY",
+      "domain": "inventory_assets",
+      "role": "处理 N1360 BUFF 换装 38 槽位同步，0x24df898 经 0x1445ed240(list) 原生支持背包(0)/装扮(1)/个人仓库(2)/宠物(7) 与穿戴(3)",
+      "verified_source": "DNF.exe 110CN 反汇编"
+    },
+    {
+      "rva": "0x3f5e020",
+      "name": "CMDFUNC_ENUM_CMDPACKET_PREMIUM_SERVICE",
+      "domain": "dungeon_combat",
+      "role": "处理 ACK897 自动血蓝恢复/七彩 Buff 应答：result==1 且 serviceType==4 读 74B 快照并更新本局已触发标记停止重发；result==0(0x3f5e296) 仅读 1B 错误码打日志不清除触发态，会诱发客户端反复重发 C897",
+      "verified_source": "DNF.exe 110CN 反汇编 + 云服 events.jsonl (2026-12-06 17:55:42)"
+    },
+    {
+      "rva": "0x4373c80",
+      "name": "C897_HpMpRecovery_TriggerAndSend",
+      "domain": "dungeon_combat",
+      "role": "副本自动 HP/MP 恢复触发发送端：仅检查处于地下城状态(==3)与非死亡，不检查 DungeonCleared，故通关结算翻牌期间仍会触发 C897",
+      "verified_source": "DNF.exe 110CN 反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "cloud_audit_batch7_gift_deathcoin_buff_hpmp_pickup",
+      "title": "110CN Batch 7 礼盒零填充防误裁、死亡全档复活币、仓库换装、结算期 C897 与并发迟到 C43 闭环",
+      "domain": "inventory_assets",
+      "sequence": "1) C160 110CN 礼盒：ReadGiftBoxUse110 合并全部合法尾部零填充长度候选交由 ResolveChoices 按 PVF expected 唯一拍板；110CN LocalGiftBoxDefinition.Client110Verified=true 放行非 PvfGiftItem 普通武器强化表(如 490026345)与带 [set disjoint instance type] 的嵌套子礼盒(如 490033822->490033928 C507 OneShotEquipmentBox)；拒绝路径同步透出 OpenedBoxTemplate。2) C64 死亡倒计时快捷购买：110CN AllowAnyDeathRevivalCoinSku=true 放行 etc/(r)cerashop.etc [coin] 全部 6 档复活币 SKU(100000/100001/100002/100003/100004/102532)，100 级保持 100004 单枚限制。3) C1421/N1360：支持个人仓库 list=2 装备登记 BUFF 换装。4) C897 自动血蓝恢复：110CN AllowCleared=true 放行通关结算期自动回血并写回执，对离图后迟到 C897(契约有效)静默回 77B 快照。5) C43 110CN 地面拾取：对已不在 run.GroundDrops 的低 16 位 SceneSlot 直接回静默 ACK43(21) 并记录 Ground object already picked or absent，不再以 actor=0 进内核误报死亡回执缺失。",
+      "pitfalls": "1) C160 19B 帧若选中 ID<16777216(最高字节=0) 的老装扮(如 42601 稀有克隆帽子 / 41282 冥光天羽胫甲)且 ability=0，末尾为 00 00，若贪心削成最小合法长度 18B 会将 [01 69 A6 00] 伪装为第 2 个 itemId 导致 ResolveChoices(expected=1) 必败；2) 110CN 流派优享礼盒(如 490033822->490033928 [one shot equipment box])开出的装备携带基础附魔(Attributes.Enchantment + Raw119[14..18])，LocalItemRules.CraftedOrdinaryNew 必须同步校验并剥离 Enchantment 字节否则 PlanChange 必抛 unsupported special attributes；3) C897 失败回 4B Unsupported 时客户端 0x3f5e296 不会清除触发态，会导致结算期间反复重发 14+ 次；4) 100 级测试严格断言 DungeonCleared=true / SetDisjoint+Stackable / 100003 死亡购币拒绝，必须通过 110CN 专属标记隔离。",
+      "related_opcodes": [160, 64, 1421, 1360, 897, 43, 507],
+      "related_rvas": ["0x24df7a0", "0x3f5e020", "0x3f5e296", "0x4373c80"],
+      "verified_source": "云服 1c7ab2a1 events.jsonl & frames.jsonl + 实盘 110CN Script.pvf + DNF.exe 110CN 反汇编 + Client110CloudAuditBatch7Tests"
+    }
+  ]
+}

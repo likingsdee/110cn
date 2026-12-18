@@ -1,0 +1,135 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "domain": "bakal_legion",
+      "rva": "0x3ebf450",
+      "name": "RaidBannerStart",
+      "summary_cn": "N574(3) 从 0x39ad833 调用。写横幅状态 1 后同步尾跳 0x3ebe7e0，AVI 尚未播放时立即将横幅 +0x578 置为 2，再返回报文处理。横幅更新根据动画条件退出 2，另有 5000ms 兜底。",
+      "related_opcodes": [
+        "N588",
+        "N574"
+      ],
+      "key_offsets": "0x3ebf518 写 state=1；0x3ebf52a 尾跳；0x3ebe873 写 state=2；0x3ebe5f6 和 0x3ebe620 写 state=3",
+      "verified_source": "同哈希 110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编"
+    },
+    {
+      "domain": "bakal_legion",
+      "rva": "0x3ebe8a0",
+      "name": "RaidBannerIsActive",
+      "summary_cn": "横幅 +0x578 等于 2 返回 true。0x37d9a40 使用该谓词拦截待播 AVI，直到横幅离开状态 2；窗口 0xDB/0xDC 是附加阻断条件。",
+      "related_opcodes": [
+        "N588",
+        "N574"
+      ],
+      "key_offsets": "0x3ebe8a0 cmp [rcx+0x578],2; 0x37d9a80 调用；0x37d9749 待播更新重试",
+      "verified_source": "同哈希 110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编"
+    },
+    {
+      "domain": "bakal_legion",
+      "rva": "0x39ad80c",
+      "name": "RaidState3_StartBannerAndMovie",
+      "summary_cn": "N574 主状态 3 在此读取当前横幅对象。已处于状态 2 时跳过横幅启动。对象存在且状态非 2 时调用 0x3ebf450 重启，随后处理待播影片。该分支不使用 N574 的第二字节来单独关闭横幅。横幅播完时只改状态，仍保留已注册的 ANI。",
+      "related_opcodes": [
+        "N574",
+        "N588"
+      ],
+      "key_offsets": "0x39ad824 检查横幅对象；0x39ad826 调用活动谓词；0x39ad833 重启横幅；0x39ad869 请求 AVI",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编"
+    },
+    {
+      "domain": "bakal_legion",
+      "rva": "0x37d9a40",
+      "name": "RaidMovie_TryStartWhenPresentationUnblocked",
+      "summary_cn": "等待进程检查活动横幅和 0xDB、0xDC 窗口。条件通过后进入播放态，按已注册的非空路径请求打开 0x642。此处无营地就绪判定。通用开窗拒绝且后续仍找不到 0x642 时，播放态退出并清理路径。",
+      "related_opcodes": [
+        "N574",
+        "N588",
+        "C651",
+        "N24"
+      ],
+      "key_offsets": "0x37d9749 待播时重试；0x37d9a80 读取横幅状态；0x37d9d37 请求打开 0x642；0x37d9fc0 处理状态转换",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编"
+    },
+    {
+      "domain": "bakal_legion",
+      "rva": "0x5237dd0",
+      "name": "UIManager_ResetTownWindows",
+      "summary_cn": "N24 经 0x3ffd8ec 进入的城镇界面清理路径。清理若干窗口，包括 0x643 和 0x644，并在 +0xb8 的列表移除原菜单。该路径未清理横幅 +0x28838 或团本 AVI +0x28848，也未设置团本 AVI 等待营地的开关。另一个全局清理函数 0x5227860 在 0x5229f09 和 0x5229f39 分别释放两个对象。",
+      "related_opcodes": [
+        "N24",
+        "N574",
+        "N588"
+      ],
+      "key_offsets": "0x5237f31 / 0x5237f45 处理 0x643 / 0x644；0x5227670 从 +0xb8 移除菜单",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编"
+    },
+    {
+      "domain": "bakal_legion",
+      "rva": "0x45db610",
+      "name": "SceneManager_SwitchModuleFromTownNotice",
+      "summary_cn": "N24 在非场景1/8时同步调用本函数切换场景1。保存旧场景后先更新当前场景及active pointer，再同栈调用0x45d7250（调试名CNGameCore::onChangeModule）。其中0x5226320整理资源容器，0x5238bd0整理场景UI。该同步切换可能使待播AVI在回营后才获得下一次更新，尚未验证回调内嵌套tick与可见帧先后。",
+      "related_opcodes": [
+        "N24",
+        "N574",
+        "N588"
+      ],
+      "key_offsets": "0x3ffd201..0x3ffd234 调用入口；0x45db799..0x45db7bd 更新场景；0x45db872 调用切换回调",
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编；未做同版客户端逐帧实测"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "bakal_native_success_banner_before_avi",
+      "domain": "bakal_legion",
+      "title": "巴卡尔一次作战成功横幅及原生影片等待",
+      "sequence_summary": "RaidType=8 的 N588(0,0) 注册 UIManager+0x28838 的 m_win_text.ani 和 +0x28848 的 MachineRevolution_01.avi。紧跟 N574(3) 同步启横幅至状态 2，再让 AVI 进入待播状态 1。横幅离开 2 且窗口 0xDB/0xDC 未打开后，AVI 更新进入状态 2 并打开 0x642。",
+      "pitfalls": "N574(2,2) 也能启动已注册横幅。横幅退完后即便省掉第二个 N588，只发 N574(3) 也会重启原横幅。AVI 待播检查无营地门槛，把启动放在房内可能在回营前开窗。N24 的城镇窗口清理不提供单独清除横幅的路径。回营后发一次注册和启动可避免重复，横幅位置仍比参考录像晚。末击画面内横幅与回营后独立 AVI 的机制仍待确认。",
+      "related_opcodes": [
+        "N24",
+        "C35",
+        "N588",
+        "N574",
+        "C651"
+      ],
+      "related_rvas": [
+        "0x39ad80c",
+        "0x39ad833",
+        "0x3ebf450",
+        "0x3ebe7e0",
+        "0x3ebe8a0",
+        "0x39ad869",
+        "0x37da0a0",
+        "0x37d9a40",
+        "0x37d9749",
+        "0x5237dd0"
+      ],
+      "verified_source": "同哈希 110CN 客户端静态反汇编与 PVF 横幅 ANI；2026-12-01 09:06 实服日志证实两次投递；用户录像确认末击横幅、营地和 AVI 的可见顺序"
+    },
+    {
+      "flow_id": "bakal_banner_active_movie_then_town_candidate",
+      "domain": "bakal_legion",
+      "title": "末击横幅活动期间排队AVI并同步回营的待测包序",
+      "sequence_summary": "服务端试修：真实 C37/C2072 就绪按会话和当前 RunId 去重，整团在线参演成员最后首次就绪后约21260ms进入房内横幅。先完成返回的服务端准备，N588(0,0)→N574(2,2)启动横幅，实际写出后2300ms以同一发送批次投影N574(3)→N23→N24；原生N574(3)跳过活动横幅重启，N24同步切换场景，C35不重播已写出的影片。",
+      "pitfalls": "静态原生分支和资源时间已确认，真实客户端切图与AVI下一帧的先后仍待实机标定。完整前奏15110ms，白闪21260ms、黑幕23470ms、自然SET HP0为27470ms，原点是动作18，不是网络加载回执；不能使用load+6150ms。慢加载差超过约6.2秒时自然C39可先完成并走营地降级。先准备存储/会话，再发三帧批；入队不代表已写出，未知写出结果保持in-flight，不能并行发送降级回营。发送明确失败后的营地补播可能重复横幅。",
+      "related_opcodes": [
+        "N588",
+        "N574",
+        "N23",
+        "N24",
+        "C35",
+        "C37",
+        "C2072"
+      ],
+      "related_rvas": [
+        "0x39ad80c",
+        "0x39ad833",
+        "0x39ad869",
+        "0x45db610",
+        "0x45d7250",
+        "0x5238bd0"
+      ],
+      "verified_source": "110CN DNF.exe E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编；未做同版客户端逐帧实测；同版Script.pvf 3F6E8928F907A52608102A9AFE81181001884243F1079E3944F79183DAF6E2D2 Manager_Last和动作18→20→3→4→5逐帧资源时长；服务端方案与原生实证分开登记"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 549,
+      "name_cn": "装备跨界石/NPC装备跨界请求",
+      "name_en": "ENUM_CMDPACKET_CARGO_TRANSPORT_ITEM",
+      "domain": "inventory_assets",
+      "logical_len": "9B (Slot 3 Twofish256 BS=16B，解密后自动裁剪尾补 7B 零填充)",
+      "expects_ack": 1,
+      "client_rvas": ["0x30a1e80", "0x40f83d0"],
+      "server_status": "implemented",
+      "server_handler": "Client110CargoTransportModule.cs::Routes + LocalCargoTransportExecutor",
+      "wire_layout": "U16LE(stoneSlot) + U16LE(equipmentSlot) + U8(mode: 0=装备跨界石/1=宠物/2=NPC跨界) + U32LE(characterSlot: 跨界石为0, NPC跨界为0xFFFFFFFE)。",
+      "notes": "0x40f83d0 为 CargoTransportStoneWindow 跨界石发包点，0x30a1e80 为 NPC 跨界窗口发包点。Client110PacketCodec.TrimKnownC2SPadding 注册 549 => 9。",
+      "verified_source": "DNF.exe RVA 0x40f83d0/0x30a1e80 反汇编实证 + Client110CargoTransportPackets.cs + Client110CargoTransportModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 549,
+      "name_cn": "装备跨界应答",
+      "name_en": "ENUM_CMDPACKET_CARGO_TRANSPORT_ITEM",
+      "domain": "inventory_assets",
+      "logical_len": "成功 10B；失败 3B",
+      "client_rvas": ["0x40f2ac0"],
+      "wire_layout": "成功: U8(1)+U16LE(stoneSlot)+U16LE(equipmentSlot)+U16LE(remaining)+U16LE(destinationSlot)+U8(reason: 0=装备移至list12/1=宠物/2=NPC跨界)；失败: U8(0)+U16LE(errorCode: 4=金库未开满/7=通用拒/17=装备缺/22=石不足/214=已锁)。",
+      "notes": "帧序铁律：reason=0 消费者先在本地 list0 查 equipmentSlot/stoneSlot 并清零 [+0x74]/[+0x97] 后原地移入 list12，严禁在 ACK549 前发 N13(list=0)；必须先发 10B ACK549 再发 188B N13(list=12) 恢复权威装备与 35B 110CN 词条扩展。",
+      "verified_source": "DNF.exe RVA 0x40f2ac0 (0x40f35d2..0x40f386e) 反汇编实证 + Client110CargoTransportModule.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 705,
+      "name_cn": "背包/仓库整理锁定请求",
+      "name_en": "ENUM_CMDPACKET_SET_LOCK_ITEM_SORT",
+      "domain": "inventory_assets",
+      "logical_len": "3B",
+      "expects_ack": 1,
+      "client_rvas": ["0x5259140", "0x3f8bcce"],
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.cs::BagSortLockHandler + LocalInventorySortRules.PlanClient110BagSortLock",
+      "wire_layout": "U8(list: 0=普通背包/2=个人仓库/12=账号金库/0x31=扩展个人仓库，仅排除穿戴栏3) + U16LE(slot)。",
+      "notes": "修改 Raw119[0x60] 整理锁字节 (0/1)，LocalAssetsRules.ValidateGameplayPlan 与 ConservesMoveQuantities 须通过 LocalInventorySortRules.IsOnlyBagSortLockChange 豁免该单字节变更。",
+      "verified_source": "110CN 重建 DNF.exe RVA 0x5259140/0x3f8bcce/0x3f5ee10/0x45ed090 反汇编实证 + LocalInventorySort.cs + LocalAssets.Validation.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x493a440",
+      "name": "Monster::SetHp",
+      "domain": "dungeon_combat",
+      "role": "怪物扣血核心虚函数 (vslot +0xb58)，签名 void(CObject* this, int64_t new_hp, CObject* attacker, uint8_t flag)；脚本/转阶段/共享血条扣血多传 attacker=NULL 或 attacker==this。",
+      "verified_source": "DNF.exe RVA 0x493a440 反汇编 + Audit-Native110.py"
+    },
+    {
+      "rva": "0x47fb4f0",
+      "name": "Player::SetHp",
+      "domain": "dungeon_combat",
+      "role": "玩家/APC 扣血代理虚函数 (vslot +0xb58)，调底层 0x48a2620 后对非空 attacker 调 vslot +0x508 追溯攻击者归属。",
+      "verified_source": "DNF.exe RVA 0x47fb4f0 反汇编 + Audit-Native110.py"
+    },
+    {
+      "rva": "0x4721330",
+      "name": "CObject::GetTopParent",
+      "domain": "dungeon_combat",
+      "role": "vslot +0x508 投射物/被动对象顶层主人追溯（962个vtable共享，递归 vslot +0x520 GetParent）；顶级角色/怪物/APC 覆盖为 0x0154c30 (return this)，子物体覆盖为 0x49a7900。",
+      "verified_source": "DNF.exe 1538 vtable 全量扫描 + RVA 0x4721330 反汇编"
+    },
+    {
+      "rva": "0x48e0140",
+      "name": "CObject::GetTeam",
+      "domain": "dungeon_combat",
+      "role": "vslot +0x9e8 (1538/1538 实体共享)，返回 *(int32_t*)(this + 0xe40)（我方 0，敌方 [100,200)，中立 >=200）。",
+      "verified_source": "DNF.exe RVA 0x48e0140 反汇编 + QuickTest110 实测"
+    },
+    {
+      "rva": "0x48e18f0",
+      "name": "CObject::IsEnemy",
+      "domain": "dungeon_combat",
+      "role": "vslot +0xa18 (1537/1538 实体共享)，基于目标 vslot +0x9e8 (GetTeam) 与 vslot +0x80 (CheckType=0x4723310) 判定敌我。",
+      "verified_source": "DNF.exe RVA 0x48e18f0 反汇编"
+    },
+    {
+      "rva": "0x467c1c0",
+      "name": "Inventory::CountMaterialsAcrossCargos",
+      "domain": "inventory_assets",
+      "role": "110CN 仙界升神 (C2134, UI RVA 0x987280) 等系统通用材料统计函数；开启 Option 0x7d 时汇总 LIST0_BAG + LIST2_PERSONAL + LIST49_EXT + LIST12_ACCOUNT。",
+      "verified_source": "110CN 重建 DNF.exe RVA 0x987280/0x467c1c0 反汇编 + LocalClient110Growth.EquipmentBook.cs"
+    },
+    {
+      "rva": "0x46815f0",
+      "name": "Inventory::SendAutoUnequipMove19",
+      "domain": "inventory_assets",
+      "role": "自动脱装发包链 (0x2ec4b80/0x27bc860 -> 0x46815f0)，从槽 9 查 LIST0_BAG 首空槽发 C19(0,slot,0,1,3,12,wornTid)；进城 N2 早于 N13 到达时易误选 slot=9。",
+      "verified_source": "110CN 重建 DNF.exe RVA 0x46815f0 反汇编 + LIVE 20993b01 日志 + LocalAssets.Gameplay.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "cloud_audit_20261201_batch_invariants",
+      "domain": "entry_assets",
+      "title": "2026-12-01 云服全量巡检批量修复铁律（C1758/C705/C120/C507/C19/C2134/C549/C1800/C707/风暴幽城）",
+      "sequence_summary": "1) C1758 公会硬币查询 local_guild_progress.state_json(longblob) 必须 CONVERT(... USING utf8mb4) 防 MySQL 3144，且回归系统(C1758)与阿拉德冒险全系(C1800/C1805/C1801/讨伐/加百利/预设)均须放行 110CN SpecialLobbyReady(Phase=Selected, Channel.Ready=true)；2) C705 整理锁修改 Raw119[0x60] 须支持 0/2/12/0x31 且被 ValidateGameplayPlan/ConservesMoveQuantities 豁免；3) C120 SpecialLobbyReady 须放行只读好友列表；4) 110CN 登录投影应触发可退休过期物清理防僵尸疲劳药连带阻断 C507/C22/C18；5) C549 必须先发 10B ACK549 再发 188B N13(list=12)；6) 风暴幽城冒险级(400002193)未显式配置动态名望时默认 47624 并通过 N2407 同步客户端避免落入 999999；7) 盖波加副本内实验室检修无人机(NPC 100001968 / Shop 100000784)为空商品修理售卖店，须纳入 _dungeonShops 与 HasDungeonMerchant 并在 DungeonPurchaseOffers 返回空数组。",
+      "verified_source": "LIVE Run 20993b01 & 738360ce + Client110CloudAuditBatch1/2/3/4Tests + Script.pvf 100001968_Repair_Drone_CodeNameGaeBolg.npc"
+    }
+  ]
+}

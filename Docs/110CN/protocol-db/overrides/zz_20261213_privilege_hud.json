@@ -1,0 +1,79 @@
+{
+  "domain": "commerce_mall",
+  "functions": [
+    {
+      "rva": "0x1ebbfa0",
+      "name": "privilege_teleport_main_hud_layout",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "2019 主界面从 UI/HUD/2019StyleHUD/2019StyleMainHUD.xui 载入容器。center 引用同目录的 2019StyleMainHUD_Center.xui。单独在 hud2.xui 查到传送控件，不能证明当前主界面具备它们。",
+      "related_opcodes": ["N108", "N1632", "C1633"],
+      "key_offsets": "110CN 47.0.16.0 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64。0x420ae4a e85111cbfd 调用本函数，0x1ebc017 48898688000000 写入 HUD+0x88，0x1ebc027 488d0d220bc805 对应主布局名，0x1ebc02e 调用 0x5a04740。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x420b4d1",
+      "name": "privilege_teleport_hud_bind_controls",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "主界面按名称绑定 privilege_teleport_icon 和 privilege_teleport_effect。两个控件任一缺失都会令显示更新提前返回。沿用原生图像和动画控件类型，显示和冷却仍由客户端控制。",
+      "related_opcodes": ["N108", "N1632", "C1633"],
+      "key_offsets": "同版 0x420a300 内，0x420b4d1 488d0da80c3604 与 0x420b58b 488d0d260c3604 取名称。0x420b4ee、0x420b5a8 均从 HUD+0x88 调 0x4aafc80，分别经 0x2074c0、0x4b3f50，0x420b504 498d8fd8030000 和 0x420b5be 498d8fc8030000 将目标送给 0x1cb3c0。0x426017b、0x4260189 检查非空。原始 PVF 只在 ui/hud/hud2.xui 中有这对 ID。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x52419de",
+      "name": "privilege_teleport_hud_update_context",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "界面管理器持有主 HUD，HUD 刷新时检查布局条件、活动集合和礼遇状态。可分别核对控件是否绑定与活动是否已下发。",
+      "related_opcodes": ["N108", "N1632", "C1633"],
+      "key_offsets": "同版 0x52281bb 48898788000000 写管理器+0x88，0x52419de 488b8e88000000 读回，0x52419e5 调 0x4259b10，0x4259c41 调 0x4260130。0x42601d4 取管理器，0x5237800 83790800 检查其 +8 为零，0x4260204 取礼遇对象，0x186380 读首 DWORD。0x434fb62 取活动管理器，0x4350540 从 +0x40 取表，0x4350560 395020 比较结点 +0x20 的活动 ID。0x5a42410 读取控件 +0x80。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x4260130",
+      "name": "privilege_teleport_hud_visibility",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "个人传送图标依赖当前布局提供控件、活动 2484 开放和礼遇状态。缺少活动时隐藏，仅发送有效期或缩短冷却不能使其显示。",
+      "related_opcodes": [
+        "N108",
+        "N1632",
+        "C1633"
+      ],
+      "key_offsets": "110CN 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，基址 0x140000000，Capstone 5.0.7 x64 静态核对。图标 +0x3d8，特效 +0x3c8。0x426019f bab4090000 送活动 2484 给 0x4350540，0x4260217 比较状态 2，0x426023c 调用 0x4855e60。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x425f69f",
+      "name": "privilege_teleport_hud_click",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "点击个人传送图标以模式 3 打开地图。此分支不能证明存在键盘快捷键。",
+      "related_opcodes": [
+        "C1633"
+      ],
+      "key_offsets": "同版 0x425f69f 取 +0x3d8，0x425f6ab 调用 0x5a50250，0x425f6bc ba03000000，0x425f6c1 调用 0x32bddd0。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x1ec4e9b",
+      "name": "privilege_teleport_hud_tooltip",
+      "class_or_module": "礼遇个人传送入口",
+      "summary_cn": "个人传送悬浮说明指向城镇传送。核对 HUD 资源时应区分光环入口与个人传送。",
+      "related_opcodes": [
+        "N1632",
+        "C1633"
+      ],
+      "key_offsets": "同版 +0x3d8，0x1ec4f00 b9c2330000 读取 13250，0x1ec4f8f 读取 75659。ui/hud/hud2.xui 中 privilege_teleport_icon 位于光环进度条上方。",
+      "domain": "commerce_mall"
+    },
+    {
+      "rva": "0x5484f4e",
+      "name": "black_diamond_vip3_title",
+      "class_or_module": "黑钻状态提示",
+      "summary_cn": "状态图标 153 的黑钻加成提示读取 38325。当前客户端该词条为 dnf_38325，后续说明为地下城移动速度 +3%、城镇移动速度 +5%、负重 +3kg。",
+      "related_opcodes": [
+        "N487"
+      ],
+      "key_offsets": "同版 0x548264c 分派到 0x5484f3f，0x5484f4e b9b5950000 加载标题编号，0x5484f88、0x5484ff1、0x548505a 分别取 38328、38329、38331。",
+      "domain": "commerce_mall"
+    }
+  ]
+}

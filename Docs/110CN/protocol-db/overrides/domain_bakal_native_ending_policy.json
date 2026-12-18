@@ -1,0 +1,52 @@
+{
+  "domain": "bakal_legion",
+  "flows": [
+    {
+      "flow_id": "bakal_native_server_timed_ending",
+      "domain": "bakal_legion",
+      "title": "原生巴卡尔影片确认、服务端期限与奖励竞拍衔接",
+      "sequence_summary": "各队进入100003165演出房(1,0)/100007772。正常试修路径以实际加载屏障+完整脚本白闪时点提前结算，房内N588→N574(2,2)，横幅写出2300ms后同批N574(3)/N23/N24，C35不重复已启动影片。提前结算为本轮真实Ready参演成员各计一次末击完成（不伪造C39），同一团本锁确保与自然完成/退出/180秒兜底互斥。其他路径沿用回营就绪后的N588→N574(3)。C651(0)仅请求者弹确认，C651(1)或影片期限推进全团。N587(0/3)→N2068→N574(4)展示翻牌，翻牌结束再开拍和投递奖励。末件成交/流拍以ACK1901→N2067(0,0,0)→N574(11,0)→N574(5,0)收尾。",
+      "pitfalls": "房内横幅回营方案是服务端试修，客户端UI尚待实机确认；详见bakal_banner_active_movie_then_town_candidate。原先自然C39只给首个报告的小队计数，提前结束改为实际参演者每人计一次，未加载/营地观察者不计；最小通关次数仍为2。AVI约40.708秒，默认50秒服务端期限；营地降级首次就绪最多等10秒。C652普通选牌不算完成回报，FE00可选提前结束。实际写出未决的批次不得并行降级，重连按新会话恢复。末件N574(11)终止竞拍窗口，翻牌窗口依赖自身队列。",
+      "related_opcodes": [
+        "C35",
+        "N120",
+        "C651",
+        "ACK651",
+        "N586",
+        "N588",
+        "N574",
+        "N587",
+        "C652",
+        "N2068",
+        "N2069",
+        "N2067",
+        "ACK1901"
+      ],
+      "related_rvas": [
+        "0x39ad869",
+        "0x37da0a0",
+        "0x37d9b20",
+        "0x37d9fc0",
+        "0x126e2e0",
+        "0x524ab40",
+        "0x1214360",
+        "0x120ca30"
+      ],
+      "verified_source": "既有同哈希DNF.exe原生协议记录domain_bakal_ending.json和domain_bakal_reward_window.json；本服策略来源为用户确认及Server/src/Serve100.Host/Client110BakalRaidModule.Coordinator.Ending.cs；自动路由回归与客户端UI验收分开记录"
+    },
+    {
+      "flow_id": "bakal_dragon_lady_hidden_spawn_cleanup",
+      "domain": "bakal_legion",
+      "title": "三龙女真实首领通关时清理本房固定隐藏单位",
+      "sequence_summary": "仅100003153/100007461(1,0)/109014474、100003155/100007473(1,0)/109014468、100003159/100007489(0,1)/109014469的真实首领通关提交，清理当前scene中109014490/491/492/525且BlocksRoom=false的存活actor。与首领死亡在同一提交内更新DeadActors，向击杀者及同run同房的镜像成员投影空N38，使用各收件人的scene actor key。",
+      "pitfalls": "不得以9位怪物代码或NativeSpawnIndex充当N38 actor；不得清理其他普通怪物或旁房单位，不生成额外击杀收据、经验和掉落。实际PVF证明这些固定隐藏对象存在；现场诊断尚未证明它们是不开门的唯一原因。",
+      "related_opcodes": [
+        "C39",
+        "N38",
+        "N31"
+      ],
+      "related_rvas": [],
+      "verified_source": "Script.pvf SHA256 3F6E8928F907A52608102A9AFE81181001884243F1079E3944F79183DAF6E2D2；Server/src/Serve100.Game/LocalDungeonCombat.BakalDragonLady.cs；Client110BakalDragonLadyCleanupTests；现场核对记录15a-三龙女隐身对象核验.md"
+    }
+  ]
+}

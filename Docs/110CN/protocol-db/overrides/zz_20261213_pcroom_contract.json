@@ -1,0 +1,16 @@
+{
+  "domain": "mall_premium",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2252,
+      "name_cn": "网吧特权合约信息",
+      "name_en": "ENUM_NOTIPACKET_PCROOM_PREMIUM_CONTRACT_INFO",
+      "logical_len": "12B",
+      "client_rvas": ["0xce3670"],
+      "wire_layout": "定长 12 字节，内部语义未定，不作为网吧等级或身份发放。",
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，镜像基址 0x140000000，Capstone 5.0.7 x64 静态反汇编。RVA 0xce368a（8d530c）设置长度 12，0xce368d（e8def2d304）调用 ReadBytes，交给活动 0x2a3。"
+    }
+  ]
+}

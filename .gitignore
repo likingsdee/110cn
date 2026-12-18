@@ -1,0 +1,79 @@
+# Generated output
+**/bin/
+**/obj/
+**/__pycache__/
+artifacts/
+runtime/
+Work/
+dist/
+.vs/
+*.user
+
+# Local configuration and private handoff
+config/local.json
+*.local.json
+Client100Profile.json
+PRIVATE_HANDOFF.md
+Handoff/
+*.bundle
+*.zip
+*.7z
+*.pem
+*.key
+
+# External binaries and game assets
+*.exe
+*.dll
+*.pdb
+*.pvf
+*.npk
+sk.dat
+client/
+private-client/
+private-inputs/
+private-launcher/
+private-evidence/
+
+# Databases and raw observations
+*.db
+*.db-*
+*.db3
+*.db3-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+*.pcap
+*.pcapng
+*.dmp
+*.dump
+*.etl
+
+**/artifacts/
+**/runtime/
+**/config/local.json
+**/Data/Pvf/
+Server/Data/
+ClientTools/LocalTools/
+ClientTools/client-start/
+
+# The maintainer included these three matched runtime resources.
+# Script.pvf is a required local input and must remain untracked.
+# Keep every other Data input/output excluded.
+!Server/Data/
+Server/Data/*
+!Server/Data/README.md
+!Server/Data/resource-manifest.json
+!Server/Data/channel_info.etc
+!Server/Data/Client110Profile.json
+!Server/Data/110CN/
+!Server/Data/110CN/*
+!Server/Data/Pvf/
+Server/Data/Pvf/*
+!Server/Data/Pvf/sk.dat
+!Server/Data/Pvf/Client100Profile.json
+
+# 110CN protocol-db build cache and generated jsonl exports
+Docs/110CN/protocol-db/.binary_scan_cache.json
+Docs/110CN/protocol-db/exports/

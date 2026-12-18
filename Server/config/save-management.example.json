@@ -1,0 +1,6 @@
+{
+  "Format": "S9A1-LocalSaveManagement/v1",
+  "MySqlBin": "C:/MySQL/bin",
+  "BackupCredentialsFile": "C:/Private/local-backup.cnf",
+  "Rehearsal": null
+}

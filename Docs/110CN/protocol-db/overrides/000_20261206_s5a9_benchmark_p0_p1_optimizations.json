@@ -1,0 +1,15 @@
+{
+  "domain": "entry_system",
+  "flows": [
+    {
+      "flow_id": "client110_p0_p1_runtime_cache_mysql_slow_sendpump_and_daily_0600_reset",
+      "domain": "entry_system",
+      "title": "110CN 服务端 P0/P1 稳定性与体验优化（缓存裁剪/流式消峰、慢 SQL 告警、发送泵预算与移动合并、06:00 在线自动日切）",
+      "sequence_summary": "1) PvfPreparationCache 治理：Load() 改为 64KB 流式读取 + IncrementalHash 增量 SHA256，消除 370MB 一次性 LOH 大数组峰值；Cached() 追踪本轮访问分类并在接近 512MiB / 条目上限时优先淘汰未访问旧版本分类；FoundationService 完整启动落盘时调用 FlushPreparationCache(pruneUnusedCategories: true) 自动裁剪历史僵尸分类（如 gift-template-v5 / ordinary-template-110-v6）。\n2) MySQL 慢诊断告警：MySqlConnectionFactory.AttachSlowDiagnostic + MySqlWriteLease/MySqlWriteTransaction 单调时钟统计 open_connection / open_dedicated / begin_write / commit / write_transaction / write_rollback，热路径零分配，超过 500ms 由 FoundationService 输出 MySqlSlow WARN 日志。\n3) 单连接发送泵优化（TcpServer + ServerOptions）：引入每连接待发字节预算（默认 2 MiB，MaxOutboundPendingBytes）与单次 Socket 写超时保护（默认 5000ms，SendWriteTimeoutMilliseconds）；广播批次（TryQueueBatchCore）只读共享帧数组免逐接收者 Clone；SendAsync 出队窗口对同一远端 actorId 的连续 NOTI 22（16B 头 + U16 actorId）折叠只留最新坐标帧。\n4) 每日 06:00 UTC+8 在线自动日切疲劳：LocalProgressionRules.TimeUntilNextDailyReset 计算距下一 06:00 的精确间隔；TcpServer.WaitForRequestAsync 基于连接选角生命周期观察到的 DayKey 精准唤醒，仅在城镇就绪且不在副本中（LocalDungeonPhase.Idle/null）且真实跨过 06:00 时调用 LocalFatigueItemModule.TryAutoRefreshOnlineDailyFatigueAsync 提交刷新并下发 N36（110CN 11B Client110EntryPackets.Fatigue / 100 级 LocalEntryPackets.Fatigue）；副本中或异常时按 5 秒退避重试，不中断当前局且不干扰既有历史日期单测。",
+      "pitfalls": "① 游戏层 NOTI 22 帧头为 16B（raw[0]==0, raw[1..3]==22），actorId 位于偏移 16..18；折叠仅允许用于无 Receipt/OnSent/SendToken 的普通广播位置帧。② 在线自动日切严禁对刚进城且历史上写死旧 FatigueDay 的连接直接发 N36（会污染测试帧序），必须以连接内真实跨过 DayKey（today > observedDay）为触发条件，且副本内判断需识别 LocalDungeonState.Phase != LocalDungeonPhase.Idle。",
+      "related_opcodes": ["N22", "N36", "C2", "C35"],
+      "related_rvas": ["0x3fd8b00"],
+      "verified_source": "ServerS5A9 对标分析 + PvfPreparationCache.cs + MySqlConnectionFactory.cs + MySqlWriteLease.cs + TcpServer.cs + LocalProgression.cs + LocalFatigueItemModule.cs + PvfPreparationCacheTests + Client110TransportTests"
+    }
+  ]
+}

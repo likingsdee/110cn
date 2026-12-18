@@ -1,0 +1,39 @@
+{
+  "domain": "uncategorized",
+  "packets": [
+    {
+      "transport": "game", "direction": "C2S", "opcode": 254,
+      "name_en": "ENUM_CMDPACKET_CHANGE_EMOTION", "domain": "uncategorized",
+      "logical_len": "2", "wire_layout": "U16(emotionId); RC6 block padding is not payload",
+      "client_rvas": ["0x55671b0", "0x5567920", "0x5567d70", "0x5568080"],
+      "crypto_slot": 2, "block_size": 16, "expects_ack": 1, "server_status": "missing",
+      "notes": "实包 ID=3。原生默认/恢复请求可用 ID=0。可用性按 <1000 与 >=1000 两组定义检查；未证实 ID3 默认已拥有，不能直接回成功替代解锁与当前选择的权威状态。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; PE/Capstone exact functions, REA open matched target but decompile produced no pseudocode; 2026-12-02 run805dada3 C254"
+    },
+    {
+      "transport": "game", "direction": "ACK", "opcode": 254,
+      "name_en": "ENUM_CMDPACKET_CHANGE_EMOTION", "domain": "uncategorized",
+      "logical_len": "3 on success", "wire_layout": "Success: U8(1) + U16(emotionId); failure uses standard result/error prefix, error1/error3 have separate UI branches",
+      "client_rvas": ["0x3f74830", "0x5564f10", "0x5564f30"],
+      "notes": "成功分支经 ReadU16(0x5a235d0)取 ID，按两组定义显示文本0xabff，更新UI0x3f6。5564f10只更新本地选择；未见后续请求。错误1/3业务含义仍未核实。二进制枚举另有NEW_EMOTION_INFO/NEW_EMOTION_LEARN，接收字段未核实。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; RVAs 0x3f74830,0x3f74857,0x5564f10,0x5564f30"
+    },
+    {
+      "transport": "game", "direction": "C2S", "opcode": 863,
+      "name_en": "ENUM_CMDPACKET_SEQUENTIAL_DUNGEON_INFO", "domain": "dungeon_combat",
+      "logical_len": "4", "wire_layout": "I32(dungeonId)",
+      "client_rvas": ["0x37b2860"], "crypto_slot": 9, "block_size": 16,
+      "expects_ack": 0, "server_status": "missing",
+      "notes": "实包 dungeonId=194。原生已登记该顺序副本且需要读取服务端数据时请求；可用缓存条件满足则在本地返回。虽无命令ACK，但需要业务通知N589，不能当纯遥测静默吞掉。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; RVA0x37b2860 and 2026-12-02 run805dada3 C863"
+    },
+    {
+      "transport": "game", "direction": "NOTI", "opcode": 589,
+      "name_en": "ENUM_NOTIPACKET_SEQUENTIAL_DUNGEON_INFO", "domain": "dungeon_combat",
+      "logical_len": "17", "wire_layout": "I32(dungeonId) + U8(unknown1) + I32(unknown2) + I32(unknown3) + U8(unknown4) + U16(unknown5) + U8(unknown6)",
+      "client_rvas": ["0x3fe7af0", "0x37b0440", "0x37b2380", "0x37b2350", "0x37b2810"],
+      "notes": "按首项ID写回与C863相同管理器中的副本记录，更新UI0x27f。后六字段含义、默认值及账号/角色归属尚缺依据，不能猜零值通知污染缓存。静态布局已证实，业务与客户端实测未通过。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B; Capstone RVA0x3fe7af0..0x3fe7ba3"
+    }
+  ]
+}

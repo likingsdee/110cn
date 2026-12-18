@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="white">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DNF110 · GM 运营工作台</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/console.css">
+  <link rel="stylesheet" href="/s9a1.css">
+  <script src="/s9a1.js" defer></script>
+</head>
+<body>
+<header class="console-header">
+  <a class="console-brand" href="/">
+    <span class="brand-mark">D</span>
+    <span>DNF<span id="brand-version" class="brand-number">110</span><small>GM 运营工作台</small></span>
+  </a>
+  <span id="version-tag" class="version-tag">110CN 在线 + 离线运维</span>
+  <div class="s9-header-pills">
+    <button id="online-pill" type="button" class="s9-pill s9-pill-btn" title="查看实时在线玩家">在线 — 人</button>
+    <span id="catalog-pill" class="s9-pill">索引加载中…</span>
+    <button id="cart-pill" type="button" class="s9-pill s9-pill-btn" title="定位到批量待发物品清单">待发清单 0</button>
+  </div>
+  <div class="header-actions">
+    <span id="connection" class="s9-conn">正在检查服务端…</span>
+    <button id="refresh" type="button" class="s9-btn-ghost">刷新状态</button>
+  </div>
+</header>
+
+<div class="s9-shell">
+  <aside class="s9-sidebar">
+    <!-- 聚焦单角色卡片：把单角色运维与批量多选清晰区隔 -->
+    <section id="focus-card" class="s9-focus-card" aria-label="当前聚焦角色">
+      <div class="s9-focus-head">
+        <span class="s9-focus-caption">当前聚焦角色</span>
+        <span id="focus-scene" class="s9-focus-scene">未选择</span>
+      </div>
+      <div class="s9-focus-name-row">
+        <span id="focus-dot" class="s9-dot"></span>
+        <strong id="focus-name">点击下方角色名聚焦</strong>
+      </div>
+      <p id="focus-meta" class="s9-focus-meta">用于单角色资产检视、删邮、货币/疲劳/契约运维</p>
+      <div class="s9-focus-actions">
+        <button id="focus-goto-inspect" type="button" class="small" disabled>查资产</button>
+        <button id="focus-goto-maint" type="button" class="small" disabled>去运维</button>
+      </div>
+    </section>
+
+    <div class="s9-side-section">
+      <div class="s9-side-head">
+        <p class="nav-caption">批量发放目标</p>
+        <span id="selection-count" class="s9-sel-stat" role="status">已选 0 角色 · 0 账号</span>
+      </div>
+      <input id="character-filter" type="search" placeholder="筛选角色名 / 账号 / ID / 职业" aria-label="筛选角色">
+      <div class="s9-side-controls">
+        <label class="s9-check-inline"><input id="filter-online-only" type="checkbox"> 仅看在线</label>
+        <div class="s9-selection-actions">
+          <button id="select-visible" type="button" disabled>全选筛选</button>
+          <button id="clear-selection" type="button" disabled>清空</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="characters" class="s9-characters" role="group" aria-label="选择角色（自动分批并发发送）">正在读取角色…</div>
+    <p class="hint s9-side-tip">勾选复选框用于批量发邮 / 充点券 / 跳主线；点击角色名聚焦单角色，双击直接检视资产。</p>
+
+    <details class="s9-meta-details">
+      <summary>数据源与索引信息</summary>
+      <dl>
+        <dt>逻辑库 ID</dt><dd id="database">—</dd>
+        <dt>PVF 路径</dt><dd id="pvf">—</dd>
+      </dl>
+    </details>
+  </aside>
+
+  <main class="s9-main">
+    <nav class="s9-tabs" role="tablist" aria-label="工作台功能页签">
+      <button type="button" class="s9-tab active" data-pane="pane-items" role="tab" aria-selected="true">发物与打造</button>
+      <button type="button" class="s9-tab" data-pane="pane-inspect" role="tab" aria-selected="false">角色与资产</button>
+      <button type="button" class="s9-tab" data-pane="pane-wallet" role="tab" aria-selected="false">运维与特权</button>
+      <button type="button" class="s9-tab" data-pane="pane-weiyang" role="tab" aria-selected="false">未央定制玉</button>
+      <button type="button" class="s9-tab" data-pane="pane-online" role="tab" aria-selected="false">在线与公告 <span id="tab-online-badge" class="s9-badge">0</span></button>
+      <button type="button" class="s9-tab" data-pane="pane-audit" role="tab" aria-selected="false">回执与审计 <span id="tab-pending-badge" class="s9-badge warn" hidden>0</span></button>
+    </nav>
+
+    <div class="s9-banners">
+      <p id="catalog-state" class="s9-substatus" role="status">正在加载物品索引…</p>
+      <p id="feedback" class="s9-feedback" role="status" hidden></p>
+      <p id="batch-progress" class="s9-progress" role="status" aria-live="polite" hidden></p>
+    </div>
+
+    <!-- 页签 1：物品、装备打造与批量发物 -->
+    <section id="pane-items" class="s9-pane active" role="tabpanel">
+      <details id="mail-advanced" class="card s9-advanced">
+        <summary>
+          <span class="s9-adv-title">高级邮件与装备打造设置（发件人 / 标题 / 随信金币 / 强化 / 锻造 / 红字 / 品级）</span>
+          <span id="mail-advanced-summary" class="s9-pill small">默认普通邮件</span>
+        </summary>
+        <div class="s9-adv-grid">
+          <div class="s9-adv-group">
+            <h3>自定义邮件内容与随信金币</h3>
+            <div class="s9-form-grid">
+              <label>发件人<input id="mail-sender" type="text" maxlength="20" placeholder="留空为系统默认"></label>
+              <label>邮件标题<input id="mail-title" type="text" maxlength="40" placeholder="留空为系统默认"></label>
+              <label>附带金币（0–999,999,999）<input id="mail-gold" type="number" min="0" max="999999999" step="1" value="0"></label>
+              <label class="s9-span-full">邮件正文<input id="mail-body" type="text" maxlength="240" placeholder="留空为系统默认正文"></label>
+            </div>
+            <div class="s9-btn-row">
+              <button id="send-gold-only" type="button" class="s9-btn-primary" disabled>向所选角色发纯金币邮件</button>
+              <button type="button" class="s9-btn-ghost small" data-gold-preset="1000000">100万</button>
+              <button type="button" class="s9-btn-ghost small" data-gold-preset="10000000">1000万</button>
+              <button type="button" class="s9-btn-ghost small" data-gold-preset="100000000">1亿</button>
+            </div>
+          </div>
+          <div class="s9-adv-group">
+            <h3>装备打造参数（发送非堆叠普通装备时自动生效）</h3>
+            <div class="s9-form-grid">
+              <label>品级（1–100，空=默认）<input id="craft-quality" type="number" min="1" max="100" step="1" placeholder="100=最上级"></label>
+              <label>强化（0–31）<input id="craft-reinforce" type="number" min="0" max="31" step="1" value="0"></label>
+              <label>锻造（0–8，仅武器）<input id="craft-forge" type="number" min="0" max="8" step="1" value="0"></label>
+              <label>红字增幅属性
+                <select id="craft-amp-type">
+                  <option value="0">无红字</option>
+                  <option value="1">体力（异次元体力）</option>
+                  <option value="2">精神（异次元精神）</option>
+                  <option value="3">力量（异次元力量）</option>
+                  <option value="4">智力（异次元智力）</option>
+                </select>
+              </label>
+              <label>红字增幅数值（1–65535）<input id="craft-amp-val" type="number" min="0" max="65535" step="1" value="0" disabled></label>
+            </div>
+            <div class="s9-btn-row">
+              <button type="button" class="s9-btn-ghost small" id="craft-preset-top">最上级 100%</button>
+              <button type="button" class="s9-btn-ghost small" id="craft-preset-12">最上级 +12</button>
+              <button type="button" class="s9-btn-ghost small" id="craft-preset-12-8">最上级 +12 锻8</button>
+              <button type="button" class="s9-btn-ghost small" id="craft-reset">重置高级项</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <section id="fav-bar" class="card s9-fav-bar" hidden>
+        <div class="s9-card-head compact">
+          <h2>常用物品收藏夹</h2>
+          <button id="fav-clear" type="button" class="s9-btn-ghost small">清空收藏</button>
+        </div>
+        <div id="fav-list" class="s9-fav-chips"></div>
+      </section>
+
+      <section id="cart-panel" class="card s9-cart" hidden>
+        <div class="s9-card-head compact">
+          <div>
+            <h2>批量待发物品清单 <span id="cart-count" class="s9-pill small">共 0 种物品</span></h2>
+            <p id="cart-extra-hint" class="hint">可从下方连续添加多种装备或材料（装备支持 1–20 件），一次性并发发送给所有已勾选角色。</p>
+          </div>
+          <div class="s9-btn-row">
+            <button id="cart-send" type="button" class="s9-btn-primary" disabled>一键并发批量发放</button>
+            <button id="cart-clear" type="button" class="s9-btn-ghost">清空清单</button>
+          </div>
+        </div>
+        <div id="cart-items" class="s9-cart-items"></div>
+      </section>
+
+      <details id="quick-paste-panel" class="card s9-advanced">
+        <summary>
+          <span class="s9-adv-title">快速批量粘贴发物（每行 物品ID 数量，一次发一堆，不用逐个搜）</span>
+          <span class="s9-pill small">支持空格 / 逗号 / × 分隔</span>
+        </summary>
+        <div class="s9-paste-box">
+          <textarea id="paste-items-input" rows="4" placeholder="每行一个物品，数量省略默认为 1，例如：&#10;10340761 50&#10;490713551, 10&#10;101001067 1"></textarea>
+          <div class="s9-btn-row" style="margin-top:8px">
+            <button id="paste-send-now" type="button" class="s9-btn-primary" disabled>解析并直接批量发送</button>
+            <button id="paste-add-cart" type="button" class="s9-btn-ghost">解析并加入待发清单</button>
+            <button id="paste-clear" type="button" class="s9-btn-ghost small">清空文本</button>
+            <span id="paste-status" class="hint"></span>
+          </div>
+        </div>
+      </details>
+
+      <section class="card s9-catalog-card">
+        <div class="s9-catalog-topbar">
+          <nav id="categories" class="s9-seg-nav" aria-label="物品大类">
+            <button type="button" data-kind="" class="active">全部物品</button>
+            <button type="button" data-kind="equipment">装备</button>
+            <button type="button" data-kind="stackable">消耗品 / 材料</button>
+          </nav>
+          <div class="s9-topbar-right">
+            <label class="s9-check-inline" title="开启后发邮件、批量清单与充点券无需反复点浏览器确认弹窗"><input id="fast-no-confirm" type="checkbox" checked> 免弹窗快发</label>
+            <label class="s9-check-inline"><input id="real-only" type="checkbox" checked> 隐藏占位模板</label>
+          </div>
+        </div>
+
+        <form id="search-form" class="s9-search">
+          <input id="search-input" type="search" placeholder="输入物品名或精确 ID（回车搜索）" aria-label="物品名或编号">
+          <select id="filter-tag" aria-label="细分类标签"><option value="">全部细分类</option></select>
+          <select id="filter-sub" aria-label="武器子类"><option value="">全部武器子类</option></select>
+          <label class="s9-lvl-range">Lv <input id="min-level" type="number" min="0" max="200" placeholder="最低"> – <input id="max-level" type="number" min="0" max="200" placeholder="最高"></label>
+          <select id="rarity" aria-label="品质">
+            <option value="-1">全部品质</option>
+            <option value="0">普通</option>
+            <option value="1">高级</option>
+            <option value="2">稀有</option>
+            <option value="3">神器</option>
+            <option value="4">史诗</option>
+            <option value="5">勇者</option>
+            <option value="6">传说</option>
+            <option value="7">神话</option>
+          </select>
+          <select id="sort-by" aria-label="排序">
+            <option value="id">按 ID 升序</option>
+            <option value="-id">按 ID 降序</option>
+            <option value="-level">按等级 降序</option>
+            <option value="level">按等级 升序</option>
+            <option value="-rarity">按品质 降序</option>
+            <option value="rarity">按品质 升序</option>
+            <option value="name">按名称 A–Z</option>
+          </select>
+          <select id="page-size" aria-label="每页条数">
+            <option value="20" selected>20 条/页</option>
+            <option value="50">50 条/页</option>
+            <option value="100">100 条/页</option>
+          </select>
+          <button type="submit" class="s9-btn-primary">搜索</button>
+        </form>
+
+        <div id="table-batch-bar" class="s9-batch-bar" hidden>
+          <span id="table-sel-count" class="s9-pill small highlight">已勾选 0 项物品</span>
+          <div class="s9-btn-row">
+            <button id="table-send-selected" type="button" class="s9-btn-primary small" disabled>一键并发发送选中项</button>
+            <button id="table-cart-selected" type="button" class="s9-btn-ghost small">全部加入待发清单</button>
+            <button id="table-clear-selected" type="button" class="s9-btn-ghost small">取消勾选</button>
+          </div>
+        </div>
+
+        <div class="s9-table">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:32px"><input id="items-check-all" type="checkbox" title="全选本页可直发物品" aria-label="全选本页物品"></th>
+                <th style="width:36px">藏</th>
+                <th style="width:94px">ID</th>
+                <th>物品名称</th>
+                <th style="width:56px">Lv</th>
+                <th style="width:66px">品质</th>
+                <th>类型 / 子类</th>
+                <th style="width:62px">上限</th>
+                <th style="width:86px">数量</th>
+                <th style="width:156px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="items"><tr><td colspan="10">索引就绪后，输入名称或选择分类开始浏览。</td></tr></tbody>
+          </table>
+          <div class="s9-pager">
+            <span id="total"></span>
+            <button type="button" id="previous">上一页</button>
+            <button type="button" id="next">下一页</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- 页签 2：角色与资产检视 -->
+    <section id="pane-inspect" class="s9-pane" role="tabpanel" hidden>
+      <section class="card">
+        <div class="s9-card-head">
+          <div>
+            <h2>单角色全量资产检视</h2>
+            <p id="inspect-target-label" class="hint">请在左侧点击任意角色名，实时读取在线/离线完整资产、穿戴装备（含 110 词条与融合）、背包、仓库与邮箱。</p>
+          </div>
+          <div class="s9-btn-row">
+            <button id="inspect-refresh" type="button" disabled>重新读取</button>
+            <button id="inspect-goto-maint" type="button" class="s9-btn-primary" disabled>前往运维与特权</button>
+          </div>
+        </div>
+
+        <div id="inspect-empty" class="s9-empty">尚未选择要检视的角色。点击左侧列表中的任意角色名称即可加载。</div>
+        <div id="inspect-body" hidden>
+          <div id="inspect-metrics" class="s9-metrics"></div>
+          <div id="inspect-contracts" class="s9-contracts"></div>
+
+          <div class="s9-subtabs" role="tablist">
+            <button type="button" class="s9-subtab active" data-sub="sub-worn">穿戴装备 <span id="cnt-worn">0</span></button>
+            <button type="button" class="s9-subtab" data-sub="sub-bag">背包物品 <span id="cnt-bag">0</span></button>
+            <button type="button" class="s9-subtab" data-sub="sub-cargo">仓库物品 <span id="cnt-cargo">0</span></button>
+            <button type="button" class="s9-subtab" data-sub="sub-mails">邮箱管理 <span id="cnt-mails">0</span></button>
+          </div>
+
+          <div id="sub-worn" class="s9-subpane active"><div class="s9-table"><table><thead><tr><th>部位</th><th>ID</th><th>装备名称</th><th>打造 / 110 词条</th><th>品级</th><th>状态</th></tr></thead><tbody id="tbody-worn"></tbody></table></div></div>
+          <div id="sub-bag" class="s9-subpane" hidden><div class="s9-table"><table><thead><tr><th>格位</th><th>ID</th><th>名称</th><th>数量</th><th>打造 / 110 词条</th><th>品级 / 期限</th></tr></thead><tbody id="tbody-bag"></tbody></table></div></div>
+          <div id="sub-cargo" class="s9-subpane" hidden><div class="s9-table"><table><thead><tr><th>格位</th><th>ID</th><th>名称</th><th>数量</th><th>打造 / 110 词条</th><th>品级 / 期限</th></tr></thead><tbody id="tbody-cargo"></tbody></table></div></div>
+          <div id="sub-mails" class="s9-subpane" hidden>
+            <div class="s9-mail-toolbar">
+              <button id="mail-select-safe" type="button" class="s9-btn-ghost small">勾选全部可安全删除</button>
+              <button id="mail-select-clear" type="button" class="s9-btn-ghost small">取消勾选</button>
+              <button id="mail-delete-safe" type="button" class="s9-btn-primary small" disabled>删除选中（仅安全项）</button>
+              <button id="mail-delete-force" type="button" class="s9-btn-danger small" disabled>强制删除选中（含占位/未领）</button>
+              <span id="mail-sel-hint" class="hint"></span>
+            </div>
+            <div class="s9-table">
+              <table>
+                <thead><tr><th style="width:32px">选</th><th>邮件 ID</th><th>发件人 / 标题</th><th>附带金币</th><th>附件明细</th><th>时间 / 状态</th></tr></thead>
+                <tbody id="tbody-mails"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- 页签 3：运维与特权（批量点券 + 110主线章节 + 单角色货币/疲劳/契约） -->
+    <section id="pane-wallet" class="s9-pane" role="tabpanel" hidden>
+      <div class="s9-two-col">
+        <section class="card">
+          <h2>批量账号点券充值</h2>
+          <form id="credit-form" class="s9-credit">
+            <label for="credit-amount">每个账号增加点券</label>
+            <input id="credit-amount" type="number" min="1" max="2147483647" step="1" placeholder="输入正整数点券" required>
+            <button id="credit-submit" type="submit" class="s9-btn-primary" disabled>为所选账号批量充值</button>
+          </form>
+          <div class="s9-btn-row" style="margin-top:10px">
+            <button type="button" class="s9-btn-ghost small" data-credit-preset="10000">+1万</button>
+            <button type="button" class="s9-btn-ghost small" data-credit-preset="100000">+10万</button>
+            <button type="button" class="s9-btn-ghost small" data-credit-preset="1000000">+100万</button>
+          </div>
+          <p class="hint">按左侧勾选角色自动按真实账号去重，每账号仅处理一次，支持本地幂等回执与断点重试。</p>
+        </section>
+
+        <section id="quest-chapter-panel" class="card" hidden>
+          <h2>110 级主线章节一键定位</h2>
+          <form id="quest-chapter-form" class="s9-credit">
+            <label for="quest-chapter-select">目标章节</label>
+            <select id="quest-chapter-select" required disabled><option value="">正在读取 110 级主线章节…</option></select>
+            <button id="quest-chapter-submit" type="submit" class="s9-btn-primary" disabled>定位所选在线角色</button>
+          </form>
+          <p id="quest-chapter-summary" class="hint">清空目标章节前的所有前置主线（含 Lv.1~109 过去主线）并实时刷新任务栏，角色须在线且位于城镇。</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="s9-card-head">
+          <div>
+            <h2>单角色精细运维（货币增减 / 恢复疲劳 / 账号契约）</h2>
+            <p id="maint-target-label" class="hint">当前聚焦角色：未选择（请在左侧点击一个角色名或先勾选单个角色）</p>
+          </div>
+          <label class="s9-reason-box">操作备注（写入服务端审计）<input id="maint-reason" type="text" maxlength="100" placeholder="可选，如：活动补发 / 异常修复"></label>
+        </div>
+
+        <div class="s9-maint-grid">
+          <form id="maint-wallet-form" class="s9-maint-card">
+            <h3>货币精确增减（支持正数 / 负数）</h3>
+            <label>点券变动（Cera）<input id="maint-cera" type="number" step="1" value="0"></label>
+            <label>角色金币变动（Gold）<input id="maint-gold" type="number" step="1" value="0"></label>
+            <label>复活币变动（Coin）<input id="maint-coin" type="number" step="1" value="0"></label>
+            <div class="s9-btn-row">
+              <button type="button" class="s9-btn-ghost small" data-maint-fill="cera:10000">+1万点券</button>
+              <button type="button" class="s9-btn-ghost small" data-maint-fill="gold:10000000">+1000万金币</button>
+              <button type="button" class="s9-btn-ghost small" data-maint-fill="coin:100">+100复活币</button>
+            </div>
+            <button id="maint-wallet-submit" type="submit" class="s9-btn-primary" disabled>执行货币变动</button>
+          </form>
+
+          <div class="s9-maint-card">
+            <h3>疲劳值维护</h3>
+            <p class="hint">立即将聚焦角色的当前疲劳恢复至其疲劳上限（在线实时生效并通知客户端，离线安全落库并留审计回执）。</p>
+            <p id="maint-fatigue-info" class="s9-kv">当前疲劳：—</p>
+            <button id="maint-fatigue-submit" type="button" class="s9-btn-primary" disabled>一键恢复满疲劳</button>
+          </div>
+
+          <form id="maint-contract-form" class="s9-maint-card">
+            <h3>账号契约设置</h3>
+            <label>契约类型
+              <select id="maint-contract-type">
+                <option value="22">霸王之契约（22）</option>
+                <option value="27">达人之契约（27）</option>
+                <option value="97">晶之契约（97）</option>
+                <option value="84">成长之契约（84）</option>
+              </select>
+            </label>
+            <label>有效天数（0 = 立即清空，1–3650 天）<input id="maint-contract-days" type="number" min="0" max="3650" step="1" value="30"></label>
+            <div class="s9-btn-row">
+              <button type="button" class="s9-btn-ghost small" data-contract-days="7">7 天</button>
+              <button type="button" class="s9-btn-ghost small" data-contract-days="30">30 天</button>
+              <button type="button" class="s9-btn-ghost small" data-contract-days="365">365 天</button>
+              <button type="button" class="s9-btn-ghost small" data-contract-days="0">清空</button>
+            </div>
+            <button id="maint-contract-submit" type="submit" class="s9-btn-primary" disabled>设置账号契约</button>
+          </form>
+        </div>
+      </section>
+    </section>
+
+    <!-- 页签 4：未央定制玉 -->
+    <section id="pane-weiyang" class="s9-pane" role="tabpanel" hidden>
+      <section id="weiyang-panel" class="card">
+        <h2>辟邪玉 / 玉荣定制邮件</h2>
+        <p id="weiyang-status" class="hint" role="status">正在读取定制索引；不可用时请更新索引后刷新。</p>
+        <form id="weiyang-form" class="s9-weiyang">
+          <div class="s9-weiyang-target">
+            <label for="weiyang-template">物品模板
+              <select id="weiyang-template" required disabled><option value="">请选择已支持的模板</option></select>
+            </label>
+            <label for="weiyang-count">每个角色的件数
+              <input id="weiyang-count" type="number" min="1" max="100" step="1" value="1" required disabled>
+            </label>
+          </div>
+          <div id="weiyang-slots" class="s9-weiyang-slots"></div>
+          <p class="hint">按模板指定全部词条和颜色槽。数值使用 PVF 原生整数，须在所示范围内且不能为 0。每角色 1–100 件，装入同一封邮件，各件属性相同，需在游戏内领取。</p>
+          <button id="weiyang-submit" type="submit" disabled>向所选角色发送定制邮件</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- 页签 5：在线监控与全服公告 -->
+    <section id="pane-online" class="s9-pane" role="tabpanel" hidden>
+      <section class="card">
+        <h2>全服 / 单人系统公告弹窗（Opcode 488）</h2>
+        <form id="notice-form" class="s9-notice-form">
+          <div class="s9-notice-row">
+            <label>发送目标
+              <select id="notice-target">
+                <option value="0">全服所有在线玩家</option>
+              </select>
+            </label>
+            <div class="s9-btn-row">
+              <button type="button" class="s9-btn-ghost small" data-notice-tpl="服务器将于 5 分钟后例行维护，请各位冒险家提前返回城镇并保存进度。">维护预告</button>
+              <button type="button" class="s9-btn-ghost small" data-notice-tpl="系统福利已通过邮件发放，请前往游戏内邮箱查收！">福利提醒</button>
+            </div>
+          </div>
+          <textarea id="notice-text" rows="3" maxlength="256" placeholder="输入要推送给游戏客户端的系统弹窗公告内容（GBK 不超过 512 字节，不含控制字符）" required></textarea>
+          <div class="s9-notice-foot">
+            <span id="notice-bytes" class="hint">0 / 256 字</span>
+            <button id="notice-submit" type="submit" class="s9-btn-primary" disabled>立即发送公告</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="s9-card-head">
+          <div>
+            <h2>实时在线玩家监控</h2>
+            <p id="online-summary" class="hint">正在读取在线玩家列表…</p>
+          </div>
+          <button id="online-refresh" type="button" class="s9-btn-ghost">立即刷新在线</button>
+        </div>
+        <div class="s9-table">
+          <table>
+            <thead>
+              <tr><th>角色 ID</th><th>角色名</th><th>账号</th><th>Lv</th><th>职业</th><th>频道</th><th>当前场景</th><th>运维操作</th></tr>
+            </thead>
+            <tbody id="tbody-online"><tr><td colspan="8">暂无在线玩家或服务端未连接。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 页签 6：回执与服务端审计 -->
+    <section id="pane-audit" class="s9-pane" role="tabpanel" hidden>
+      <section class="card">
+        <div class="s9-card-head">
+          <div>
+            <h2>服务端持久化操作审计</h2>
+            <p class="hint">所有发物、充值、110主线定位、货币/疲劳/契约/删邮维护、公告与踢线均按时间倒序持久化落盘。</p>
+          </div>
+          <div class="s9-btn-row">
+            <button id="audit-export-csv" type="button" class="s9-btn-ghost">导出 CSV</button>
+          </div>
+        </div>
+        <form id="audit-filter-form" class="s9-search">
+          <input id="audit-account" type="search" placeholder="按账号筛选">
+          <select id="audit-action" aria-label="操作类型">
+            <option value="">全部操作类型</option>
+            <option value="ItemMail">物品/装备邮件 (ItemMail)</option>
+            <option value="GoldMail">纯金币邮件 (GoldMail)</option>
+            <option value="WeiyangMail">未央定制玉 (WeiyangMail)</option>
+            <option value="Credit">点券充值 (Credit)</option>
+            <option value="QuestChapter">110主线定位 (QuestChapter)</option>
+            <option value="WalletDelta">货币变动 (WalletDelta)</option>
+            <option value="RestoreFatigue">恢复疲劳 (RestoreFatigue)</option>
+            <option value="SetContract">契约设置 (SetContract)</option>
+            <option value="DeleteMails">邮箱清理 (DeleteMails)</option>
+            <option value="Notice">系统公告 (Notice)</option>
+            <option value="Kick">踢下线 (Kick)</option>
+          </select>
+          <input id="audit-q" type="search" placeholder="关键字（角色 / 摘要 / 备注 / 请求号）">
+          <button type="submit" class="s9-btn-primary">查询审计</button>
+        </form>
+        <div class="s9-table">
+          <table>
+            <thead>
+              <tr><th>时间</th><th>动作</th><th>状态</th><th>账号</th><th>角色</th><th>详情摘要</th><th>备注</th></tr>
+            </thead>
+            <tbody id="tbody-audit"><tr><td colspan="7">点击“查询审计”或切到此页签加载最新记录。</td></tr></tbody>
+          </table>
+          <div class="s9-pager">
+            <span id="audit-total"></span>
+            <button type="button" id="audit-prev">上一页</button>
+            <button type="button" id="audit-next">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="s9-card-head">
+          <div>
+            <h2>本地批量发放回执与断点重试</h2>
+            <p class="hint">排队或结果不明的邮件/点券批次可按原始请求编号安全重试；清理本地缓存不会影响已发放数据或服务端审计。</p>
+          </div>
+          <div class="s9-btn-row">
+            <label class="s9-check-inline"><input id="records-hide-done" type="checkbox"> 仅看未完成</label>
+            <button id="records-clear-done" type="button" class="s9-btn-ghost small">清理已完成</button>
+            <button id="records-clear-all" type="button" class="s9-btn-ghost small">清空全部本地回执</button>
+          </div>
+        </div>
+        <div id="requests"></div>
+      </section>
+    </section>
+  </main>
+</div>
+</body>
+</html>

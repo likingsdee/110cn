@@ -1,0 +1,86 @@
+{
+  "functions": [
+    {
+      "rva": "0x5a04740",
+      "name": "client110_decrypt_utf16_pvf_tag",
+      "class_or_module": "PvfScript",
+      "domain": "quests",
+      "summary_cn": "110CN 编译期加密 UTF-16LE PVF 标签解密器（与 0x5a043b0 成对）。首字为 0x2ca1 时为明文，否则按种子 (b1 & 0xfe) | 0x9a714ca0 滚动乘 0x1003f 加 0x107 解密。",
+      "related_opcodes": [],
+      "key_offsets": "0x5a04740; 0x5a043b0; magic=0x2ca1; seed_mask=0x9a714ca0; mul=0x1003f; add=0x107",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin 反汇编实证"
+    },
+    {
+      "rva": "0x65849a0",
+      "name": "client110_quest_parameter_load",
+      "class_or_module": "QuestParameter",
+      "domain": "quests",
+      "summary_cn": "加载 n_Quest/questParameter.etc（含 [exp reward table]、[gold reward table]、[difficulty]），经 0x3ebb243 写入 g_QuestSystem+0x1d8 并经 0x5cebd80 注册到全局 g_pQuestParameter (0x14c9e94c0)。",
+      "related_opcodes": ["C34", "ACK34"],
+      "key_offsets": "0x6584a8a; 0x658501f; 0x6585199; 0x6585360; 0x3ebb243 -> g_QuestSystem+0x1d8; 0x5cebd80 -> 0x14c9e94c0",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin; 实盘 Script.pvf n_quest/questparameter.etc"
+    },
+    {
+      "rva": "0x6584910",
+      "name": "client110_quest_parameter_get_difficulty_rate",
+      "class_or_module": "QuestParameter",
+      "domain": "quests",
+      "summary_cn": "读取 questParameter.etc [difficulty] 经验倍率，未命中时缺省返回 0x64 (100)，证实 110CN 任务难度倍率为百分率基准 100%（G=30%、A=400%、主线副本 1..19/32=1200%），公式 base[level] * rate / 100 * penalty / 100；同组 0x6584850/0x6584890/0x65848d0 分别查 exp 第 1/2 项与 gold 表。",
+      "related_opcodes": ["C34", "ACK34"],
+      "key_offsets": "0x6584910 default=0x64(100); 0x6584850 exp1; 0x6584890 exp2; 0x65848d0 gold",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin; 服务端 LocalQuestCatalog.cs; Client110MainlineQuestFixTests"
+    },
+    {
+      "rva": "0x5cc00e0",
+      "name": "client110_quest_percent_experience_award",
+      "class_or_module": "QuestReward",
+      "domain": "quests",
+      "summary_cn": "计算任务百分比经验奖励：在 0x5cc017c..0x5cc01b3 读取当前等级的升级经验差值 exptable[level] - exptable[level - 1] 再乘 percent / 100，而非使用累计总经验。",
+      "related_opcodes": ["C34", "ACK34"],
+      "key_offsets": "0x5cc017c..0x5cc01b3 span=exptable[lv]-exptable[lv-1]",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin; 服务端 LocalQuests.cs; Client110MainlineQuestFixTests"
+    },
+    {
+      "rva": "0x6024533",
+      "name": "client110_serverparameter_dungeon_exp_overrides",
+      "class_or_module": "ServerParameter",
+      "domain": "dungeon",
+      "summary_cn": "解析 etc/(r)serverparameter.etc 的 [experience increasing point] 全局地下城经验倍率覆盖表（实盘 487 张地下城，倍率 ×2 ~ ×71，重复键后者覆盖前者）写入 r13+0x8718；优先级高于单 .dgn 加载器 0x60d5ea8。",
+      "related_opcodes": ["N206", "N261"],
+      "key_offsets": "0x6024533 -> r13+0x8718; 0x60d5ea8 single .dgn [experience increasing point]",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin; 实盘 Script.pvf etc/(r)serverparameter.etc; LocalDungeonExperienceCatalog.cs"
+    },
+    {
+      "rva": "0x60e6522",
+      "name": "client110_story_mode_monster_exp_rate",
+      "class_or_module": "DungeonStoryMode",
+      "domain": "dungeon",
+      "summary_cn": "解析剧情地下城 [story mode] 块中的 [monster exp rate]（与 0x60e6456 [increase exp rate] 同组），全 110CN 202 张剧情本配置 [NAMED]=300%、[BOSS]=400%，按怪物类型 2(绿名)/3(领主) 缩放单怪经验。",
+      "related_opcodes": ["N206", "N261"],
+      "key_offsets": "0x60e6456 [increase exp rate]; 0x60e6522 [monster exp rate] ([NAMED]=300, [BOSS]=400)",
+      "verified_source": "live-dnf-17640 DNF.exe-0x140000000.mapped.bin; 实盘 Script.pvf 202 张剧情 .dgn; LocalDungeonCatalog.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_quest_and_dungeon_exp_curves",
+      "domain": "quests",
+      "title": "110CN 升级主线任务经验与地下城倍率全链路",
+      "sequence_summary": "1) 任务交付 C34/ACK34 按 questParameter.etc [difficulty] 百分率公式 base[lv] * rate / 100 * penalty / 100（110CN 主线 1..19/32=1200% 为 12 倍，100 级保持千分率 (1000+rate)/1000 不变）；2) 百分比经验奖励按本级升级经验差值 exptable[lv] - exptable[lv-1] 计算；3) 地下城击杀与通关经验优先应用 etc/(r)serverparameter.etc 的 487 图 [experience increasing point] 覆盖倍率（×2~×71），并在剧情本对绿名/领主叠加 [monster exp rate]（300%/400%）。",
+      "pitfalls": "若误把 110CN [difficulty]=1200 套用 100 级 (1000+1200)/1000=2.2x，任务经验暴跌 5.45 倍；若忽略 serverparameter.etc 487 图全局覆盖，主线本掉 2x~71x 经验；叠加导致 Lv.15->31 主线链中断卡级 13 次。修复后全链 0 次卡级。",
+      "verified_source": "云服 run 1df9cea2ccde4de2bd5138a07925cef1 角色95 实机日志; live-dnf-17640 DNF.exe 反汇编; LocalQuestCatalog.cs / LocalQuests.cs / LocalDungeonExperienceCatalog.cs / LocalDungeonCatalog.cs; Client110MainlineQuestFixTests",
+      "related_opcodes": ["C34", "ACK34", "N206", "N261"],
+      "related_rvas": ["0x65849a0", "0x6584910", "0x6584850", "0x6584890", "0x65848d0", "0x5cc00e0", "0x6024533", "0x60d5ea8", "0x60e6456", "0x60e6522"]
+    },
+    {
+      "flow_id": "client110_worldmap_behemoth_q3201_self_target",
+      "domain": "dungeon",
+      "title": "110CN WorldMap/Behemoth.wdm Q3201 自指权限死锁放行",
+      "sequence_summary": "WorldMap/Behemoth.wdm 配置行 `100003313 3201` 漏写 `[in progress]`，导致蓝色真谛女神殿要求先完成 Q3201 才能入场，而 Q3201 本身的任务目标就是通关 100003313，形成 100% 死锁。110CN 服务端在 LocalMainlineDungeonCatalog.GateAllowed 中识别自指任务（!row.InProgress && quest.Client110Verified && quest.DestinationDungeons.Contains(row.Dungeon)）并在活跃状态 Qualified 时放行；100 级保持严格已完成校验。",
+      "pitfalls": "全 244 张 110CN 世界地图中仅 SkyCastle(10行，另有前置行) 与 Behemoth(1行，无替代行) 存在自指行；LocalMainlineDungeonCatalog 磁盘缓存版本升至 110v13 以同步刷新剧情本 NamedPercents/BossPercents。",
+      "verified_source": "实盘 Script.pvf WorldMap/Behemoth.wdm 与 n_quest 3201; LocalMainlineDungeonCatalog.cs; Client110MainlineQuestFixTests",
+      "related_opcodes": ["C43", "ACK43", "C16", "ACK16"],
+      "related_rvas": []
+    }
+  ]
+}

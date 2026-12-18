@@ -1,0 +1,23 @@
+{
+  "Storage": {
+    "MySql": {
+      "Database": "",
+      "ServerUuid": "",
+      "DatabaseId": "",
+      "ConnectionStringEnvironmentVariable": "S9A1_MYSQL_RUNTIME_CONNECTION",
+      "MaintenanceConnectionStringEnvironmentVariable": "S9A1_MYSQL_MAINTENANCE_CONNECTION"
+    }
+  },
+  "Gameplay": {
+    "LocalAccountEnabled": true,
+    "ClientDelegatedCombatEnabled": true,
+    "UnlimitedRaidChallenges": true,
+    "ExperienceMultiplier": 1,
+    "GmAccounts": ["local"],
+    "ChannelScript": "Data/channel_info.etc"
+  },
+  "Resources": {
+    "Pvf": "Data/Pvf/Script.pvf",
+    "ClientProfile": "Data/Pvf/Client100Profile.json"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "flows": [
+    {
+      "flow_id": "client110_erica_episode_death_valley_c36",
+      "domain": "town_quests",
+      "title": "110CN艾丽卡353传送事件城镇75的真实C36与章节间隙资格",
+      "sequence_summary": "110CN角色在22/4点击NPC353的move town，四次C36(sequence1557/1560/1565/1573)正文均为4B000000000000000C0294000516000000040001E2F5050000，25B分别为U32 town75、U32 area0、U16 X524/Y148、U8方向5、U32 previousTown22、U16 previousArea4、U32 targetNpc100000257、U8 flag0、U8 kind0。旧服务端均LocalEntryInvalid/Rejected，StoragePrepare为空；来源会话确实位于22/4，非伪造previousArea。资源353包含move town100000257与in progress6061/open6061..6065/close6066；返回NPC100000257明确指向353。服务端按精确角色条件和导航点接入，95级、6061活动或6061..6065任一已完成且6066未完成允许入场；章节之间不要求虚构活动任务。完成6066后禁止再入，原场景角色可沿返回NPC离场。",
+      "pitfalls": "75/0的原生入场524/148来自minimap导航524/118加30，不能替换成地图NPC524/208加30的524/238，也不能以不在walk矩形为由忽略已证实请求。返程22/4的911/254仍为导航911/224加30的资源推导，未观察返程或修复后UI。普通道路不获得这条NPC许可；未知role条件、NPC/phase缺失、收费或相邻坐标仍拒绝。任务、存档完成位及资源不因传送而改写。",
+      "related_opcodes": ["C36", "ACK36", "N23", "N24", "C31", "C34"],
+      "related_rvas": ["0x3a3f87a", "0x58b92e9"],
+      "verified_source": "云服run c4227e868bb54554ac265a6cb3829277，2026-12-08T09:39:50.913Z/09:39:54.050Z/09:39:56.730Z/09:40:25.001Z实际C36；DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B复用现有C36生产器知识，无新反汇编或Ghidra结果；PVF SHA256 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C，Npc/353_Erika.npc原始SHA256 7962A7D37D45A7AD13CA7E296B7B4CCB7C96BC7D0DCB0B9B793F631277758DD6；Town/Episode_death_valley1.twn及region/MiniMap/episode_death_valley.mm；TownRouteCatalog.NpcMoves.cs/TownRouteCatalog.Erica.cs；LocalTownResourceTests.Erica.cs。"
+    }
+  ]
+}

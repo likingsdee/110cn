@@ -1,0 +1,51 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 12,
+      "name_cn": "创建/修改队伍与自动建队",
+      "name_en": "PartyCreateOrModify",
+      "domain": "party_p2p",
+      "logical_len": "22+t / 23+t / 30+t (t=style==0时4+titleLen，否则0)",
+      "expects_ack": 1,
+      "client_rvas": ["0x53bc630", "0x53bce38", "0x53bcf07", "0x53bcf19", "0x4a56b56"],
+      "server_status": "implemented",
+      "server_handler": "LocalPartyModule.PartyAsync / LocalPartyWorld.Models.cs::MatchesScope",
+      "notes": "2026-12-02 DNF.exe 0x1453bcf07..0x1453bcf3d 反汇编 + 云服 Run 17c707b7bb1542308ff333e7c033e139 实证：1) 客户端 UI 建队生产者 0x53bc630 硬编码非零 semiRaidType 合法区间为 1 <= semiRaidType < 0x16 (1..21)；2) 110CN 高级地下城（机械七战神 400001561 semiRaidType=9、毁坏的寂静城 100002627 semiRaidType=10、贵族机要：暮色、白云溪谷、索利达里斯等）部署在普通城镇频道 (RaidChannel==0)，C12 携带非零 semiRaidType 与 12B Variant2 尾（含 8B 职责位 + U32 如 17）；3) LocalPartyPreferences.AllowClient110OrdinarySemiRaid（由 LocalPartyModule 按 context.Client110Bridge 透传）在普通频道放行 semiRaidType ∈ {0} ∪ ([1..21] \\ {5,6,7,8})，并联动 LocalPartySearch (C1396) 放行 110CN 普通频道 semiRaidType <= 21 搜索；100 级 (Client110Bridge==false) 仍严格要求普通频道 semiRaidType==0。",
+      "verified_source": "DNF.exe RVA 0x53bcf07..0x53bcf3d 反汇编 + 云服 frames.jsonl Run 17c707b7bb1542308ff333e7c033e139 + LocalPartyWorld.Models.cs + LocalPartyModule.cs + LocalPartySearch.cs + Client110HostPartyTests.cs"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x53bcf07",
+      "name": "C12_PartyCreateUI_SemiRaidTypeRangeCheck",
+      "domain": "party_p2p",
+      "role": "110CN 组队 UI 创建/修改队伍 (0x53bc630) 写入 semiRaidType 前的范围判定：比较 [rax+0x8a] >= 1 且 < 0x16 (22)，命中则写入 U8(semiRaidType) (1..21)，否则写 0。",
+      "verified_source": "DNF.exe RVA 0x53bcf07..0x53bcf7c 反汇编"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_ordinary_channel_advanced_dungeon_party_scope",
+      "domain": "party_p2p",
+      "title": "110CN 普通频道高级地下城建队/改队/搜队/邀请作用域规则",
+      "sequence_summary": "1) 110CN 高级地下城（机械七战神 semiRaidType=9、毁坏的寂静城 semiRaidType=10、贵族机要：暮色/白云溪谷/索利达里斯等，客户端合法非零区间 1..21）位于普通频道 (LocalChannelKind.Town, RaidChannel==0)；2) LocalPartyModule.PartyAsync 对 C12 设置 LocalPartyPreferences.AllowClient110OrdinarySemiRaid = context.Client110Bridge；3) LocalPartyPreferences.MatchesScope 在 RaidChannel==0 时对 110CN 放行 SemiRaidType==0 或 (SemiRaidType<=21 且排除 100 级专用半团本 5/6/7/8)，同时自动打通 CheckParticipants(C10/C11) 与 Searchable(C1396)；4) LocalPartySearch.cs 在 110CN 普通频道同步放行 C1396 SemiRaidType<=21；5) 100 级客户端保持 AllowClient110OrdinarySemiRaid=false，普通频道仍严格只允许 SemiRaidType==0。",
+      "verified_source": "DNF.exe 0x53bcf07..0x53bcf3d + 云服 Run 17c707b7bb1542308ff333e7c033e139 + LocalPartyWorld.Models.cs + LocalPartyModule.cs + LocalPartySearch.cs + Client110HostPartyTests.cs"
+    },
+    {
+      "flow_id": "client110_solidaris_dcod_wcv_warp_and_party_sync",
+      "domain": "advanced_dungeon",
+      "title": "索利达里斯/毁坏的寂静城跨房传送拓扑、假人非阻塞与三大高级本多人同步",
+      "sequence_summary": "1) 索利达里斯 (100003318) 起点房 (0,0) map100009727 的 109015819 (Dummy.mob 庭院助手) 无受击/死亡动作，必须在 LocalDungeonCatalog.cs 置 BlocksRoom=false；2) 索利达里斯 27 房与毁坏的寂静城 (100002627) 底排 4 精英房 (0..3,4) 在 PVF 未声明 [warp]，由 LocalDungeonCatalog.AdvancedDungeons.AttachAdvancedDungeonWarps 补齐跨房 Warp（保留清完当前房阻塞怪才允许 Warp 约束），确保全图与 Boss 房 (0,3)/(3,0) 100% 连通；3) 毁坏的寂静城 (C2007/2008/2009->N2192)、白云溪谷 (C2129/2130->N2422/N2423)、索利达里斯 (C2131/2132->N2424) 在 Client110AdvancedDungeonModule.cs 全部改用 scope.State + BroadcastNoticesAsync 全队广播，并在未通关中途退图 (C42/C72) 与 C1735 放弃时统一复位 Active 并广播 state=4。",
+      "verified_source": "110CN Script.pvf Solidaris.dgn/100009727_Start.map/Dummy.mob/DestroyedCastleOfDead.dgn + LocalDungeonCatalog.cs + LocalDungeonCatalog.AdvancedDungeons.cs + Client110AdvancedDungeonModule.cs + Client110AdvancedAndNoblesseTests.cs"
+    },
+    {
+      "flow_id": "client110_advanced_dungeon_recovery_deadline_zero_invariant",
+      "domain": "advanced_dungeon",
+      "title": "五大高级地下城 Info 通知恢复惩罚截止时间戳必须为 0 铁律",
+      "sequence_summary": "DNF.exe 反汇编实证：机械七战神 N2181[+0x14] (0x1415e0698/0x1415e288f/0x1415e4607)、毁坏的寂静城 N2192[+0x11] (0x141402f54)、贵族机要：暮色 N2325[+0x10] (0x140e5652f)、白云溪谷 N2422[+0x15] (0x1459845c5)、索利达里斯 N2424[+0x14] (0x140e702de) 中的 Unix 时间戳字段实为「退图/团灭恢复惩罚截止时间 (recoveryDeadlineTs)」，绝非入场截止时间！若误传 now+1800，客户端会立即触发黑白灰屏、NPC 头顶显示「恢复时间 29:xx」且拦截进图弹窗「恢复期间，无法再次进入地下城」。正常作战与同步期间该字段必须始终为 0。",
+      "verified_source": "DNF.exe RVA 0x15e0698/0x15e288f/0x15e4607/0x1402f54/0xe5652f/0x59845c5/0xe702de 反汇编 + 实机截图验证 + Client110AdvancedDungeonModule.cs + Client110AdvancedAndNoblesseTests.cs"
+    }
+  ]
+}

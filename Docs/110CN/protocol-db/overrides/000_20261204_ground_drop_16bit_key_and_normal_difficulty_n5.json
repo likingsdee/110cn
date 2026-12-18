@@ -1,0 +1,62 @@
+{
+  "domain": "dungeon_combat",
+  "functions": [
+    {
+      "rva": "0x4958800",
+      "name": "CDungeonStage::FindObjectByKey",
+      "domain": "dungeon_combat",
+      "summary_cn": "在当前地下城舞台按 (objectType, objectKey) 查找对象。当 objectType=0x0121（地面物品，0x0121 & 1 == 1 且 0x0121 & 0x11 != 0x11）时，于 0x4958aca..0x4958acf 计算 32 位哈希键 mapKey = (objectType << 16) | objectKey（即 (0x0121 << 16) | objectKey），在 unordered_map 中检索。前提是 objectKey 高 16 位必须为 0（合法范围 1..65534，0 与 0xFFFF 为保留哨兵）。若服务端将怪物 actor 放入高 16 位（(actor<<16)|1），则同房偶奇相邻怪物（如 814/815 或 432/433）满足 (actorA|0x0121)==(actorB|0x0121)，其第 1 件掉落 100% 发生哈希键碰撞。",
+      "related_opcodes": ["N38", "C43", "N39", "C217"],
+      "key_offsets": "0x4958830..0x4958840 过滤 0/0xFFFF; 0x4958ab6 test bpl,1; 0x4958aca..0x4958acf shl eax,16; or eax,r15d",
+      "verified_source": "110CN DNF.exe RVA 0x4958800..0x4958ba5 反汇编 + 云服 events_cf92(ch=54 柯涅恩山 814/815) & events_1df9(ch=62 风暴幽城 432/433) + MySQL archive 实证"
+    },
+    {
+      "rva": "0x5a220e0",
+      "name": "CPacketReader::ConsumeAndCheckOverflow",
+      "domain": "dungeon_combat",
+      "summary_cn": "读包尾调用（被 0x5a22780/0x5a22930/0x5a235d0 调用）：将全局剩余字节数 [rip+0x674f2da] 减去本次读取长度 ecx；仅当减后为负（jns 失败，即超读）时，将当前包快照拷贝到溢出标记区 [0x14c1713c8] 并返回 0（少读不会触发）。随后 CNGameSocket::NetworkProcess (0x591df97 -> 0x5a23610) 检测到 [0x14c1713c8]!=0，发送 C217(ENUM_CMDPACKET_OVERFLOW_INFO, class+opcode) 并执行 0x591e0d7 mov byte ptr [r13+0x10049c], 1 彻底锁死客户端发包层（0x591d001 检查该位阻止后续一切业务 C2S 包）。",
+      "related_opcodes": ["C217", "N39"],
+      "key_offsets": "0x5a220e4 sub [remaining],ecx; 0x5a220ea jns ok; 0x591df97 call 0x5a23610; 0x591e084 send C217; 0x591e0d7 mov [CNGameSocket+0x10049c],1",
+      "verified_source": "110CN DNF.exe RVA 0x5a220e0..0x5a22159 / 0x591dbc0..0x591e1a0 / 0x591cffd..0x591d040 反汇编"
+    },
+    {
+      "rva": "0x3fd9dd0",
+      "name": "NOTI39_GroundPickupResult_Handler",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N39 地面拾取通知消费者：先读 4B objectKey + 2B picker(6B)，经 0x4958800(0x121, objectKey) 查找地面物品。普通物品走 0x3fda8b0..0x3fda8e3 读 8+2+2+1=13B（共 19B）；若查到的对象 item->id == 0（金币，0x3fda853）或 0x4af（1199 金币袋，0x3fda885），则跳 0x3fdad0b 读 55B。若因 ObjectKey 高 16 位碰撞导致 19B 非金币 N39 查出金币对象，必在 0x3fdad0b 读穿 36B 触发 C217(0, 39) 并冻死网络。",
+      "related_opcodes": ["N39", "C43", "N38", "C217"],
+      "key_offsets": "0x3fd9e2c/0x3fd9e36 读 6B; 0x3fda1e3..0x3fda1ec FindObjectByKey(0x121); 0x3fda853 cmp id,0 -> 0x3fdad0b(55B); 0x3fda885 cmp id,0x4af -> 0x3fdad0b(55B); 0x3fda8b0..0x3fda8e3 读 13B(共 19B)",
+      "verified_source": "110CN DNF.exe RVA 0x3fd9dd0..0x3fdb310 反汇编 + Server/src/Serve100.Host/Client110DungeonModule.Combat.cs"
+    },
+    {
+      "rva": "0x3fb6bd0",
+      "name": "NOTI5_DungeonPermissions_Handler",
+      "domain": "dungeon_combat",
+      "summary_cn": "110CN N5 副本权限/难度解锁通知消费者：读 U16 count + count*(U32 dungeonId + I8 permissionLevel)。对每项按有符号字节 movsx 读出新值，与 GetDungeonPermission(0x3f178e0) 比较：若新值 > 旧值（或对英豪白图旧值 == -1 时收到解锁值 -3），调用 0x58bed50 弹出原生“开启新难度”提示横幅，随后调用 SetDungeonPermission(0x3f1b730) 刷新客户端缓存。",
+      "related_opcodes": ["N5", "C15", "C16", "C46"],
+      "key_offsets": "0x3fb6bed 读 count; 0x3fb6cd0/0x3fb6cdf 读 U32+I8; 0x3fb6d94/0x3fb6da5 GetDungeonPermission; 0x3fb6dfa call 0x58bed50 弹解锁提示; 0x3fb6e0e SetDungeonPermission",
+      "verified_source": "110CN DNF.exe RVA 0x3fb6bd0..0x3fb6e30 反汇编 + Serve100.Protocol/LocalDungeonPackets.cs"
+    },
+    {
+      "rva": "0x3f178e0",
+      "name": "GetDungeonPermission_And_Heroic110Mapping",
+      "domain": "dungeon_combat",
+      "summary_cn": "查询指定 dungeonId 已解锁最高难度。对普通/神界/升级白图，直接返回 N5 写入的有符号值 0..4（未写入默认 0=普通）。对 110 英豪白图（[dungeon+0x1640]!=0 且 IsHeroic110 0x61020e0 == true，共 8 张与 8 张普通白图成对）：未写入或写入 0 均返回 -1（未解锁！）；写入 -3 (0xFD) 返回 0（已解锁英豪·普通！）；写入 1..4 返回 1..4（英豪·冒险~英豪·噩梦）。",
+      "related_opcodes": ["N5", "C15", "C16"],
+      "key_offsets": "0x3f17b47..0x3f17b7c 未命中且英豪返回 -1; 0x3f17ba1 cmp edi,-3 -> 返回 0; 0x3f17bb8 test edi,edi -> 0 返回 -1; 0x3f17bcf 其余返回 edi; 0x6102030/0x61020e0 普通/英豪配对表",
+      "verified_source": "110CN DNF.exe RVA 0x3f178e0..0x3f17be4 / 0x3f1b730..0x3f1b8e2 / 0x6102030 / 0x61020e0 反汇编 + Serve100.Game/LocalDungeonDifficultyUnlock.cs"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_ground_drop_16bit_object_key_and_normal_difficulty_unlock",
+      "domain": "dungeon_combat",
+      "title": "110CN 地面掉落低 16 位防碰撞对象键铁律与 110 白图难度逐级解锁（含英豪 -3 编码）闭环",
+      "sequence_summary": "1) 地面掉落防碰撞铁律：Client110DungeonModule.WireDrop110 将全部 110CN 线上 N38 / C37 断点恢复 N38 / N39 / 黑鸦 N38 的 wire ObjectKey 统一映射为整局单调递增且高 16 位恒为 0 的 SceneSlot（1..65534）；收到 C43 时经 ResolvePickupCommand110 反查 run.GroundDrops 映射回内核原始 ObjectKey 再提交收据事务，使客户端 CDungeonStage 哈希键 (0x0121<<16)|wireKey 恒落于 0x0121_0001..0x0121_FFFE，彻底根除偶奇相邻怪物掉落碰撞导致的 19B N39 读穿 55B 金币分支 -> C217(0,39) 冻死客户端网络故障。\n2) 110 级白图难度逐级解锁闭环：在 LocalGameplayProfile 新增 DungeonUnlockedDifficulties（兼容老存档），覆盖 8 对 110 普通/英豪白图、6 张神界白图（0..4）与 10 张 100~109 升级白图（0..3）。普通/神界/升级白图初始解锁 0（普通），英豪白图初始锁定（N5 发 0）；LocalDungeon.cs 进图校验已解锁最高难度（Client110DifficultyLocked）；LocalDungeonPlayResultCommand 首次通关时原子调用 LocalDungeonDifficultyRules.AdvanceOnClear 推进 d -> d+1，8 张普通白图通关噩梦（4）时解锁配对英豪白图的英豪·普通（存 0，N5 发 -3 / 0xFD），并在结算后实时推送增量 N5 触发客户端原生“开启新难度”横幅；C15/C16 与组队选图均通过 Client110DungeonModule.BuildPermissionsN5 下发真实有符号权限值。",
+      "pitfalls": "① 严禁在 110CN 线协议 N38/N39 中发送高 16 位非零的 ObjectKey（如 (actor<<16)|1），否则同房任意一对偶奇相邻怪物（如 814/815、432/433）第 1 件掉落必在客户端 0x4958800 碰撞，触发 C217(0,39) 永久锁死 CNGameSocket；② 110 英豪白图解锁英豪·普通在 N5 中必须发有符号 -3 (0xFD)，发 0 会被 0x3f17bb8 判定为 -1 未解锁！",
+      "related_opcodes": ["N38", "C43", "ACK43", "N39", "C217", "N5", "C15", "C16", "C46"],
+      "related_rvas": ["0x4958800", "0x5a220e0", "0x591e0d7", "0x3fd9dd0", "0x3fb6bd0", "0x3f178e0", "0x3f1b730", "0x6102030", "0x61020e0"],
+      "verified_source": "110CN DNF.exe 反汇编 + 云服 events_cf92/events_1df9 & MySQL archives + Server/src/Serve100.Game/LocalDungeonDifficultyUnlock.cs + Client110DungeonModule*.cs + Client110HostM4Tests"
+    }
+  ]
+}

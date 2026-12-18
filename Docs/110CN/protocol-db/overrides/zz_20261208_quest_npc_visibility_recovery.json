@@ -1,0 +1,44 @@
+{
+  "domain": "town_quests",
+  "functions": [
+    {
+      "rva": "0x3c2e030",
+      "name": "QuestCompletion_RegisterAndDispatchNpcVisibility",
+      "domain": "town_quests",
+      "summary_cn": "人工描述名。N342消费者03FD1A50逐项调用本函数，向QuestManager+1B0完成查询表登记任务ID，解析任务后以condition=1进入03C2EE20的NPC显隐分发。因此N342不是单纯城镇准入位图，合成未来剧情完成标记会执行真实NPC隐藏/搬迁动作。",
+      "related_opcodes": ["N342"],
+      "key_offsets": "03C2E045 4881C1B0010000 add rcx,1B0; 03C2E051 E80AA4FFFF call03C28460; 03C2E11F调用03C2EE20，r8d=1/r9b=1；N34203FD1B6C E8BFC4C5FF call03C2E030",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase0x140000000，Capstone5.0.7/pefile2024.8.26对原PE字节的有界反汇编，2026-12-08；REA运行目录不可用，未取得Ghidra结果；UI NOT_OBSERVED"
+    },
+    {
+      "rva": "0x3c2ee20",
+      "name": "QuestNpcVisibility_DispatchByCondition",
+      "domain": "town_quests",
+      "summary_cn": "人工描述名。读取任务+930/+938/+940保存的显隐记录，记录步长28h；比较record+4与调用方条件值，遍历目标NPC ID。show分支调用058C20A0，hide分支调用058B6DE0，并经058AA740登记NPC/来源任务/显隐动作。058AA740使用TownMgr+250处NPC动作集合；不能把其有界静态结论当原版服务端政策或UI通过。",
+      "related_opcodes": ["N342", "N561", "ACK31"],
+      "key_offsets": "03C2EF1E 41397604 cmp dword ptr[r14+4],esi; 03C2EF22 0F85F6030000 jne03C2F31E; 03C2F0E1 E85AB6C701 call058AA740；03C2F1C5/03C2F2F2同样登记动作",
+      "verified_source": "同SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B原字节03C2EE20及058AA740定向反汇编；当前只读PVF的12354/12366接受与完成均hide310/show夏特利NPC，12422完成hide100000601；无Ghidra结果，UI NOT_OBSERVED"
+    },
+    {
+      "rva": "0x58adde0",
+      "name": "TownNpcVisibility_ResetDispatchExclusions",
+      "domain": "town_quests",
+      "summary_cn": "人工描述名。N342开头调用此函数，清空TownMgr+580处集合并把计数置0；NPC分发中的058B75C0查询同一集合的+588根节点。重新投影N342会再次遍历允许分发的NPC动作。它不等于清除QuestManager+1B0；后者仍需沿已验证的空N561→03C36240清理。",
+      "related_opcodes": ["N342", "N561"],
+      "key_offsets": "03FD1A96 E845C38D01 call058ADDE0; 058ADDEA 488DB980050000 lea rdi,[rcx+580]; 058ADE0F 48C7471000000000 mov qword ptr[rdi+10],0; 058B75C0读取+588集合",
+      "verified_source": "同SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B的03FD1A50、058ADDE0、058B75C0原字节；空N561完成表清理复用zz_20261208_past_quest_refresh.json同文件身份依据；UI NOT_OBSERVED"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_chantri_obes_and_stormlane_mason_npc_recovery",
+      "domain": "town_quests",
+      "title": "110CN未来完成标记触发NPC隐藏与既有角色的场景投影恢复",
+      "sequence_summary": "2026-12-08 09:31UTC普通升级跨100后，N342已包含12361/12422，而12359/12360仍未完成；09:32接受12360后12422仍被投影。PVF中12360/12370要求夏特利NPC100000601，12422的clear-hide令其消失，Town92本身没有variant。普通登录/每日刷新停止授予12167/12301/12422，特殊频道N342不再合成12361/12422；明确胶囊/过去任务授予保留。本服恢复政策：Town92/0且活动12360/12366/12370的目标hash匹配当前资源时临时省略12422；Town39/2且活动12169hash匹配、真实完成12168/21095、真实未完成12361时，临时省略12354/12366的活动及完成搬迁投影，恢复原NPC310。全部存档保留，离场或窗口结束恢复真实列表。先空N561清完成缓存，再有效完整N561→N21→N342；接受、放弃、受抑制ID的C31已接重放和场景变更均覆盖重建。",
+      "pitfalls": "N342追加完成位并触发NPC显隐，省略一个ID不能删除已有完成缓存。N21也不能重新发布被N561隐藏的活动搬迁任务；其C31 AckOnly重放若成功登记会再次触发accept-hide，当前窄窗口对该重放回复错误7并重建。NPC可见性仅110目录采用同一Game有效投影，100即使收到同hash输入也保持原规则。12169原目标310直到真实12361才替换100000605，不能伪造12361或要求玩家先完成另一主线。场景恢复为本服兼容政策，不是已证实原版服务端行为；不删除玩家任务，不修改PVF，UI NOT_OBSERVED。",
+      "related_opcodes": ["C31", "ACK31", "C32", "C34", "C35", "C36", "N21", "N342", "N561"],
+      "related_rvas": ["0x3fd1a50", "0x3c2e030", "0x3c2ee20", "0x58aa740", "0x58adde0", "0x58b75c0", "0x3c36240"],
+      "verified_source": "PVF SHA256 918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C；Q12360 raw65EAAD6237CD2B2516141F618E57D80AC2FDE70CDF73A1F98ADD912ABBFF3EE3/目标B90EFA5BCA1BB4D8E44B32FB0FEBFE506D4289003EA2DF16B0DF83EE87E892E6；Q12169 raw1011282DFC59FD21723C92FADC281BF0CDBDC6B9E6862FCFD6D69F4DD3E61C78/目标8A55C5C27FB51E93CC0D61E098DC00B378A289088EDC590C74864AC9483E3BB5；当前EXE同SHA有界反汇编及09:31/09:32真实帧；Client110QuestNpcPresenceTests与独立真实PVF19case，私有快照仅本机只读；原始帧及研究输出不入Git，UI NOT_OBSERVED"
+    }
+  ]
+}

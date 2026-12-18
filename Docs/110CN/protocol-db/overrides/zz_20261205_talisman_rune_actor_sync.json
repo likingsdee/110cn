@@ -1,0 +1,81 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1651,
+      "cn_name": "符文镶嵌确认",
+      "en_name": "ENUM_CMDPACKET_EQUIP_RUNE",
+      "domain": "inventory_assets",
+      "wire_format": "成功 7B: U8(1) + U16(socket 320..328) + U32(0)；失败 3B: U8(0) + U16(err)。",
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.RuneSocketHandler110",
+      "notes": "客户端消费端 RVA 0x1eb11a0 不修改容器数据，仅依据前置 N13(list=46) 与 N14(list=3, 34..36) 刷新 UI（0x1eb9480/0x1eb99f0/0x1eb9c10）并检查护石激活标志 [talisman+0x1f88]（0x46375d0）播放激活音效；服务端在 ACK1651 后补发 N1317 同步名望。",
+      "verified_source": "DNF.exe RVA 0x1eb11a0/0x1eb99f0/0x46375d0 + Client110AssetsSkillsModule.cs + Client110TalismanRuneSyncTests"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1652,
+      "cn_name": "符文卸下确认",
+      "en_name": "ENUM_CMDPACKET_REMOVE_RUNE",
+      "domain": "inventory_assets",
+      "wire_format": "成功 3B: U8(1) + U16(socket 320..328)；失败 3B: U8(0) + U16(err)。",
+      "server_status": "implemented",
+      "server_handler": "Client110AssetsSkillsModule.RuneSocketHandler110",
+      "notes": "客户端消费端 RVA 0x1eb1770 依赖前置 N13(list=46) + N14(list=3, 34..36) 刷新护石关联，服务端在 ACK1652 后补发 N1317 同步名望。",
+      "verified_source": "DNF.exe RVA 0x1eb1770 + Client110AssetsSkillsModule.cs + Client110TalismanRuneSyncTests"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2250,
+      "cn_name": "护石符文预设快照通知",
+      "en_name": "ENUM_NOTIPACKET_TALISMAN_PRESET",
+      "domain": "inventory_assets",
+      "wire_format": "U32(activePresetIndex) + 2*74B(0x94B 预设结构) + 2B(启用标记)，解析完后调用 0xce6ee0 刷新 list=46 与 worn(34..36) 预设标记。",
+      "server_status": "missing",
+      "server_handler": "-",
+      "notes": "N13(list=46) 末尾 0x3fde5df 亦调用 0xce6d30 -> 0xce6ee0 刷新预设缓存。",
+      "verified_source": "DNF.exe RVA 0xce6b90/0xce6ee0/0x3fde5df"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x1eb5530",
+      "name": "RuneMgr_ExtractRunesFromActorVec",
+      "module": "RuneMgr",
+      "domain": "inventory_assets",
+      "summary": "从 N2 Mode1/Mode3 穿戴区末尾读取的 U8(count) + count*I32(runeTemplateId) 向量按护石槽 34/35/36 切片提取对应 3 孔（320..322 / 323..325 / 326..328）符文对。",
+      "related_packets": ["N2"],
+      "key_offsets": "slot 34->[0..2], slot 35->[3..5], slot 36->[6..8]; empty=0xFFFFFFFF or <=0",
+      "verified_source": "DNF.exe RVA 0x3fca47e..0x3fca5ad -> 0x1eb5530 -> 0x465cff0 -> 0x465d2c0"
+    },
+    {
+      "rva": "0x465d0a0",
+      "name": "ItemTalisman_UpdateSocketedRunes",
+      "module": "ItemTalisman",
+      "domain": "inventory_assets",
+      "summary": "N13/N14 穿戴护石（list=3 slot 34..36）刷新函数：检查护石是否穿戴在当前角色上（0x1eb80c0），从本地 list=46 槽位 320..328 收集 3 枚符文（0x1eb52b0 -> 0x1eb52f0）写入 [talisman+0x1560] 并调用 0x465d2c0 重算激活标志 [talisman+0x1f88]。",
+      "related_packets": ["N2", "N13", "N14"],
+      "key_offsets": "talisman+0x1560(runeVec), talisman+0x1f88(activated), Core188[114..116](campColors via 0x447a950)",
+      "verified_source": "DNF.exe RVA 0x465d0a0/0x465d2c0/0x1eb52f0/0x447a950"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_talisman_rune_mode1_mode3_vector_and_sync_20261205",
+      "title": "110CN 护石符文 N2 Mode1/Mode3 原生 9 槽向量编码与全链路同步闭环",
+      "domain": "inventory_assets",
+      "steps": [
+        "1. N2 Mode1 (0x43050b5 -> 0x3fc9220) 与 Mode3 (0x43081f5 -> 0x3fc9220) 穿戴区末尾 U32(0) 之后紧跟 U8(count) + count*I32(runeTemplateId)（0x3fca47e..0x3fca5ad），客户端无条件遍历 34..36 穿戴护石调用 0x1eb5530 + 0x465cff0 + 0x465d2c0 重算已镶嵌符文与激活态（+0x1f88）。",
+        "2. LocalSpecialAssetsModule.Decorate 将角色 list=46 槽 320..328 投影为 LocalCharacterView.EquippedRunes（9 槽，空槽 0xFFFFFFFF）；Client110EntryPackets.Mode1/Mode3 有符文时写 U8(9)+9*U32，无符文时写 U8(0)，彻底消除 Mode1 冲空符文及 Mode3/PeerMode1 查看别人护石符文空白问题（100 级 LocalEntryPackets 零改动零回归）。",
+        "3. LocalGuildGrowthModule 110CN Mode1 后补发 BuildWornRestoreAfterMode1；C20 整理 list=46（Client110AssetsSkillsModule）与 C1650 合成（Client110ConsumablesModule）在 N13(46) 后紧跟 N14(3) RuneWorn188；C1651/C1652 补发 N1317 名望更新；ProjectSpecialContainers110Async 对无护石符文角色亦下发 3 槽删除 N14(3) 防止跨角色残影。"
+      ],
+      "pitfalls": "1) 绝不可在 110CN N2 Mode1/Mode3 中硬编码 U8(0) 符文向量，否则每次 Mode1 都会清空护石符文激活态且 Mode3 查看装备永久无符文；2) 凡发送 N13(list=46) 重建护石符文背包后必须紧跟 N14(list=3, 34..36) 触发 0x465d0a0 重建护石关联。",
+      "related_packets": ["N2", "N13", "N14", "C19", "C20", "C1650", "C1651", "ACK1651", "C1652", "ACK1652", "C1818", "N1317", "N2250"],
+      "related_rvas": ["0x3fca47e", "0x1eb5530", "0x465cff0", "0x465d0a0", "0x465d2c0", "0x1eb52f0", "0x1eb11a0", "0x1eb1770", "0x447a950", "0xce6b90"],
+      "verified_source": "DNF.exe disassembly + 云服 MySQL 109 角色实查 + Client110EntryPackets.cs + LocalSpecialAssetsModule.cs + Client110AssetsSkillsModule.cs + Client110ConsumablesModule.cs + LocalGuildGrowthModule.cs + Client110MallGiftModule.cs + Client110TalismanRuneSyncTests"
+    }
+  ]
+}

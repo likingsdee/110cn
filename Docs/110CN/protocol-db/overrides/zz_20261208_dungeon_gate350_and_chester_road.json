@@ -1,0 +1,24 @@
+{
+  "flows": [
+    {
+      "flow_id": "client110_wisdom_gate350_cleared12177_selector_permission",
+      "domain": "dungeon_combat",
+      "title": "110CN艾尔罗斯当前350入口保留智慧12177解锁与原有付费规则",
+      "sequence_summary": "Town/Airship_public.twn声明78/0的dungeon gate350；WorldMap/Airship_Seon.wdm中100000151使用is clear quest12177。现场角色83在08:22:39完成12177后，08:23:54起C16普通/冒险请求97E1F5050000000100FFFF00000000000000000000和97E1F5050100000100FFFF00000000000000000000均到达Gate350，却因InPermissions=false被旧目录拒绝。服务端对经资源确认的350别名接入既有智慧选择器、材料预检、药剂与组队事务；182保持兼容。",
+      "pitfalls": "350是多个副本共用入口，不能只按gate350判定整局为智慧；必须继续检查具体Dungeon100000151及冻结奖励。角色仍要求已初始化、96级、已完成12177、至少1疲劳和18有效引导石/适用通行证。任务12176剧情图已在350沿主线目录开放，不能把剧情成功入图误当普通智慧已开放。",
+      "related_opcodes": ["C15", "C16", "N5", "N27", "N488"],
+      "related_rvas": [],
+      "verified_source": "2026-12-08 cloud frames run043323ba302745a9a71d3fae4d9a73ff, character83, C34 Quest12176/Quest12177 complete and 08:23:54-08:24:19 C16 Gate350/InPermissions=false; PVF2026.12.07.2 SHA256918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C, Town/Airship_public.twn rawSHA256CBDD62C02861F0F388068275818ACD8CC1AA675A43854B84A074783B15FF3F5B, WorldMap/Airship_Seon.wdm rawSHA256D305EB507BAACA089A914D024565BC4ADCE8268129E3AB53E9C15C1F69C4FC4C; current BuildWisdom read-only probe32 variants; no new executable disassembly or Ghidra result; client UI NOT_OBSERVED"
+    },
+    {
+      "flow_id": "client110_chester_sanctuary_bare_levelacc_road_boundary",
+      "domain": "town_navigation",
+      "title": "切斯特到圣域边界的独立道路不能被前条裸levelacc条件吞掉",
+      "sequence_summary": "Destroyed_ChestTown_Main.map的97/0道路后接quest condition12411、close quest condition12422及裸level acc level condition101101，随后是独立六数道路1418 341 100 30 143 1与quest condition12881。BlackPurgatory_WaitRoom.map末条97/0道路后同样以裸tag和两个整数结束，证实结构上无配对结束标签。现场C36为8F00000001000000FE035E0005500000000000000000000000，即80/0到143/1目标1022/94。",
+      "pitfalls": "仅确认裸tag消费两个整数的结构，不确认两数的等级/加速模式语义；不能把101101当圣域最高101级或加给下一道路。当前服务端保留受未知条件约束的97/0道路关闭并登记gap，解析后续143/1独立道路，保留其完成12881及区域最低100级。",
+      "related_opcodes": ["C36", "ACK36", "N23", "N24"],
+      "related_rvas": [],
+      "verified_source": "2026-12-08 cloud frames 07:50-07:56 characters118/59 and08:22 character8 Town80/0->143/1 C36 LocalEntryInvalid; PVF2026.12.07.2 SHA256918807E503237C5B8B8F197544104C45C8B198F99396D9BEA102B807DA5A701C, Destroyed_ChestTown_Main.map rawSHA25621F98CCA9D96F3AAF54988E92D12EAEBEA521D14DEB2A121ED4B7364AE1F5921, Town/SanctusBellum.twn rawSHA256A9D51AE3280A8557A9980A97E1C45B727447AD67EF7D77039131FA9FECD869BA; same-tag town-map scan found exactly main and BlackPurgatory_WaitRoom resources; no new executable disassembly or Ghidra result; client UI NOT_OBSERVED"
+    }
+  ]
+}

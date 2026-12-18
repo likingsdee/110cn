@@ -1,0 +1,418 @@
+<style>
+.news-content code{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.86em;background:#f1e9df;color:#6b3b20;padding:1px 6px;border-radius:4px}
+.news-content pre{font-family:Consolas,'Cascadia Mono','Microsoft YaHei UI',monospace;font-size:.78em;line-height:1.65;background:#f6f1ea;border:1px solid #e5ded5;border-left:4px solid #bc9870;padding:12px 16px;margin:14px 0 22px;overflow-x:auto;white-space:pre}
+.news-content pre code{background:none;color:inherit;padding:0;font-size:1em}
+.news-content table{width:100%;font-size:.86em;line-height:1.7;margin:12px 0 22px}.news-content th{background:#eee7dd;color:#534438;text-align:left}
+.news-content .api-version{border:1px solid #e3c39c;background:#fff6ea;padding:12px 18px;margin:0 0 24px}
+.news-content .api-version b{color:#bd352a}.news-content .tip{border-left:4px solid #e4593c;background:#fdf1ec;padding:8px 16px;margin:14px 0}
+</style>
+<div class="api-version"><b>Lua API 3.0</b> · 清单写 <code>"apiVersion": 6</code> 时可用联网 AI（第十四节）；其余接口与 2.0（<code>"apiVersion": 5</code>）相同。本篇是接口参考：回调、上下文、动作与查询、事件订阅、摊位与商店、交易、预算与出错规则；1.1 新增副本战斗（第十二节），2.0 新增客户端战术脚本自行操控（第十三节），旧写法全部不变。制作流程见《脚本 MOD 制作规范与流程》。</div>
+
+<h2>一、脚本结构与执行方式</h2>
+<p>行为脚本返回一张表，表里的函数就是回调。每个假人实例有自己的 Lua 环境，这张表即 <code>self</code>：写在 <code>self</code> 上的字段在实例存活期间一直保留（重启服务端或脚本重建后丢失，需要长期保存的用存储接口）。</p>
+<pre>local Guide = {}
+
+function Guide:Start(ctx)                -- 实例启动后调用一次：注册指令、计时器
+    self.greeted = {}
+    self:Command("帮助", function(s, c) s:Chat("想了解什么？可以问我“副本”“强化”。") end)
+end
+
+function Guide:OnPlayerNear(ctx)         -- 玩家走进 spawn.senseRadius
+    local p = self:GetPlayer(ctx.event.actor)
+    if p and not self.greeted[p.uid] then
+        self.greeted[p.uid] = true
+        self:Say("%s，%s", p.name, ctx.config.greeting)
+    end
+end
+
+function Guide:SelectCombat(ctx) return "stay" end   -- 组队进副本时留城（"native" 随队出征，见第十二节）
+
+return Guide</pre>
+<ul>
+<li>回调写成 <code>function 表:回调名(ctx)</code>，没写的回调等于不处理。<code>ctx</code> 是本次调用的只读快照（<code>ctx.profile</code> 不能修改），<code>ctx.event</code> 是触发这次回调的事件。</li>
+<li>事件按到达顺序逐个调用，同一时刻先处理事件，再调用 <code>Update</code>。</li>
+<li><b>动作</b>（说话、移动、开店……）不会立刻执行：回调返回后整批校验再执行，每次回调最多 8 个动作（含存储与计时）。<b>查询</b>（<code>Get…</code>、<code>Load…</code>）只读、不计动作数。</li>
+<li>沙箱只开放 <code>base</code>、<code>math</code>、<code>string</code>、<code>table</code>、<code>utf8</code>；没有 <code>load</code>、<code>pcall</code>、元表、文件、网络。<code>string.find</code> 只做普通子串查找，<code>string.match/gmatch/gsub</code> 已移除，请用 <code>util</code> 的文本函数；需要可复现的随机数用 <code>self:Random</code>。</li>
+</ul>
+
+<h2>二、回调总表</h2>
+<h3>生命周期</h3>
+<table>
+<tr><th>回调</th><th>时机</th><th><code>ctx.event</code></th></tr>
+<tr><td><code>Start</code></td><td>实例启动后一次。普通假人在第一次有玩家看到它时（紧接 <code>Enter</code>）；<code>presence: "always"</code> 的假人在有玩家上线时就启动</td><td><code>restart</code>（自动重建时：<code>count</code>、<code>lastError</code>）、<code>presence</code></td></tr>
+<tr><td><code>Enter</code> / <code>Exit</code></td><td>所在区域有玩家能看到它 / 没人看到、换区或停用</td><td><code>Exit</code>：<code>reason</code></td></tr>
+<tr><td><code>Update</code></td><td>有玩家在场时每秒 4 次</td><td><code>deltaTime</code></td></tr>
+<tr><td><code>Destroy</code></td><td>实例被停用或替换</td><td>—</td></tr>
+</table>
+<h3>城镇与社交</h3>
+<table>
+<tr><th>回调</th><th>时机</th><th><code>ctx.event</code> / 返回值</th></tr>
+<tr><td><code>OnChat</code></td><td>同区域玩家的普通聊天（mode 3）或队伍聊天（mode 4）</td><td><code>actor, name, text, mode, target, player</code>（说话者快照）</td></tr>
+<tr><td><code>OnPlayerEnterArea</code> / <code>OnPlayerLeaveArea</code></td><td>真人进入 / 离开假人所在区域</td><td><code>actor, name, job, level</code> / <code>actor, reason</code></td></tr>
+<tr><td><code>OnPlayerNear</code></td><td>真人进入 <code>spawn.senseRadius</code>（同一玩家 10 秒内最多一次）</td><td><code>actor, distance</code></td></tr>
+<tr><td><code>OnMoveCompleted</code></td><td><code>MoveTo</code> 到达</td><td><code>x, y</code></td></tr>
+<tr><td><code>OnTimer</code></td><td><code>SetTimer</code> 到点</td><td><code>name, count</code></td></tr>
+<tr><td><code>OnBroadcast</code></td><td>收到同包或有依赖关系的假人发来的消息</td><td><code>from, topic, data</code></td></tr>
+<tr><td><code>OnInspect</code></td><td>玩家查看假人资料</td><td><code>actor</code></td></tr>
+<tr><td><code>OnSocialRequest</code></td><td>玩家发起好友、决斗等请求（服务端会拒绝，可用聊天回应）</td><td><code>kind, actor</code></td></tr>
+<tr><td><code>OnPartyInvite</code></td><td>玩家邀请假人组队</td><td><code>actor, allowed, reason</code>；返回 <code>true</code> 同意。<code>allowed=false</code>（摆摊、开店、队里已有其他真人等）时必然拒绝</td></tr>
+<tr><td><code>OnPartyJoined</code> / <code>OnPartyLeft</code> / <code>OnLeaderChanged</code></td><td>入队（随队出征回城后自动归队 <code>reason="dungeon-return"</code>）/ 离队（选择留城 <code>reason="dungeon-stay"</code>，队长掉线 <code>"leader-offline"</code>）/ 换队长</td><td><code>leaderActor, reason</code></td></tr>
+<tr><td><code>OnMemberJoined</code> / <code>OnMemberLeft</code></td><td>队伍里其他成员进出</td><td><code>actor, isRobot, reason</code></td></tr>
+<tr><td><code>SelectCombat</code></td><td>队长打开选图</td><td>返回 <code>"native" / "scripted"</code> 随队出征、<code>"stay"</code> 留城，或 <code>{mode, page, deny}</code>；未返回模式采用 combat.defaultMode（未配置为 stay，第十二节）</td></tr>
+<tr><td><code>OnBattleUnavailable</code></td><td>选择的模式不可用，或副本不接受助战</td><td><code>mode, reason</code></td></tr>
+<tr><td><code>OnActionRejected</code></td><td>某个动作因状态不允许被丢弃（目标不可见、组队中换区等）</td><td><code>kind, reason</code></td></tr>
+</table>
+<h3>拜访、查看、摊位、商店、交易与赠送</h3>
+<table>
+<tr><th>回调</th><th>说明</th></tr>
+<tr><td><code>OnVisitArrived</code> / <code>OnVisitFailed</code> / <code>OnVisitEnded</code></td><td>拜访或护送到达 / 到达前失败 / 到达后结束；<code>player, mode, reason</code>（第六节）</td></tr>
+<tr><td><code>OnInspected</code></td><td><code>Inspect</code> 的结果：<code>player, fame, equipment</code></td></tr>
+<tr><td><code>OnStallOpened</code>、<code>OnStallClosed</code>、<code>OnStallVisit</code>、<code>OnStallServed</code>、<code>OnStallRejected</code>、<code>OnStallEndurance</code></td><td>副职业摊位（第七节）</td></tr>
+<tr><td><code>OnShopOpened</code>、<code>OnShopClosed</code>、<code>OnShopVisit</code>、<code>OnShopSold</code>、<code>OnShopEmpty</code>、<code>OnShopRejected</code></td><td>个人商店（第八节）</td></tr>
+<tr><td><code>OnTradeRequest</code>、<code>OnTradeOpened</code>、<code>OnTradeOffer</code>、<code>OnTradeConfirm</code>、<code>OnTradeCompleted</code>、<code>OnTradeCancelled</code>、<code>OnGiftCompleted</code>、<code>OnGiftRejected</code></td><td>交易与赠送（第九节）</td></tr>
+<tr><td><code>OnPlayer…</code></td><td>订阅的真人玩家事件（第五节）；没写专用回调时调用 <code>OnPlayerEvent</code>，用 <code>ctx.event.type</code> 区分</td></tr>
+</table>
+
+<h2>三、上下文 ctx</h2>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>id</code> / <code>name</code> / <code>actor</code></td><td>假人 GUID / 名字 / 本假人在客户端里的句柄</td></tr>
+<tr><td><code>town</code>、<code>area</code>、<code>x</code>、<code>y</code></td><td>当前位置</td></tr>
+<tr><td><code>time</code> / <code>deltaTime</code> / <code>clock</code></td><td>服务端 Unix 秒 / 距上次 Update 的秒数 / 本地 <code>{hour, minute, weekday}</code></td></tr>
+<tr><td><code>config</code></td><td>清单里 <code>robots[].config</code> 的只读副本</td></tr>
+<tr><td><code>profile</code> / <code>outfit</code></td><td>自身资料（名字、职业、等级、套装列表、副职业）/ 当前套装名</td></tr>
+<tr><td><code>store</code> / <code>shared</code></td><td>私有存储 / 同包共享存储的快照</td></tr>
+<tr><td><code>nearby</code> / <code>online</code></td><td>附近玩家 / 在线玩家（最多 64）快照</td></tr>
+<tr><td><code>party</code> / <code>inParty</code> / <code>leaderActor</code></td><td>队伍名单（<code>actor, name, isRobot, isLeader</code>）</td></tr>
+<tr><td><code>stall</code> / <code>shop</code> / <code>visit</code> / <code>home</code></td><td>摊位、商店、当前拜访、出场点状态</td></tr>
+<tr><td><code>world</code></td><td><code>{online, robots, server, channel, serverTime, areas[]}</code></td></tr>
+<tr><td><code>playerData</code> / <code>ranks</code> / <code>playerRanks</code></td><td>本回调涉及玩家的包内数据 / 各排行榜前 20 / 涉及玩家的名次</td></tr>
+<tr><td><code>inDungeon</code> / <code>dungeon</code> / <code>combat</code></td><td>1.1：是否随队在副本中 / 副本快照 / 本次出征的战斗计划（第十二节）</td></tr>
+<tr><td><code>event</code></td><td>触发本次回调的事件</td></tr>
+</table>
+
+<h2>四、玩家与物品快照</h2>
+<p>回调里拿到的玩家（<code>ctx.event.player</code>、<code>GetPlayer</code> 等）是只读快照：</p>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>actor</code></td><td>当前会话句柄，用于 <code>Follow</code>、<code>Visit</code>、<code>Gift</code> 等；<b>重连后会变</b></td></tr>
+<tr><td><code>uid</code></td><td>按 MOD 包派生的稳定玩家标识（16 位十六进制），跨重连、重启都不变；不同 MOD 得到不同值。记录玩家请用它</td></tr>
+<tr><td><code>name, job, growth, awakening, level</code></td><td>名字、职业、转职、觉醒、等级</td></tr>
+<tr><td><code>town, area, x, y, movedAt</code></td><td>所在城镇区域与最近停步点（行走途中不更新）、坐标更新时间</td></tr>
+<tr><td><code>inTown, online, channel, inDungeon, dungeon</code></td><td>是否在城镇、在线、频道、是否在副本及副本号</td></tr>
+<tr><td><code>sameArea, nearby, distance, inMyParty</code></td><td>与本假人同区、在感知半径内、同区距离、同队</td></tr>
+<tr><td><code>reachable</code></td><td>同服同频道且在普通城镇，可以拜访</td></tr>
+<tr><td><code>onlineSince</code> / <code>expertJob</code></td><td>本次上线时间 / 副职业（玩家事件快照提供）</td></tr>
+</table>
+<p>物品快照 <code>item</code>：<code>id</code>、<code>name</code>（当前 PVF 名称）、<code>rarity</code>（0 普通～4 史诗、6 传说、8 太初，未知为 -1）；<code>Inspect</code> 的装备另有 <code>slot, reinforce, amplified, forge</code>。</p>
+
+<h2>五、真人玩家事件</h2>
+<p>在 <code>robots[].events</code> 里声明要收的事件；可以写类型字符串，也可以写带过滤条件的对象。过滤在服务端完成，被滤掉的事件不占队列：</p>
+<pre>"events": [
+  "player.login",
+  { "type": "equipment.reinforce", "result": ["success"], "minTo": 10 },
+  { "type": "item.loot", "minRarity": 4, "dungeons": [12001] },
+  { "type": "player.chat", "contains": ["组队", "带我"] }
+]</pre>
+<table>
+<tr><th>类型</th><th>回调</th><th><code>ctx.event</code></th></tr>
+<tr><td><code>player.login</code> / <code>player.logout</code></td><td><code>OnPlayerLogin</code> / <code>OnPlayerLogout</code></td><td><code>player</code>；logout 另有 <code>reason</code></td></tr>
+<tr><td><code>player.level</code></td><td><code>OnPlayerLevelUp</code></td><td><code>player, from, to</code></td></tr>
+<tr><td><code>player.growth</code></td><td><code>OnPlayerGrowth</code></td><td><code>player, from, to, fromAwakening, awakening</code></td></tr>
+<tr><td><code>player.expertJob</code></td><td><code>OnPlayerExpertJob</code></td><td><code>player, job, quest</code></td></tr>
+<tr><td><code>quest.completed</code></td><td><code>OnPlayerQuestCompleted</code></td><td><code>player, quest</code></td></tr>
+<tr><td><code>dungeon.cleared</code></td><td><code>OnPlayerDungeonCleared</code></td><td><code>player, dungeon, difficulty, quest, experience, level</code>（普通/任务副本结算）</td></tr>
+<tr><td><code>equipment.reinforce</code> / <code>equipment.amplify</code> / <code>equipment.forge</code></td><td><code>OnPlayerReinforce</code> / <code>OnPlayerAmplify</code> / <code>OnPlayerForge</code></td><td><code>player, item, slot, from, to, result</code>（success/fail/drop/destroy）</td></tr>
+<tr><td><code>equipment.enchant</code></td><td><code>OnPlayerEnchant</code></td><td><code>player, item, bead, slot</code>；在假人附魔商店附魔时为 <code>item, card, cardLevel, slot</code></td></tr>
+<tr><td><code>equipment.upgrade</code></td><td><code>OnPlayerEquipmentUpgrade</code></td><td><code>player, item, fromItem, worn</code></td></tr>
+<tr><td><code>card.upgrade</code> / <code>emblem.upgrade</code></td><td><code>OnPlayerCardUpgrade</code> / <code>OnPlayerEmblemUpgrade</code></td><td><code>player, item, upgraded</code></td></tr>
+<tr><td><code>item.loot</code></td><td><code>OnPlayerLoot</code></td><td><code>player, item, dungeon</code>（普通/任务副本拾取，玩家此时在副本里）</td></tr>
+<tr><td><code>player.area</code></td><td><code>OnPlayerAreaChanged</code></td><td><code>player, fromTown, fromArea, town, area</code></td></tr>
+<tr><td><code>player.dungeonEnter</code> / <code>player.dungeonLeave</code></td><td><code>OnPlayerDungeonEnter</code> / <code>OnPlayerDungeonLeave</code></td><td><code>player, dungeon</code></td></tr>
+<tr><td><code>player.fame</code></td><td><code>OnPlayerFameChanged</code></td><td><code>player, from, to</code>（每 10 秒最多采样一次）</td></tr>
+<tr><td><code>player.chat</code></td><td><code>OnPlayerChat</code></td><td><code>player, text, mode</code>：全服任何真人说的话（同区假人另有 <code>OnChat</code>）</td></tr>
+</table>
+<table>
+<tr><th>过滤</th><th>适用事件</th></tr>
+<tr><td><code>result</code>（success/fail/drop/destroy）、<code>minTo</code>（目标等级下限）</td><td>强化、增幅、锻造</td></tr>
+<tr><td><code>minRarity</code>（缺省 4 史诗）</td><td><code>item.loot</code></td></tr>
+<tr><td><code>items</code>（物品 ID，最多 64 个）</td><td>带 <code>item</code> 的操作事件</td></tr>
+<tr><td><code>dungeons</code>（副本 ID，最多 64 个）</td><td><code>item.loot</code>、<code>dungeon.cleared</code>、进出副本</td></tr>
+<tr><td><code>contains</code>（关键词，最多 32 个）</td><td><code>player.chat</code></td></tr>
+</table>
+<ul>
+<li>经济操作事件在对应事务提交后发布；登录、位置与聊天等来自状态观察。事件队列不持久，不承诺跨重启恰好一次交付。团本、特殊副本有各自的结算流程，暂不发布结算与拾取事件。</li>
+<li>每个假人最多排队 64 条事件，溢出时丢弃最旧的，下一条事件带 <code>dropped</code>（丢弃条数）。假人还没启动时事件会暂存（最多 32 条、30 分钟），启动后补发并带 <code>delayed=true</code>；服务端重启或玩家离线期间的事件不会补发。</li>
+</ul>
+
+<h2>六、动作与查询</h2>
+<h3>说话、表情与外观</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:Chat(text)</code></td><td>在当前区域说话。CP936 1～255 字节，每 2 秒 1 条</td></tr>
+<tr><td><code>self:Say(格式, ...)</code></td><td>等于 <code>Chat(string.format(...))</code></td></tr>
+<tr><td><code>self:PartyChat(text)</code></td><td>只发给队友；不在队伍时被拒绝</td></tr>
+<tr><td><code>self:Emote(id)</code></td><td>表情动作，id 须在当前 PVF 表情列表内</td></tr>
+<tr><td><code>self:Face(dir)</code></td><td>转向 <code>"left"</code>、<code>"right"</code> 或某个 actor</td></tr>
+<tr><td><code>self:SetOutfit(name)</code></td><td>换成资料 <code>outfits</code> 里的套装；每 30 秒 1 次</td></tr>
+<tr><td><code>self:Notify(actor, text)</code></td><td>给任意在线玩家发系统提示（1～200 字节）</td></tr>
+<tr><td><code>self:Announce(text, {scope = "area"|"town"|"server"})</code></td><td>区域 / 城镇 / 全服系统提示</td></tr>
+<tr><td><code>self:Inspect(actor)</code></td><td>查看任意在线玩家的名望与穿戴装备，结果在下一刻的 <code>OnInspected</code></td></tr>
+</table>
+<h3>移动、拜访与护送</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:MoveTo(x, y)</code> / <code>self:Idle()</code> / <code>self:Wander()</code></td><td>直线走到坐标 / 停下 / 在附近横向闲逛；会取消正在进行的拜访</td></tr>
+<tr><td><code>self:Follow(actor)</code></td><td>跟随可见的玩家（同队时可跟随换区）</td></tr>
+<tr><td><code>self:GoTo(town, area, x, y)</code></td><td>不在队伍时自己换区域；每 10 秒 1 次，触发 <code>Exit</code>/<code>Enter</code></td></tr>
+<tr><td><code>self:Visit(actor, opts)</code></td><td>不组队走到玩家身边，可跨区。<code>opts</code>：<code>distance=60, timeout=120, stay=0, closeStall=false, closeShop=false</code>。到达触发 <code>OnVisitArrived</code>；<code>stay&gt;0</code> 时停留后 <code>OnVisitEnded</code></td></tr>
+<tr><td><code>self:Escort(actor, opts)</code></td><td>不组队持续跟随：玩家换区时跟上，进副本时原地等待、回城后继续。<code>opts</code>：<code>distance=60, maxSeconds=1800, waitDungeon=300, closeStall, closeShop</code></td></tr>
+<tr><td><code>self:StopVisit()</code> / <code>self:ReturnHome()</code></td><td>停止拜访 / 回到出场点（拜访不会改写出场点）</td></tr>
+<tr><td><code>self:GetVisit()</code> / <code>self:GetHome()</code></td><td>当前拜访 <code>{mode, target, since, state, arrived}</code> / 出场点 <code>{town, area, x, y, away}</code></td></tr>
+<tr><td><code>self:SetWalkSpeed(n)</code></td><td>行走速度 1～500</td></tr>
+</table>
+<p>拜访失败与结束原因：<code>offline</code>、<code>channel</code>、<code>dungeon</code>、<code>special-town</code>、<code>timeout</code>、<code>completed</code>、<code>party</code>、<code>trading</code>、<code>stall</code>、<code>shop</code>、<code>cancelled</code>、<code>replaced</code>、<code>return-home</code>。跨区每 10 秒最多一次；没有寻路，同区内走直线。组队时不能拜访；摆摊或开店时要传 <code>closeStall=true</code> / <code>closeShop=true</code> 先收摊。服务端不解释任何聊天口令，也不设冷却：谁说“跟着我”、多久打扰一次，都由脚本决定。</p>
+<h3>组队与假人之间的消息</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:LeaveParty()</code></td><td>主动离队</td></tr>
+<tr><td><code>self:Broadcast(topic, data)</code> / <code>self:SendTo("包id/假人id", topic, data)</code></td><td>给同包或有依赖关系的 MOD 的假人发消息，对方在下一刻触发 <code>OnBroadcast</code>；<code>data</code> JSON ≤ 1 KiB，每秒 1 条</td></tr>
+</table>
+<h3>存储与计时</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:Save(k, v)</code> / <code>self:Load(k)</code></td><td>假人私有存储，跨重启保留，合计 ≤ 4 KiB</td></tr>
+<tr><td><code>self:SaveShared(k, v)</code> / <code>self:LoadShared(k)</code></td><td>同包所有假人共享，合计 ≤ 16 KiB</td></tr>
+<tr><td><code>self:SavePlayer(player, k, v)</code> / <code>self:LoadPlayer(player, k)</code></td><td>按玩家的包内数据：每人 ≤ 512 字节，每包最多 10,000 人；<code>player</code> 传快照或 <code>uid</code>。只能读到本回调涉及的玩家（事件主体、聊天者、拜访目标）；省略 <code>k</code> 返回整表</td></tr>
+<tr><td><code>self:Rank(board, player, score, {mode = "max"|"sum"|"set"})</code></td><td>排行榜：每包 8 个榜、每榜 1,000 人，满榜挤掉最低分</td></tr>
+<tr><td><code>self:GetRank(board, n)</code> / <code>self:GetRankOf(board, player)</code></td><td>前 n 名（≤ 20）/ 本回调涉及玩家的名次</td></tr>
+<tr><td><code>self:SetTimer(name, 秒, repeating)</code> / <code>self:CancelTimer(name)</code></td><td>到点触发 <code>OnTimer</code>；1～31,536,000 秒</td></tr>
+<tr><td><code>self:After(秒, fn)</code> / <code>self:Every(秒, fn)</code></td><td>闭包计时器，返回计时器名；与 <code>SetTimer</code> 共用每个假人 8 个名额</td></tr>
+</table>
+<h3>查询（不计动作数）</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:GetPlayer(actor)</code> / <code>self:GetOnlinePlayers()</code></td><td>单个 / 全部在线玩家快照（最多 64）</td></tr>
+<tr><td><code>self:FindPlayers{town=, area=, near={x=, y=, r=}, minLevel=, job=, limit=}</code></td><td>在在线玩家里筛选</td></tr>
+<tr><td><code>self:GetNearbyPlayers(radius)</code> / <code>self:Distance(actor)</code></td><td>同区可见玩家（最近 32 个）/ 与可见角色的距离（不可见为 <code>nil</code>）</td></tr>
+<tr><td><code>self:GetParty()</code> / <code>self:GetSquad()</code></td><td>队伍名单 / 本包及有依赖关系的 MOD 里的假人</td></tr>
+<tr><td><code>self:GetStock()</code> / <code>self:GetInventory()</code></td><td>库存剩余与今日已售 / 假人背包与金库（收入只留存、不流通）</td></tr>
+<tr><td><code>self:GetTowns()</code> / <code>self:GetAreas(town)</code> / <code>self:GetAreaInfo(town, area)</code></td><td>当前 PVF 的城镇区域与入场等级 / 区域内真人与假人数量</td></tr>
+<tr><td><code>self:GetWorld()</code></td><td>在线人数、假人数、服务器与频道、服务端时间、各区域人数</td></tr>
+<tr><td><code>self:Random(a, b)</code> / <code>self:Pick(list)</code></td><td>以假人身份为种子的可复现随机数 / 随机挑一项</td></tr>
+<tr><td><code>self:Log(text)</code></td><td>写入“假人运行与日志”，每分钟 ≤ 20 条</td></tr>
+</table>
+<h3>事件注册与聊天指令</h3>
+<table>
+<tr><th>调用</th><th>说明</th></tr>
+<tr><td><code>self:On(name, fn)</code> / <code>self:Off(name)</code></td><td>为回调名（如 <code>"OnChat"</code>）或玩家事件类型（如 <code>"dungeon.cleared"</code>）再注册处理函数。方法回调先执行；需要返回值的回调以方法的返回值为准</td></tr>
+<tr><td><code>self:Command(word, fn)</code></td><td>同区聊天的第一个词等于 <code>word</code> 时调用 <code>fn(self, ctx, 其余词)</code>，同时照常触发 <code>OnChat</code></td></tr>
+</table>
+
+<h2>七、副职业摊位（分解机 / 附魔商店）</h2>
+<pre>"stall": { "kind": "enchant", "fee": 3000, "x": 1600, "y": 235, "open": "start", "autoRepair": true }</pre>
+<ul>
+<li><code>kind</code>：<code>disjoint</code> 分解机（资料 <code>expertJob</code> 为带机器的分解师）或 <code>enchant</code> 附魔商店（带机器的附魔师）。<code>fee</code>：分解机为金币/件，附魔商店为金币/次，上限取当前 PVF（10000）。</li>
+<li><code>open</code>：<code>start</code> 出场后自动摆出；<code>script</code> 只由脚本 <code>OpenStall</code> 摆出。<code>autoRepair</code>：耐久耗尽时用假人金库修理，金库不足会收摊并触发 <code>OnStallRejected{reason="repair-gold"}</code>。</li>
+<li>附魔商店：顾客自带装备、卡片和附魔卷轴上写的材料（背包、金库、共享材料都可扣）；能附的卡片稀有度取假人副职业等级对应的 PVF 资格；每次附魔机器耐久按 PVF 扣 1～3。分解产出、附魔结果都按当前 PVF 规则，脚本不能改。</li>
+<li>摊位费进入假人金库（只留存、不流通）。摆摊时不能组队；<code>GoTo</code>、跨区跟随会先收摊。</li>
+</ul>
+<table>
+<tr><th>调用 / 回调</th><th>说明</th></tr>
+<tr><td><code>self:OpenStall{fee=, x=, y=}</code></td><td>摆摊，缺省取清单值；每 30 秒 1 次</td></tr>
+<tr><td><code>self:SetStallFee(n)</code> / <code>self:CloseStall()</code> / <code>self:RepairStall()</code></td><td>改价（每 10 秒 1 次）/ 收摊 / 用金库修理</td></tr>
+<tr><td><code>self:GetStall()</code></td><td><code>{open, kind, fee, limit, x, y, grade, endurance, maxEndurance, todayServed, todayIncome, totalIncome}</code>，附魔商店另有 <code>level, qualifications</code></td></tr>
+<tr><td><code>OnStallVisit</code></td><td><code>actor, player</code>；返回 <code>false</code> 拒绝，返回 <code>{fee = n}</code> 给这位顾客单独报价</td></tr>
+<tr><td><code>OnStallServed</code></td><td><code>actor, player, kind, items, count, fee, endurance, receipt</code>；附魔商店另有 <code>item</code>（含 <code>slot</code>）、<code>card</code>、<code>cardLevel</code></td></tr>
+<tr><td><code>OnStallRejected</code></td><td><code>actor, reason</code>：gold、endurance、item、repair-gold、closed；附魔商店另有 rarity、equipment、materials</td></tr>
+<tr><td><code>OnStallOpened</code> / <code>OnStallClosed</code> / <code>OnStallEndurance</code></td><td><code>fee, x, y</code> / <code>reason</code> / 耐久首次低于 20%：<code>endurance, maxEndurance</code></td></tr>
+</table>
+
+<h2>八、个人商店（招牌）</h2>
+<pre>"shop": { "name": "艾尔文杂货铺", "open": "start",
+          "items": [ { "stock": "solvent" }, { "stock": "high-crystal", "price": 1500 } ] }</pre>
+<ul>
+<li>商品是资料 <code>stock</code> 里的库存行，数量、补货和限购照常生效；<code>price</code> 缺省取库存行的 <code>price.gold</code>。最多 14 行，店名 CP936 1～40 字节。</li>
+<li>招牌挂在开店时假人站的位置（可写 <code>x</code>/<code>y</code> 另放）。玩家点击招牌打开商店窗口、选数量购买；扣玩家金币、发货、扣库存、假人金库加收入在同一个事务里完成，客户端重发不会重复购买。</li>
+<li>假人换区、拜访、组队或停用时自动收店；不能和副职业摊位同时开。没有 <code>shop</code> 声明的假人也可以直接 <code>OpenShop{name=...}</code>。</li>
+</ul>
+<table>
+<tr><th>调用 / 回调</th><th>说明</th></tr>
+<tr><td><code>self:OpenShop{name=, x=, y=, items=}</code></td><td>开店，缺省取清单；已开店时先收再开</td></tr>
+<tr><td><code>self:SetShopItems(items)</code> / <code>self:SetShopName(name)</code> / <code>self:CloseShop()</code></td><td>改商品（已打开的窗口保留原报价）/ 改店名（立即刷新招牌）/ 收店</td></tr>
+<tr><td><code>self:GetShop()</code></td><td><code>{open, name, x, y, items[{stock, item, price, count}], viewers, todaySold, todayIncome, totalSold, totalIncome}</code></td></tr>
+<tr><td><code>OnShopVisit</code></td><td><code>actor, player</code>；返回 <code>false</code> 拒绝，返回 <code>{prices = {库存ID = 单价}}</code> 给这位顾客单独报价</td></tr>
+<tr><td><code>OnShopSold</code></td><td><code>actor, player, stock, item, count, price, total, receipt</code></td></tr>
+<tr><td><code>OnShopRejected</code></td><td><code>actor, reason</code>：gold、inventory、stock、robot-gold、item、closed、changed</td></tr>
+<tr><td><code>OnShopOpened</code> / <code>OnShopClosed</code> / <code>OnShopEmpty</code></td><td><code>name, x, y</code> / <code>reason</code> / 某行卖完：<code>stock</code></td></tr>
+</table>
+
+<h2>九、交易与赠送</h2>
+<p>交易和赠送只能拿出资料里声明的库存；成交在一个数据库事务里完成，任一步失败整笔回滚。假人收到的物品和金币进入它的背包/金库，只留存、不再流通。</p>
+<table>
+<tr><th>调用 / 回调</th><th>说明</th></tr>
+<tr><td><code>OnTradeRequest</code></td><td>玩家对假人点交易；返回 <code>true</code> 开窗。副本内、已在交易中或背包已满时自动拒绝</td></tr>
+<tr><td><code>self:RequestTrade(actor)</code></td><td>假人主动发起（同区可见；对同一玩家每 60 秒 1 次），玩家同意后触发 <code>OnTradeOpened</code></td></tr>
+<tr><td><code>OnTradeOffer</code> / <code>OnTradeConfirm</code></td><td>玩家改了报价 / 玩家已确认；<code>event.offer{items, gold}</code>。玩家一改报价，假人的确认自动失效</td></tr>
+<tr><td><code>self:TradePut{ {stock=, count=}, ... }</code></td><td>放入库存物品，每笔最多 9 个物品格</td></tr>
+<tr><td><code>self:TradeConfirm()</code> / <code>self:TradeCancel()</code></td><td>确认 / 取消</td></tr>
+<tr><td><code>OnTradeCompleted</code> / <code>OnTradeCancelled</code></td><td>成交（<code>receipt</code>）/ 取消（<code>reason</code>）；窗口 60 秒无动作自动取消</td></tr>
+<tr><td><code>self:Gift(actor, stock, count)</code></td><td>用邮件把库存物品赠送给在线玩家；结果在 <code>OnGiftCompleted</code>（<code>actor, stock, count, receipt</code>）或 <code>OnGiftRejected</code>（含 <code>reason</code>）</td></tr>
+</table>
+
+<h2>十、预算、限额与出错</h2>
+<table>
+<tr><th>项目</th><th>限制</th></tr>
+<tr><td>每次回调</td><td>5 万条指令、50 毫秒、最多 8 个动作</td></tr>
+<tr><td>单个 Lua 环境内存</td><td>4 MiB</td></tr>
+<tr><td>上下文与返回值</td><td>表嵌套 ≤ 8 层、每表 ≤ 256 个键、结果 JSON ≤ 64 KiB</td></tr>
+<tr><td>存储</td><td>私有 4 KiB；同包共享 16 KiB；每玩家 512 字节（每包 10,000 人）；排行榜每包 8 个 × 1,000 人</td></tr>
+<tr><td>计时器</td><td>每假人 8 个</td></tr>
+<tr><td>频率</td><td>Chat 每 2 秒 1 条；GoTo 每 10 秒；SetOutfit 每 30 秒；Broadcast 每秒 1 条；OpenStall 每 30 秒；SetStallFee 每 10 秒；对同一玩家 RequestTrade 每 60 秒；Log 每分钟 20 条；跨区拜访每 10 秒一次</td></tr>
+<tr><td>规模</td><td>每包与全部包合计各最多 500 个假人定义、同时活动最多 500 个；脚本单文件 64 KiB、全部脚本合计 16 MiB（多名假人共用一个文件也按人数计）</td></tr>
+</table>
+<ul>
+<li><b>状态不允许的动作</b>（目标已离开、组队中换区、摊位条件不满足等）只丢弃这个动作，写日志并触发 <code>OnActionRejected{kind, reason}</code>；60 秒内累计 20 次才停用脚本。</li>
+<li><b>参数类型错误、存储或计时器超限、运行错误、超出预算</b>会立即停用脚本：取消本次动作、离开队伍、取消进行中的交易（不扣任何一方）。</li>
+<li><code>restart: "auto"</code>（默认）时，停用后按 30 秒、2 分钟、10 分钟自动重建，1 小时内最多 3 次；<code>Start</code> 收到 <code>ctx.event.restart</code>。<code>self</code> 上的字段会丢失，<code>Save</code>、共享存储、玩家数据、库存和金库保留。</li>
+</ul>
+
+<h2>十一、文本与工具函数 util</h2>
+<table>
+<tr><th>函数</th><th>说明</th></tr>
+<tr><td><code>util.trim(s)</code> / <code>util.split(s, sep, limit)</code> / <code>util.words(s)</code></td><td>去首尾空白 / 按分隔符切分 / 按空白（含全角空格）切分</td></tr>
+<tr><td><code>util.startsWith(s, p)</code> / <code>util.endsWith(s, p)</code> / <code>util.contains(s, p)</code></td><td>前缀 / 后缀 / 包含（普通子串）</td></tr>
+<tr><td><code>util.join(list, sep)</code></td><td>拼接</td></tr>
+<tr><td><code>util.clamp(n, lo, hi)</code> / <code>util.round(n)</code></td><td>夹取 / 四舍五入</td></tr>
+<tr><td><code>util.distance(x1, y1, x2, y2)</code> / <code>util.formatTime(秒)</code></td><td>两点距离 / 形如“3分20秒”的时长</td></tr>
+</table>
+<p class="tip">服务端没有私聊、喇叭、公会、PvP、拍卖行以及玩家之间的交易与邮件接口，相应功能在 Lua API 2.0 中不开放。</p>
+
+<h2>十二、副本出征与事件（Lua API 2.0，兼容 1.1）</h2>
+<p>队长打开选图时，假人可以<b>随队出征</b>：进图后作为助战角色出现（具体准入与关闭记录见下文）。操控方式有两种：<code>"native"</code> 交给队长客户端的精锐 AI 移动、攻击和放技能；<code>"scripted"</code> 由 MOD 的客户端战术脚本每次思考自行决定打谁、放哪个技能、走还是跑、去哪里（第十三节），动作仍由原生执行。服务端脚本在选图时决定去不去、用哪种操控、哪页技能、禁用哪些技能，并对副本事件作出反应。</p>
+<pre>function Hero:SelectCombat(ctx)          -- 队长打开选图时调用
+    self:SetSkillPage(1)                   -- 只在 SelectCombat 内有效
+    self:SetSkillPolicy({ deny = { 64, 70 } })
+    return "native"                        -- 或 return { mode = "native", page = 0, deny = { 64 } }
+end
+
+function Hero:OnDungeonEnter(ctx) self:PartyChat("跟紧我！") end
+function Hero:OnBossKill(ctx) self:PartyChat("拿下首领！") end
+function Hero:OnDungeonExit(ctx)
+    if ctx.event.cleared then self:Save("runs", (self:Load("runs") or 0) + 1) end
+end</pre>
+<ul>
+<li><code>"native"</code>（或 <code>1</code>）与 <code>"scripted"</code>（或 <code>2</code>，2.0）随队出征；<code>"stay"</code>（或 <code>0</code>、出错）留城并收到 <code>OnPartyLeft{reason="dungeon-stay"}</code>。<code>scripted</code> 需要队长客户端也装了这个 MOD 且假人声明了 <code>robots[].combat.source</code>；没有时假人照常由原生 AI 战斗。</li>
+<li>SelectCombat 未实现或返回 nil 时采用 combat.defaultMode（未配置为 stay），显式 return "stay" 优先。整个 combat 省略时取资料当前页；combat 存在而 page 省略时为 0。</li>
+<li>技能页与禁用表优先级：返回表 &gt; <code>SetSkillPage</code>/<code>SetSkillPolicy</code> &gt; 清单 <code>robots[].combat</code> 的 <code>page</code>/<code>deny</code> &gt; 资料当前页。禁用表填技能 ID，原生只用前 30 个。</li>
+<li>一次最多 3 名假人随队；出征的假人从城镇名单和画面消失，但仍算在队里（<code>ctx.inParty</code> 为 true），回城后出现在队长身边并自动归队（<code>OnPartyJoined{reason="dungeon-return"}</code>）。</li>
+<li>所有副本都带假人；某个副本带假人出错（战斗数据构建失败，或进图后还没有击杀就断线）后服务器自动关闭这个副本的假人，之后假人在这个副本收到 <code>OnBattleUnavailable</code>，在城镇等候（服主在服务端停止时用 <code>--robot-dungeons</code> 查看、<code>--robot-dungeons --clear &lt;副本ID|all&gt;</code> 重新开放）。原生开启精锐伙伴的频道（希洛克/奥兹玛向导与团本、黑色炼狱）不带假人。</li>
+<li>打开选图时服务器先把假人发给客户端的伙伴模块；客户端没有回应（模块未就绪、已停用或已失效）时本次假人留城，<code>reason</code> 会说明原因。</li>
+<li>假人先占助战位置；随队假人不满 3 名时，玩家在助战面板保存的精锐按顺序补满剩下的位置（假人 + 精锐一起进图），玩家的精锐选择不变；假人不分掉落、不拿经验、不耗疲劳。</li>
+</ul>
+<table>
+<tr><th>回调</th><th>时机</th><th><code>ctx.event</code></th></tr>
+<tr><td><code>OnDungeonEnter</code></td><td>进入副本</td><td><code>dungeon{id, quest, difficulty, room, layer, rooms, kills, cleared, elapsed}</code>、<code>party</code></td></tr>
+<tr><td><code>OnRoomEnter</code></td><td>房间加载完成</td><td><code>room{index, layer, x, y}</code>、<code>firstVisit</code></td></tr>
+<tr><td><code>OnMonsterKill</code></td><td>有效击杀（每个房间最多 8 次，首领不计入）</td><td><code>monster{id, key, isBoss}</code>、<code>roomKills</code>、<code>kills</code></td></tr>
+<tr><td><code>OnBossKill</code> / <code>OnRoomClear</code></td><td>击杀首领 / 房间清空</td><td><code>monster, kills</code> / <code>room, kills</code></td></tr>
+<tr><td><code>OnDungeonClear</code></td><td>通关</td><td><code>elapsed</code>（秒）、<code>kills</code></td></tr>
+<tr><td><code>OnLeaderDead</code> / <code>OnLeaderRevive</code></td><td>队长死亡 / 复活（同一次只通知一次）</td><td><code>actor, generation</code></td></tr>
+<tr><td><code>CombatUpdate</code></td><td>副本内每秒 1 次</td><td><code>deltaTime = 1</code>、<code>elapsed</code></td></tr>
+<tr><td><code>OnDungeonExit</code></td><td>离开副本</td><td><code>reason</code>：<code>clear</code> / <code>leave</code> / <code>disconnect</code>；<code>cleared, elapsed, kills</code></td></tr>
+</table>
+<table>
+<tr><th>接口</th><th>说明</th></tr>
+<tr><td><code>self:SetSkillPage(0|1)</code> / <code>self:SetSkillPolicy{deny={…}}</code></td><td>出战技能页 / 禁用技能，只在 <code>SelectCombat</code> 内生效，进图后不能再改</td></tr>
+<tr><td><code>self:InDungeon()</code> / <code>self:GetDungeon()</code> / <code>self:GetCombat()</code></td><td>是否在副本中 / 副本快照 / <code>{mode, page, deny, phase}</code>（不计动作数）</td></tr>
+<tr><td><code>self:PartyChat</code> / <code>self:Chat</code></td><td>副本里只有队长听得到，限速同城镇</td></tr>
+<tr><td><code>OnChat</code></td><td>队长在副本里说话时触发，<code>ctx.event.inDungeon=true</code>；客户端在副本里的普通聊天 <code>mode</code> 为 2，队伍聊天为 4（城镇队伍已解散，回显为 2）；<code>Command</code> 指令同样可用</td></tr>
+<tr><td><code>self:SendTactics(文字)</code></td><td>把 1～256 UTF-8 字节、不含控制字符的文字交给本假人在队长客户端里的战术脚本，下一次思考时出现在 <code>ctx.messages</code>；只在 <code>scripted</code> 出征的副本里、队长在本机游玩时可用，否则 <code>OnActionRejected{kind="tactics-message"}</code>（用法见第十三节“口令”）</td></tr>
+</table>
+<p>出征期间 <code>MoveTo</code>/<code>Follow</code>/<code>Idle</code>/<code>Wander</code>/<code>Face</code>/<code>Emote</code> 被忽略（移动由原生 AI 负责），<code>GoTo</code>、拜访/护送、<code>ReturnHome</code>、交易请求、开摊/开店被拒绝（<code>OnActionRejected</code>）；<code>LeaveParty</code> 表示回城后不再归队。离线检查 <code>--check-robot-mods</code> 会空跑一次 <code>SelectCombat</code> 并打印解析出的模式、技能页与禁用表。</p>
+<p class="tip">服务端看不到假人的血量、位置、冷却和伤害，所以服务端脚本没有这些数据；要在某一刻释放某个技能、锁定某个敌人，用第十三节的客户端战术脚本。</p>
+<h2>十三、客户端战术：自行操控（Lua API 2.0，scripted）</h2>
+<p><code>SelectCombat</code> 返回 <code>"scripted"</code> 的假人进图后仍是原生助战角色，但每次思考由清单 <code>robots[].combat.source</code> 指定的<b>战术脚本</b>决定：锁定哪个敌人、放哪个技能槽、走还是跑、往目标/队长/原地去。脚本在<b>队长的客户端</b>里运行（登录器应用 MOD 时把战术脚本打包进客户端），所以看得到房间里的敌人和坐标；技能动作、冷却、MP、伤害、受击和死亡全部由游戏原生执行，脚本不能改血量或伤害。</p>
+<pre>-- tactics.lua（mod.json："combat": { "defaultMode": "scripted", "source": "tactics.lua" }）
+local T = { tacticsApi = 2, thinkInterval = 300 }   -- 思考间隔 100～2000 毫秒
+
+function T:Start(ctx) ctx.memory.casts = 0 end      -- 本场副本第一次思考前一次
+
+function T:Think(ctx)
+    local enemy = ctx.target or ctx.enemies[1]       -- enemies 按距离从近到远
+    if not enemy then return { dest = "leader", move = "walk" } end
+    for _, skill in ipairs(ctx.me.skills) do         -- 有按键的技能槽 0..13
+        if skill.key and enemy.distance &lt; 450 and self:Ready(skill.id) then
+            return { target = enemy, action = { skill = skill.id }, dest = "target" }
+        end
+    end
+    return { target = enemy, action = "attack", dest = "target", move = "run" }
+end
+
+return T                                             -- 返回 nil 的那次思考交回原生 AI</pre>
+<table>
+<tr><th>ctx 字段</th><th>内容</th></tr>
+<tr><td><code>slot</code> / <code>name</code> / <code>time</code> / <code>dt</code></td><td>出征位置 1～3、假人名字、本场副本开始以来的毫秒数、距上次思考的毫秒数</td></tr>
+<tr><td><code>dungeon</code> / <code>room</code></td><td>当前副本 ID / 当前房间 <code>{x, y}</code>（副本地图里的格子坐标）；读不到时为 nil</td></tr>
+<tr><td><code>me</code></td><td><code>{x, y, z, hp, maxHp, mp, maxMp, skills, awakenings, state, key, keyStep}</code>；<code>skills</code> 是技能栏里的全部技能 <code>{slot, id, key, awakening}</code>，<code>slot</code> 0～11 对应按键 a s d f g h q w e r t y，12/13 为一觉/二觉（<code>awaken1</code>/<code>awaken2</code>），14 起没有按键（<code>key</code> 为 nil），<code>awakening</code> 是觉醒技能的阶段 1～3；<code>awakenings[阶段]</code> 是学会的一觉/二觉/三觉技能 ID（三觉原生不在技能栏）；<code>state</code> 是原生角色状态码（0 为站立或行走，其余随客户端版本，调试用）；<code>key</code>/<code>keyStep</code> 是正在执行的按键名和它的第几步（从 0 起），没有在执行时为 nil</td></tr>
+<tr><td><code>leader</code></td><td>队长 <code>{x, y, z, hp, maxHp, mp, maxMp, isLeader}</code>；可以直接作为决策的 <code>target</code></td></tr>
+<tr><td><code>enemies</code> / <code>target</code></td><td>房间里可攻击的敌人，按与自己的距离从近到远：<code>{handle, id, x, y, z, hp, maxHp, mp, maxMp, isBoss, distance, isTarget}</code>；<code>isBoss</code> 是客户端原生的首领判定（与首领血条相同）；<code>target</code> 是原生 AI 当前锁定的敌人（没有时为 nil）</td></tr>
+<tr><td><code>native</code></td><td>原生行为树这一次的选择 <code>{action}</code>（按键名）</td></tr>
+<tr><td><code>memory</code> / <code>team</code> / <code>config</code></td><td>本假人本场副本的表 / 同一 MOD 的假人共用的表 / 清单 <code>robots[].config</code></td></tr>
+<tr><td><code>last</code></td><td>上次决策没生效的原因（例如技能没学会）</td></tr>
+<tr><td><code>messages</code></td><td>服务端脚本 <code>self:SendTactics</code> 发来、上次思考以来收到的文字（先到在前，最多 8 条）；没有时为 nil</td></tr>
+</table>
+<table>
+<tr><th>决策字段</th><th>取值</th></tr>
+<tr><td><code>action</code></td><td>按键名 <code>"a"</code>…<code>"y"</code>、<code>"attack"</code>（普攻连段）、<code>"backstep"</code>、<code>"awaken1"</code>/<code>"awaken2"</code>、<code>"item"</code>、<code>"none"</code>；或 <code>{skill = 技能ID}</code>（任意学会的技能：不在按键槽里的先放到觉醒键上，一觉放 12 号槽、其他放 13 号槽，被替换的技能下次用到时同样换回）；<code>{skill = 技能ID, key = 按键名}</code> 先把技能换到指定按键（<code>"a"</code>…<code>"y"</code>、<code>"awaken1"</code>/<code>"awaken2"</code>）再按，原来在那个键上的技能换到它原来的位置。冷却、MP 不够或硬直中时游戏不会放出</td></tr>
+<tr><td><code>target</code></td><td><code>ctx.enemies</code> 里的敌人（或其 <code>handle</code>），由原生接口锁定；或 <code>ctx.leader</code> / <code>"leader"</code>：把队长当作临时目标（例如没有敌人时放攻击型技能），之后的决策不再指定队长或返回 nil 时自动清掉</td></tr>
+<tr><td><code>move</code> / <code>dest</code></td><td><code>"walk"</code>/<code>"run"</code>；<code>"target"</code>/<code>"leader"</code>/<code>"stay"</code></td></tr>
+<tr><td><code>hold</code></td><td>这次决策至少保持的毫秒数（≤5000），期间不再调用 Think，也不会放新的动作</td></tr>
+<tr><td><code>events</code></td><td>默认 false：脚本接管期间屏蔽原生的事件反应（后跳、自动觉醒、复活后增益）；设为 true 保留</td></tr>
+</table>
+<ul>
+<li>方法：<code>self:Ready(技能ID)</code> 判断学会的技能现在能不能放（按键槽里的用原生“技能槽冷却”条件，其余用同一条件对技能本身的判断）；<code>self:SkillOn(技能ID)</code> 用原生 AI 条件 <code>[check skill on]</code> 判断这个技能（或它加上的增益）是否还在生效，读不到时返回 nil，常用于“增益掉了就补”；<code>self:Note(文字)</code> 写一条说明，下次思考在 <code>ctx.last</code> 里看到；与上一句不同的说明还会写进登录器日志 <code>[假人战术] 位置N 说明：…</code>（每 0.5 秒读一次，期间换了几句会注明漏记几句），调试时可把 <code>ctx.me.state</code>、<code>ctx.me.key</code> 一起写进去。</li>
+<li>三次觉醒与关联的觉醒共享冷却（PVF 技能说明：“若关联的技能还在冷却中，则无法使用三次觉醒技能”）：关联技能冷却时按三觉不会放出，<code>self:Ready(三觉)</code> 却仍为真，脚本要同时看关联技能（例如圣职者三觉关联一觉时看 <code>self:Ready(ctx.me.awakenings[1])</code>）。没有敌人时也可以 <code>target = ctx.leader</code> 并 <code>dest = "target"</code>，假人朝队长的方向放（打不到队长；r13d 实机放出）。</li>
+<li>HP/MP（<code>hp</code>、<code>maxHp</code>、<code>mp</code>、<code>maxMp</code>）与 <code>isBoss</code> 都由客户端原生接口只读获取；某类对象读不到时为 nil，先判断再用。首领房放觉醒：遍历 <code>ctx.enemies</code> 找 <code>isBoss</code> 的敌人，进了技能范围就按 <code>me.awakenings[3]</code>、<code>[2]</code>、<code>[1]</code> 的顺序对它放冷却好的觉醒。</li>
+<li>机制档案写在战术脚本里：要集火、不要追打的怪物等写成脚本里的表（例如 <code>T.mechanics = { focus = { [怪物ID] = true }, ignore = { ... } }</code>），在 <code>Think</code> 里按 <code>enemies[].id</code> 使用，不另设数据 MOD；写法见《脚本 MOD 示例与模板》第六节。怪物 ID 看登录器日志：有战术脚本的假人进图后，每个房间记一行 <code>[假人战术] 副本 86 房间 (1,0) 附近敌人ID：61002 61003 61099(首领)</code>（每房最多 24 种，见到新怪物时更新）；每名假人进图后另记一行 <code>[假人战术] 位置1 技能槽：a=… s=… 一觉=…；已学觉醒：一觉 …、三觉 …</code>，增益技能 ID 从这里找。</li>
+<li>假人的技能演出不会把你的角色藏起来（r13f 起）：有些技能的过场演出（例如圣职者三觉关联 [圣光天启] 时）原生只在施放者本机把施放者以外的对象隐藏几秒，假人由队长客户端操控，原本会在你的屏幕上把你的角色藏起来；现在认定为假人的演出后，直到假人离开这个技能状态，每帧把新被隐藏的对象（队友、宠物、怪物、传送门、演出期间新出现的对象）立即恢复显示，演出停用的地图物件（较高的建筑等）与传送门特效重新启用，背景保持演出前的亮度与透明度（r13f～r13i），技能动作、伤害和增益照常，登录器日志记 <code>[假人战术] 位置N 的技能演出隐藏的 … 个对象已恢复显示</code>、<code>[假人战术] 假人的技能演出调暗了背景，已恢复</code> 与 <code>[假人战术] 假人的技能演出隐藏了地图物件与传送门，已恢复</code>。</li>
+<li>坐标是房间坐标（x 横向、y 纵深、z 高度），<code>distance</code> 是平面距离。敌人状态（霸体、倒地等）暂不提供；脚本不能改血量或伤害。</li>
+<li>预算：脚本每次思考 4 万条指令、16 毫秒（读取房间数据的时间不计入），每个 MOD 一个 Lua 状态、16 MiB 内存；不注入服务端 Chat / Save / util；沙箱限制与服务端相同（没有文件、进程、<code>load</code>、<code>pcall</code>、元表）。出错或超时写入登录器日志；10 秒错误窗口内累计 3 次，这名假人本场改回原生 AI，下一次进图重新加载。</li>
+<li>队长客户端没有这个 MOD、战术脚本里没有该假人的名字、或客户端伙伴模块版本不符时，假人照常由原生 AI 战斗。两个 MOD 里同名的假人只有先出现的那个使用战术脚本。</li>
+<li>口令：服务端脚本在 <code>OnChat</code>（<code>ctx.event.inDungeon=true</code>）里听到队长说的话，用 <code>self:SendTactics("awaken 3")</code> 之类转给战术脚本；战术脚本在 <code>ctx.messages</code> 里读到后决定怎么放（例如按 <code>me.awakenings[3]</code> 放三觉：有敌人就锁定它 <code>dest = "target"</code> 跑过去按，没有敌人把 <code>ctx.leader</code> 当作临时目标；平时返回 nil 交给原生 AI）。消息只交给发送者自己的战术脚本，10 秒内没被读到或积压超过 8 条时丢弃最旧的；收到时登录器日志记一行 <code>[假人战术] 位置N 战术脚本收到服务端消息 1 条（本场共 N 条）。</code></li>
+</ul>
+<h2>十四、联网 AI（Lua API 3.0，apiVersion 6）</h2>
+<p>网络是唯一收紧的能力：Lua 里没有 socket、HTTP 或任意地址，脚本只能请本包在清单里声明的那一个模型服务回答问题。清单写 <code>"apiVersion": 6</code>，在 <code>server</code> 里声明 <code>"ai": {"provider": {"kind": "openai-chat", "baseUrl": "https://api.deepseek.com", "model": "deepseek-chat", "maxOutputTokens": 400, "temperature": 0.6}, "system": "prompts/guide.txt"}</code>，并在 <code>permissions</code> 写 <code>["ai"]</code>。</p>
+<ul>
+<li><code>kind</code>：<code>openai-chat</code> 为 OpenAI 兼容 Chat Completions（DeepSeek、通义千问兼容模式、Kimi、智谱、火山方舟、OpenAI 及本机 Ollama、LM Studio 等），<code>anthropic-messages</code> 为 Claude。<code>baseUrl</code>：远端必须 https，只有 127.0.0.1、::1、localhost 可以用 http，不能带账号、查询或片段。<code>model</code> 1～128 字；<code>maxOutputTokens</code> 16～8192（默认 400）；<code>temperature</code> 可选 0～2（Claude 最高按 1 发送）。<code>system</code> 是包内 UTF-8 <code>.txt</code>（≤8 KiB），写人设与回答范围。</li>
+<li><b>API Key 不写进 MOD</b>：MOD 会分享给别人，Key 是每位使用者自己的。使用者在登录器“脚本 MOD”的齿轮里勾选“允许联网 AI”并填写自己的 API Key 后应用；Key 由 Windows 按当前用户加密、只保存在本机客户端，换电脑或换 Windows 账户需要重新填写，日志和 Lua 都拿不到。本机回环地址的服务（如 Ollama）可以不填 Key。</li>
+<li><b>使用者自定义服务</b>：齿轮里的“模型服务”可保留 MOD 自带的，也可选“自定义”填写任何兼容 OpenAI 接口的服务地址（<code>/chat/completions</code> 之前的部分；弹窗提供常见服务的地址）和模型名，此时 <code>AskAI</code> 的 <code>model</code> 选项被忽略。保存的 Key 只发给填写时选中的服务主机，换主机或 MOD 更新改了默认地址都要重新填写。</li>
+<li>授权默认不勾，包内容变化后需重新勾选（已保存的 Key 保留）；不勾时包照常运行，<code>AskAI</code> 回 <code>not-permitted</code>。</li>
+</ul>
+<table>
+<tr><th>调用/回调</th><th>说明</th></tr>
+<tr><td><code>id = self:AskAI(选项或问题 [, function(self, ctx) … end])</code></td><td>请模型回答，返回请求号；下一 tick 起由 <code>OnAIReply</code>（给了函数时只调用该函数）收到结果，任何失败也以 <code>ok=false</code> 回调。选项：<code>prompt</code>（必填）、<code>model</code>（可选，本次改用同一服务的另一个模型，如 <code>deepseek-reasoner</code>；使用者自定义服务时忽略）、<code>conversation</code>（≤64 字的键，如玩家 <code>uid</code>；宿主按假人在内存里保存最近 8 轮、30 分钟内的问答）、<code>system</code>（追加系统提示 ≤2000 字）、<code>context</code>（附带的事实，纯数据表，JSON ≤4 KiB）、<code>maxReply</code>（回复字数上限，默认且最大为 <code>ai-gateway.json</code> 的设置，默认 600）、<code>tag</code>（纯数据 ≤1 KiB，原样带回）、<code>tools</code>（交给模型挑选的工具，见下）</td></tr>
+<tr><td><code>OnAIReply(ctx)</code></td><td><code>ctx.event = {id, ok, text, raw, calls, error, message, status, model, usage{input, output}, elapsedMs, conversation, tag}</code>；<code>calls</code> 只在模型调用了工具时出现；<code>model</code> 是服务实际回答所用的模型；<code>text</code> 已去掉 Markdown 标记、推理段和客户端不能显示的字符并按 <code>maxReply</code> 截断，<code>raw</code> 只去掉推理段与控制字符（最多 4000 字），适合自行解析</td></tr>
+<tr><td><code>self:AIForget(conversation)</code></td><td>清除一个会话；不给键时清除本假人全部会话</td></tr>
+<tr><td><code>self:GetAIStatus()</code> / <code>ctx.ai</code></td><td><code>{enabled, permitted, ready, keySaved, problem, provider = {host, model, kind, custom}, inFlight, budget = {minuteLeft, requestsLeft, tokensLeft}}</code>；<code>provider</code> 是实际使用的服务（<code>custom</code> 表示使用者换成了自己的）；<code>ready</code> 为 true 才能提问，不能提问时 <code>problem</code> 是可以直接说给玩家听的原因</td></tr>
+<tr><td><code>self:ChatLong(文字, {maxLines = 3, lineBytes = 160, party = false})</code></td><td>宿主去掉客户端不能显示的字符，在句读处切成每行 ≤ <code>lineBytes</code> 字节（CP936，40～255）、最多 <code>maxLines</code>（1～6）行，超出时最后一行以“…”结尾；照常每 2 秒一行，积压最多 8 行</td></tr>
+<tr><td><code>self:NotifyLong(actor, 文字, {maxLines = 3})</code></td><td>系统提示版：每条 ≤200 字节，最多 <code>maxLines</code> 条，立即发给该在线玩家</td></tr>
+</table>
+<table>
+<tr><th>error</th><th>含义</th></tr>
+<tr><td><code>disabled</code></td><td><code>ai-gateway.json</code> 的总开关关闭了所有 MOD 的联网 AI，或该文件无效（<code>message</code> 说明原因）</td></tr>
+<tr><td><code>not-permitted</code></td><td>使用者没有在齿轮里为本 MOD 勾选“允许联网 AI”</td></tr>
+<tr><td><code>no-key</code></td><td>远端服务还没有填写 API Key（包括已保存的 Key 属于另一个服务主机），或已保存的 Key 无法在本机解密（换了电脑或 Windows 账户）；<code>message</code> 写明该怎么做</td></tr>
+<tr><td><code>invalid</code></td><td>参数不合规：<code>prompt</code> 为空或过长、<code>context</code>/<code>tag</code> 过大、<code>model</code>/<code>conversation</code>/<code>maxReply</code>/<code>tools</code> 不合规</td></tr>
+<tr><td><code>busy</code> / <code>budget</code></td><td>本假人已有问题在等待回答或全服同时请求已满 / 达到每分钟、每天的次数或 token 上限</td></tr>
+<tr><td><code>timeout</code> / <code>http</code> / <code>network</code></td><td>模型服务超时 / 返回错误（<code>status</code> 为 HTTP 状态码，401/403 多为 Key 不对或余额不足，网关不跟随跳转）/ 连接失败或目标解析到本机、局域网地址被拒绝</td></tr>
+<tr><td><code>refused</code> / <code>invalid-response</code></td><td>模型拒绝回答 / 回复无法解析，或既没有文字也没有可用的工具调用（<code>message</code> 说明原因）</td></tr>
+</table>
+<ul>
+<li>发给模型的内容：包的 <code>system</code> 文件 + <code>AskAI</code> 的 <code>system</code> + 宿主的服务器规则（扮演角色与名字、只能用文字回答、不能声称执行游戏操作、不确定就说不确定、纯文本、字数上限）+ <code>context</code> 事实，之后是会话历史和本次问题。在线玩家的名字默认在发出前换成“玩家A/玩家B”，回复里的代号在本机换回真名；账号、角色 ID 等不会自动附带。</li>
+<li>回复只是文字或工具调用：要按 AI 的建议行动，脚本必须自己检查、确认，再调用已有接口，内核照常校验。AI 不可用时应有本地兜底（例如关键词问答）。</li>
+<li><b>工具调用</b>：<code>AskAI</code> 带 <code>tools = { {name, description, parameters}, … }</code>（最多 16 个；<code>name</code> 为字母、数字、下划线或连字符，<code>parameters</code> 是 JSON Schema 对象，≤8 KiB，属性里的数组元素写到 <code>items = {type = "string"}</code> 为止），模型可以“调用”其中一个来提出请求；调用出现在 <code>ctx.event.calls = { {id, name, args}, … }</code>（最多 8 个，只保留本次提供的工具且参数是 JSON 对象的），<b>宿主不执行任何东西</b>。参数可能缺项或超范围，脚本自己检查；花金币、动物品、改摊位商店的指令建议先复述给玩家，等他回复“确认”再执行。给了工具时，宿主规则改为“可以调用工具提出请求，游戏会先确认再执行”。会话里工具调用以文字记入历史，不需要回传结果。需要模型服务支持工具调用（DeepSeek、通义千问、Kimi、智谱、豆包、OpenAI、Claude 等），不支持时多为 <code>http</code> 400。示例：冒险向导的口头指令（《示例与模板》第七节）。</li>
+<li>所有 MOD 共用的本机设置在 <code>Server/config/ai-gateway.json</code>（里面没有服务地址或 Key；没有这个文件时按默认开启，改完重启服务端）：<code>enabled</code>（默认 true，改为 false 一键关闭）、<code>proxy</code>（<code>none</code> 直连、<code>system</code> 系统代理或不带账号的 http/https/socks 代理）、<code>budgets</code>（全服合计：默认并发 4、每假人在途 1、每分钟 30 次、每天 2000 次与 40 万 token、超时 30 秒、问题 6000 字、回复 600 字、会话 8 轮 30 分钟）、<code>privacy</code>（玩家名代号、默认不记正文，任何时候都不记 Key）。文件无效时服务端照常启动，所有 MOD 按 <code>disabled</code> 处理。</li>
+<li>出口限制：每个 MOD 只能连它声明的地址（或配置的代理），不跟随跳转；远端地址解析到本机、局域网或链路本地地址时拒绝连接；请求与回复都有大小上限。</li>
+<li>离线检查使用本机真实的授权、Key 与 <code>ai-gateway.json</code>：模拟步骤给 <code>OnChat</code> 发问题、再 <code>wait</code> 一两秒即可看到 <code>OnAIReply</code>；<code>ChatLong</code> 会打印 <code>ChatLong 分行：…</code>。示例见《示例与模板》第七节 robot-guide。</li>
+</ul>

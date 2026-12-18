@@ -1,0 +1,73 @@
+{
+  "domain": "quest_adventure",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 876,
+      "name_en": "ENUM_CMDPACKET_REQ_OPEN_HIDDEN_QUEST",
+      "logical_len": "28",
+      "wire_layout": "U32(questId) + I32(resource+0x3b4) + I32(resource+0x3c4) + I32(client lookup keyed by resource+0x3c4, default 0) + I32(resource+0x3b8) + I32(resource+0x3bc) + I32(optional current client context, default 0)",
+      "client_rvas": [
+        "0x3ebc120"
+      ],
+      "crypto_slot": 8,
+      "block_size": 8,
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "notes": "已观察 Q21304 和 Q21321。进城时的 Q21321 请求解码为 21321,-1,-1,0,-1,-1,0（28 字节）。两项均核对已登记的任务资源、前置和账号完成事实，附带字段不作授权。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B RVAs 0x3ebc347–0x3ebc3f4; frames-current.jsonl",
+      "server_handler": "Client110QuestsCommerceModule.QuestHandler"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 876,
+      "name_en": "ENUM_CMDPACKET_REQ_OPEN_HIDDEN_QUEST",
+      "logical_len": "5 success / 7 failure",
+      "wire_layout": "U8(1) + U32(questId) or U8(0) + U16(dispatchError) + U32(questId)",
+      "client_rvas": [
+        "0x3f5f5f0"
+      ],
+      "crypto_slot": 8,
+      "block_size": 8,
+      "notes": "处理器无论成败都读取 U32 questId 停止等待。错误码 18、282、352 有提示分支。Q21304 和 Q21321 成功时先发 ACK876，随后以 N810 通知开启。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B RVAs 0x3f5f5f0–0x3f5f693, 0x3ebb600, 0x5a22930; existing Class1 ACK outer framing",
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.QuestHandler"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 810,
+      "name_en": "ENUM_NOTIPACKET_OPEN_HIDDEN_QUEST",
+      "logical_len": "4 + 4*N",
+      "wire_layout": "U32(count) + U32(questId)[count]",
+      "client_rvas": [
+        "0x3fe2210",
+        "0x3c2e6a0"
+      ],
+      "crypto_slot": 12,
+      "block_size": 16,
+      "notes": "逐条把任务号交给客户端隐藏任务状态处理器。Q21304 和 Q21321 首次接取先 ACK876 后 N810；已抑制的重复接取不再投影 N810。重登按实际活动任务和匹配的资源摘要恢复 N810。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B RVAs 0x3fe2210–0x3fe2257, 0x3c2e6a0",
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1638,
+      "name_en": "ENUM_NOTIPACKET_HIDDEN_QUEST_TRIGGER",
+      "logical_len": "16",
+      "wire_layout": "16-byte payload (fields unverified)",
+      "client_rvas": [
+        "0x3fdc8d0"
+      ],
+      "crypto_slot": 0,
+      "block_size": 16,
+      "notes": "客户端整块读入16字节后调用 QuestManager 内部 trigger=5。当前没有证据要求将其作为 C876 后置通知。",
+      "verified_source": "DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B RVAs 0x3fdc8d0–0x3fdc908"
+    }
+  ]
+}

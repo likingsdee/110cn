@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Serve100.Host/Serve100.Host.csproj" />
+  <Project Path="src/Serve100.Protocol/Serve100.Protocol.csproj" />
+  <Project Path="src/Serve100.Game/Serve100.Game.csproj" />
+  <Project Path="src/Serve100.Infrastructure/Serve100.Infrastructure.csproj" />
+  <Project Path="tests/Serve100.Tests/Serve100.Tests.csproj" />
+</Solution>

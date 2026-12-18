@@ -1,0 +1,15 @@
+{
+  "domain": "quest_adventure",
+  "flows": [
+    {
+      "flow_id": "client110_feedback_20261209_7_fixes",
+      "domain": "quest_adventure",
+      "title": "2026-12-09 110CN 玩家反馈 7 项服务端修复（蓝调三层Boss/战令助力锁泄漏/神秘猫咪2514/布告栏15/假面骑士618-619/中央驻地亚贝罗144/金库2 15级扩容）",
+      "sequence_summary": "1) R10 蓝调(100003401/Q21234): (0,0) Boss房存在三段式 layered 切换 100009837(基础过场) -> 100009843(CinematicInterlude 甲板一阶段) -> 100009841(CinematicLayer 飞天二阶段真 Boss 109016098 Type3)，接入 LocalWisdomStory.SolidarisBirdieSequence 后，100009843 不提前结算，100009841 击杀巴蒂正常通关并完成 [clear map] 100009841（缓存升 110v16）。2) R8 战令助力(C1772 mode=0/1): PrepareClient110AttendanceEventsAsync 变更 Premium.BattlePass 时未传 allowBattlePassUpdate 导致 LocalAssets.Validation 抛异常，且异常发生在 PrepareGameplayChangeCore try 块之前而外层 coreStarted=true 跳过了 DisposeFailedLocalWrite，造成 local_entry_accounts 行锁泄漏触发二次点击 4000ms 锁等待超时弹窗 AttendanceEventsPrepare；现新增 allowBattlePassUpdate、改用 ReadCommitted 并为全库 sharedWrite 异常增加兜底释放。3) R6 神秘猫咪(Q8709): 启用活动 2514(AlwaysOpenEndgameEventIds + LocalServerActivities.Client110Extra)，并为 [exit town] 0 且带导航落点的 400001081(Town 107/0 异次元遗迹)补建赛丽亚房动态入口路由。4) R7 超时空隐藏的混沌(Q8662): ResolveClient110NpcRangeTarget 补充 15=>(39,0) 赫顿玛尔布告栏(838,156)（缓存升 110v12）。5) R12 超时空最后防线(Q8665): TownRouteCatalog.NpcMoves/Erica 接入假面骑士 618(Town 38/0) <-> 619(Town 55/0) 双向传送（进入要求 Lv>=90 且进行中任务 8665..8669，返回常开）。6) R14 副职业分解机升级(C240): 110CN 西海岸中央驻地 WestCoastAllianceCamp/WestCoast.map 文件尾 [NPC] 缺 [/NPC] 闭合标签，且 CommerceScenes.HasNpc 漏传 relaxedQuestGates:_isClient110 导致跳过 Q3156 的角色被拒；现 110CN 支持 EOF 闭合 [NPC] 且 CommerceScenes 透传 _isClient110。7) R13 金库 2(List=0x31) 15级商城扩容: 接入 SKU 106378..106392 / 模板 10333160..10333174（8/24->40->56..->264），持久化至 local_entry_characters.extended_cargo_capacity（FormatVersion 14），并放宽 local_item_assets/local_weapon_assets location=49 槽位 CHECK 为 0..263，购买成功后下发 N13(list=0x31)。",
+      "pitfalls": "1) PrepareGameplayChangeCore 在进入 try 前有大量业务校验，凡传入 sharedWrite 的存储方法在任何校验失败时都必须释放事务锁，绝不可依赖 coreStarted 跳过释放；2) 110CN 地图（如 WestCoastAllianceCamp/WestCoast.map）存在末尾 [NPC] 块无 [/NPC] 的真实数据，仅可在 isClient110 且后续直到 EOF 无其他 [tag] 时放行；3) 扩充金库 2 容量时必须同步放宽 MySQL location=49 的 slot CHECK(0..7 -> 0..263)，否则扩充后放入第 8 格以上会触发 MySQL 3819 约束失败；4) 部署云服时需按 FormatVersion 14 执行停服维护升库。",
+      "related_opcodes": ["C36", "C39", "C45", "C46", "C102", "C156", "C240", "C1772", "N13", "N108", "ACK240", "ACK1772"],
+      "related_rvas": ["0x3fdda00"],
+      "verified_source": "110CN Script.pvf (100003401.dgn/100009841.map/WestCoastAllianceCamp/WestCoast.map/618_fiendwar_upgrade.npc/chn_Weekdungeon_SeriaRoom_cat.npc/etc/(r)cerashop.etc) + 云服 events.jsonl (37fcebf6 13:26:47..13:27:41) + LocalWisdomStory/LocalCashCargo/MySqlStateStore/TownRouteCatalog/TownNpcPlacements"
+    }
+  ]
+}

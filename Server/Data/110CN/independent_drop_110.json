@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "profile": "client110",
+  "description": "Server-side 110-cap independent dungeon drop pools supplementing the empty 0-byte client etc/independentdrop.lst. Item IDs are initial configurable server placeholders until bound to a live 110CN PVF stackable/equipment catalog.",
+  "pools": [
+    {
+      "poolId": 110001,
+      "code": "normal_110_materials",
+      "name": "110级普通地下城基础材料池",
+      "minDungeonLevel": 100,
+      "maxDungeonLevel": 110,
+      "rollCount": 2,
+      "entries": [
+        {
+          "itemId": 100400001,
+          "name": "金绿柱石",
+          "category": "material",
+          "weight": 4500,
+          "minCount": 2,
+          "maxCount": 6,
+          "accountBound": false
+        },
+        {
+          "itemId": 100400002,
+          "name": "炉岩核",
+          "category": "material",
+          "weight": 4000,
+          "minCount": 4,
+          "maxCount": 12,
+          "accountBound": false
+        },
+        {
+          "itemId": 100400003,
+          "name": "史诗灵魂",
+          "category": "soul",
+          "weight": 1500,
+          "minCount": 1,
+          "maxCount": 1,
+          "accountBound": true
+        }
+      ]
+    },
+    {
+      "poolId": 110002,
+      "code": "advanced_110_epic_105",
+      "name": "110级高级地下城105史诗与成长材料池",
+      "minDungeonLevel": 105,
+      "maxDungeonLevel": 110,
+      "rollCount": 1,
+      "entries": [
+        {
+          "itemId": 100400001,
+          "name": "金绿柱石",
+          "category": "material",
+          "weight": 5000,
+          "minCount": 6,
+          "maxCount": 15,
+          "accountBound": false
+        },
+        {
+          "itemId": 100400003,
+          "name": "史诗灵魂",
+          "category": "soul",
+          "weight": 2000,
+          "minCount": 1,
+          "maxCount": 2,
+          "accountBound": true
+        },
+        {
+          "itemId": 105000001,
+          "name": "105级固定属性史诗池",
+          "category": "epic_105_fixed",
+          "weight": 2200,
+          "minCount": 1,
+          "maxCount": 1,
+          "accountBound": false
+        },
+        {
+          "itemId": 105000002,
+          "name": "105级自定义词条史诗池",
+          "category": "epic_105_custom",
+          "weight": 800,
+          "minCount": 1,
+          "maxCount": 1,
+          "accountBound": false
+        }
+      ]
+    }
+  ]
+}

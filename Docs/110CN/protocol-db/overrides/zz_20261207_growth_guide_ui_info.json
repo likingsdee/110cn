@@ -1,0 +1,53 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 2140,
+      "name_cn": "成长/装备指南武器选择上报",
+      "name_en": "ENUM_CMDPACKET_GROWTH_GUIDE_UI_INFO",
+      "domain": "equipment_growth",
+      "crypto_slot": 12,
+      "block_size": 16,
+      "logical_len": "2B (bs=16 -> 16B)",
+      "expects_ack": 0,
+      "client_rvas": ["0x412caa0"],
+      "server_status": "implemented",
+      "server_handler": "Client110BridgeModule.GrowthGuideUiInfoHandler",
+      "wire_layout": "U8(weaponSelectionPlus1: selectedWeaponIdx + 1) + U8(reserved)",
+      "notes": "成长/装备指南窗口(0xed)多武器分支切换武器时发送 2B 单向包(无 ACK)，byte[0] = selectedWeaponIdx + 1；服务端持久化 GrowthGuideWeaponSelection 并回推 N2435。",
+      "verified_source": "live-dnf-17640 DNF.exe 0x14412caa0 + Server/src/Serve100.Protocol/Client110PreferencePackets.cs"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 2435,
+      "name_cn": "成长/装备指南UI信息初始化通知",
+      "name_en": "ENUM_NOTIPACKET_GROWTH_GUIDE_UI_INFO",
+      "domain": "equipment_growth",
+      "crypto_slot": 13,
+      "block_size": 8,
+      "logical_len": "2B",
+      "expects_ack": 0,
+      "client_rvas": ["0x3fdba00", "0x3e1a60", "0x3e5900", "0x3e58f0"],
+      "server_status": "implemented",
+      "server_handler": "LocalEntryModule (Selected / TownLoading) & Client110BridgeModule",
+      "wire_layout": "I8(weaponSelectionPlus1: 0 表示未选/单武器 -> -1) + U8(autoOpenGuideFlag: 1 触发弹窗 0xe0, 0 不弹)",
+      "notes": "0x3fdba00 读 2B：将 (sbyte)byte[0] - 1 写入 GrowthGuideManager[+0x78] (0x3e5900)；若 byte[1]==1 则将 GrowthGuideManager[+0x7c] 置 1 (0x3e58f0) 触发自动弹 0xe0 引导窗。选角/进城必须下发 N2435([0, 0]) 将 [+0x78] 置为 -1，否则 [+0x78] 保持 0 导致 RefreshEquipSlots(0x6d2fe0) 用 weaponIdx=0 查询 110LvGrowthguide.etc(多数职业仅配 -1) 失配，12 件推荐装备全退化为默认占位复活币。",
+      "verified_source": "live-dnf-17640 DNF.exe 0x143fdba00 / 0x1403e1a60 / 0x1406d2fe0 + Script.pvf etc/growthguide/110lvgrowthguide.etc"
+    }
+  ],
+  "flows": [
+    {
+      "id": "client110_growth_guide_recommend_equip_init",
+      "domain": "equipment_growth",
+      "title": "110CN 成长/装备指南推荐装备槽位初始化与 N2435/C2140 铁律",
+      "summary_cn": "1) 成长/装备指南主窗口(0xed)左侧 12 件推荐装备来自 Script.pvf::etc/growthguide/110lvgrowthguide.etc 的 [recommand list]，按 4 元键 (job, growType, comboIdx, weaponIdx) 查找；2) 17 个职业中 14 个职业(含弓箭手·旅人)仅配置了 weaponIdx=-1，仅魔道/刺客/奶爸等个别双武器转职配置了 0/1；3) 选角(ACK4 后)与进城(N124 前)必须下发 N2435([savedWeaponSelectionPlus1, 0])，未选时发 [0, 0] 将 GrowthGuideManager[+0x78] 设为 -1；多武器职业切换武器发 2B 无 ACK 的 C2140，服务端保存后回推 N2435。",
+      "pitfalls_cn": "GrowthGuideManager(0x3e1a60) 构造与 Load(0x3e4520) 均未把 [+0x78] 初始化为 -1；若服务端漏发 N2435，[+0x78] 保持 0，打开窗口 0xed 调用 RefreshEquipSlots(-1)(0x6d2fe0) 时会因 [+0x78] >= 0 把 weaponIdx 篡改为 0，导致 14 个单武器职业查表全部 miss、跳过所有 SetItemId(0x3d124f0)，12 个推荐装备槽全部显示复活币占位图标。",
+      "related_opcodes": ["C2140", "N2435"],
+      "related_rvas": ["0x3fdba00", "0x412caa0", "0x3e1a60", "0x3e4520", "0x3e5900", "0x6d2fe0"],
+      "verified_level": "curated",
+      "verified_source": "live-dnf-17640 DNF.exe 0x1406d2fe0 / 0x1403e1a60 / 0x143fdba00 / 0x14412caa0 + Script.pvf etc/growthguide/110lvgrowthguide.etc (2026-12-07)"
+    }
+  ]
+}

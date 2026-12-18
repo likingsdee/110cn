@@ -1,0 +1,92 @@
+{
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1824,
+      "name_cn": "国服每周任务选定阶段与任务",
+      "name_en": "ENUM_CMDPACKET_CHN_WEEKLY_MISSION_SYSTEM",
+      "domain": "events_attendance",
+      "crypto_slot": 4,
+      "block_size": 16,
+      "logical_len": "34B",
+      "expects_ack": 1,
+      "client_rvas": ["0x17571b0", "0x1746310"],
+      "server_status": "implemented",
+      "server_handler": "Client110ChnWeeklyMissionModule.Select1824Handler + Client110ChnWeeklyMissionPackets.ReadCommand1824",
+      "wire_layout": "34B (AES-128-ECB 块对齐 48B, TrimKnownC2SPadding=34): +0x00..+0x0C (13B 栈头) + +0x0D U8 reqType(1=确认选定) + +0x0E I32 category(1..5) + +0x12..+0x21 4*I32 missionIds",
+      "notes": "对应 EventId=2548 (0x9F4)、托盘按钮 id=1215 (0x4BF)、窗口 Dialog 0x588 (ChnWeeklyMissionSystemWindow) 与 PVF etc/chn_weeklymissionsystem.etc。",
+      "verified_source": "DNF.exe RVA 0x17571b0 / 0x1746310 + Script.pvf etc/chn_weeklymissionsystem.etc + Server/src/Serve100.Protocol/Client110ChnWeeklyMissionPackets.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1824,
+      "name_cn": "国服每周任务选定应答",
+      "name_en": "ENUM_CMDPACKET_CHN_WEEKLY_MISSION_SYSTEM",
+      "domain": "events_attendance",
+      "crypto_slot": 4,
+      "block_size": 16,
+      "logical_len": "成6B / 败3B",
+      "expects_ack": 0,
+      "client_rvas": ["0x17459f0"],
+      "server_status": "implemented",
+      "server_handler": "Client110ChnWeeklyMissionModule.Select1824Handler + Client110ChnWeeklyMissionPackets.Accepted1824",
+      "wire_layout": "result=1 分支 (6B): U8(1) + U8(0) + I32(errorCode: 0=成功, 4=等级不足弹0x11e1a989, 5=前置任务未完弹0x11e1a960); result=0 分支 (3B): U8(0) + U16(errorCode)",
+      "notes": "0x1745a07 在 result=1 时读取 5B (U8 status + I32 errorCode)，成功紧随 N1956 (135B) 刷新 UI 0x588 与 0x964。",
+      "verified_source": "DNF.exe RVA 0x17459f0 + Server/src/Serve100.Protocol/Client110ChnWeeklyMissionPackets.cs (2026-12-09)"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 1956,
+      "name_cn": "国服每周任务状态同步",
+      "name_en": "ENUM_NOTIPACKET_CHN_WEEKLY_MISSION_SYSTEM",
+      "domain": "events_attendance",
+      "crypto_slot": 10,
+      "block_size": 4,
+      "logical_len": "135B",
+      "expects_ack": 0,
+      "client_rvas": ["0x1745c70"],
+      "server_status": "implemented",
+      "server_handler": "Client110ChnWeeklyMissionModule.BuildNotice1956 + Client110ChnWeeklyMissionPackets.Notice1956",
+      "wire_layout": "固定 135B (0x87): +0x00 U8 isSelected, +0x01 U8 isRewarded, +0x02 I32 category(1..5), +0x06..+0x15 16B reserved(0), +0x16..+0x29 4*(U16 missionId + U16 progress + U8 isCleared), +0x2A..+0x2C 3*U8 serverGroup(1), +0x2D..+0x86 3*30B GBK 角色名零填充",
+      "notes": "0x1745c70 拷贝 135B 到 manager(0x14b445db0)+0x100..+0x186 并刷新 Dialog 0x588 (0x175d630) 与 Dialog 0x964；当 4 槽 isCleared 全为 1 且 isRewarded==0 时 0x1754bf0 点亮托盘图标红点并允许发 C680(EventId=2548) 领奖。",
+      "verified_source": "DNF.exe RVA 0x1745c70 / 0x1754bf0 / 0x175ca27 / 0x175cc30 / 0x175d1c0 + Server/src/Serve100.Protocol/Client110ChnWeeklyMissionPackets.cs (2026-12-09)"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x1745eb0",
+      "name": "ChnWeeklyMissionSystem_CanOpenWindow",
+      "module": "EventSystem",
+      "domain": "events_attendance",
+      "summary": "打开国服每周任务窗口 Dialog 0x588 前的完整校验：依次检查 Event 2548(0x9f4) 已启用、当前在城镇、账号本周参与角色未满 3 人或当前角色已在列(0x1746090)、若为 Event 851 活动角色则须>=110级、角色等级>=limit level(96)、以及 IsQuestCleared(open quest index 8734)。",
+      "related_opcodes": ["N108", "N342", "N1956", "C1824"],
+      "key_offsets": "0x1745edf Event 0x9f4(2548); 0x1745f5f 0x1746090(3人上限); 0x1745f77 Event 0x353(851); 0x1745fed [mgr+0x78]=96; 0x174600a [mgr+0x84]=8734 -> 0x3c4abe0",
+      "verified_source": "DNF.exe RVA 0x1745eb0 disassembly + Script.pvf etc/chn_weeklymissionsystem.etc (2026-12-09)"
+    },
+    {
+      "rva": "0x1754e00",
+      "name": "ChnWeeklyMissionSystemWindow_OnClaimRewardClick",
+      "module": "EventSystem",
+      "domain": "events_attendance",
+      "summary": "每周任务窗口全部 4 项任务完成后点击『领取奖励』按钮的处理函数：直接组装并发送 C680 (0x2a8, EventId=2548 / 0x9f4) 请求服务端邮件发放 4 份任务礼盒。",
+      "related_opcodes": ["C680", "ACK680", "N1956"],
+      "key_offsets": "0x1754eaa mov ebx, 0x2a8; 0x1754ec7 mov edx, 0x9f4",
+      "verified_source": "DNF.exe RVA 0x1754e00..0x1754ef9 disassembly (2026-12-09)"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_chn_weekly_mission_2548_full_flow",
+      "domain": "events_attendance",
+      "title": "110CN 国服每周任务系统 (EventId=2548, C1824/N1956/C680) 全链路与 N342 8734 门禁补齐",
+      "sequence_summary": "1) 登录/进城：N108 下发 2548 (AlwaysOpenEndgameEventIds) 显示托盘图标 id=1215 (0x4bf)，N342 为 Lv>=96 角色补发已下架前置任务 8734，EntrySync 推送 N1956 (135B)；2) 选任务：玩家在 Dialog 0x588 选定阶段(1..5)及 4 组各 1 个任务后发 C1824 (34B, AES128Ecb 对齐 48B)，服务端校验等级>=96、账号每周最多 3 角色上限、合法分组后写入 MySQL foundation_state(前缀 client110-chn-weekly-mission:v1:account:)，回 ACK1824(6B) + N1956(135B)；3) 推进进度：副本/未央/红玉/团本通关(C39/C45/C191)触发 Client110ChnWeeklyMissionModule.WrapDungeonClear，按 etc/chn_weeklymissionsystem.etc 全部 type 0..14 推进进度并实时回推 N1956；4) 领奖：4 项全达标后点领奖发 C680(2548)，服务端原子通过邮件发放 4 份对应任务礼盒、置 IsRewarded=true，下发 N1956 + ACK680(45B) + 邮件提醒 N99；5) 周期重置：UTC+8 每周四 06:00 清空账号本周角色与任务进度。",
+      "pitfalls": "1) 110CN Script.pvf 已删除 quest 8734，但 etc/chn_weeklymissionsystem.etc 仍配置 [open quest index] 8734 且 0x1746003 硬校验 IsQuestCleared(8734)，必须在 N342 为 Lv>=96 角色补发 8734 否则点托盘每周任务按钮被静默拦截无反应；2) N1956 +0x16..+0x29 为 4*5B (U16 missionId + U16 progress + U8 isCleared)，切勿误按 I32 排列；3) C1824 经 AES-128-ECB 零填充至 48B，Client110PacketCodec.TrimKnownC2SPadding 须登记 1824=>34 且读包函数兼容 34..48B；4) 领奖走 C680(2548)，严格遵循 ACK680 成功 45B / 失败 7B 红线。",
+      "related_opcodes": ["N108", "N342", "N1956", "C1824", "ACK1824", "C680", "ACK680", "N99"],
+      "related_rvas": ["0x17459f0", "0x1745c70", "0x1745eb0", "0x1746090", "0x1746310", "0x1754bf0", "0x1754e00", "0x17571b0", "0x175ca27", "0x175d1c0"],
+      "verified_source": "DNF.exe 110CN + Script.pvf etc/chn_weeklymissionsystem.etc + Server/src/Serve100.{Protocol,Game,Infrastructure,Host}/Client110ChnWeeklyMission* + Client110ChnWeeklyMissionTests (2026-12-09)"
+    }
+  ]
+}

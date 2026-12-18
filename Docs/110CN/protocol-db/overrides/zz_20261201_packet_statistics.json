@@ -1,0 +1,20 @@
+{
+  "domain": "events_misc",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1560,
+      "name_cn": "客户端封包统计上报",
+      "domain": "events_misc",
+      "logical_len": "720",
+      "expects_ack": 0,
+      "server_status": "implemented",
+      "server_handler": "Client110PacketStatisticsModule",
+      "wire_layout": "4组统计各30行，每行U16(opcode)+U16(count)+U16(metric)，未占用行全零。组顺序为命令按次数、命令按统计值、通知按次数、通知按统计值。",
+      "notes": "110CN单向抽样统计。服务端校验完整长度，仅记录各组非空行数，不回包，无角色、资产或偏好状态变更。",
+      "verified_source": "110CN DNF.exe 摘要 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，0x45da480..0x45daae2 及线上 1195d68f79f34083adcd58557a9a0a5e",
+      "client_rvas": ["0x45da480", "0x45daab1", "0x59c55b0", "0x59c5a80"]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "domain": "quest_adventure",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 30,
+      "name_cn": "右键使用经验或熟练度道具",
+      "name_en": "ENUM_CMDPACKET_INCREASE_STATUS",
+      "logical_len": "3B",
+      "expects_ack": 1,
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.cs::ExperienceBookHandler",
+      "client_rvas": ["0x46961d0", "0x4694901", "0x468861a"],
+      "wire_layout": "U16LE 来源背包槽位 + U8 使用标记。分组零填充在解码后裁剪。请求不携带模板号、效果码或授予数值。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000，Capstone 5.0.7 原始 PE 反汇编 46961d0.asm。0x46961fd 设置 opcode 30，0x469620d 写槽位，0x469621d 写标记。"
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 30,
+      "name_cn": "经验或熟练度道具应答",
+      "name_en": "ENUM_CMDPACKET_INCREASE_STATUS",
+      "logical_len": "成功 12B",
+      "server_status": "implemented",
+      "server_handler": "Client110QuestsCommerceModule.cs::ExperienceBookHandler",
+      "client_rvas": ["0x3f881d0", "0x3f88570", "0x3f887fa", "0x3f88f75"],
+      "wire_layout": "成功 U8(1) + U16LE 来源槽位 + U8 效果码 + U32LE 授予量 + U16LE 原生尾字段A + U16LE 原生尾字段B。本服普通经验和熟练度成功分支的两个尾字段写0。",
+      "notes": "type 0 进入 SP_GET 及两页技能点更新路径。type 1 显示经验并执行普通经验更新。type 25 复用 type 1 的本地化文本 0x304 显示授予量，随后走共同尾部，没有普通经验累加。本服熟练度消费选 type 25 作结果展示，提交后以 N37 同步持久化熟练度。还未取得原服对 [honorExpUp] 返回 type 25 的直接证据。资源内部 subtype 7 与 wire type 7 属于不同枚举。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000，3f881d0.asm、ack30-tail.asm、native-honor-exp-evidence.asm，另见 Client110CommercePackets.ExperienceBookAccepted。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 636,
+      "name_cn": "荣誉等级信息",
+      "name_en": "ENUM_NOTIPACKET_HONOR_LEVEL_INFO",
+      "logical_len": "12B",
+      "client_rvas": ["0x358c780"],
+      "wire_layout": "I32LE + 8B 值，分别写至管理器 +0x94、+0x98。",
+      "notes": "0x358c7c9 检查管理器 +0x90。仅值为 0 时写消息字段并置位为 1，已置位时跳过写入。静态单例初始化清除该位，未验证其他流程何时重置，因此重复 N636 不能作为实时熟练度刷新保证。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，ImageBase 0x140000000，native-honor-exp-evidence.asm，RVA 0x358c780、0x358c800、0x358e700。"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x5cca750",
+      "name": "Client110_ParseIncreaseStatusResourceSubtype",
+      "class_or_module": "StackableResource",
+      "summary_cn": "[honorExpUp] 的字典标签是 0x3F52，命中分支返回内部 subtype 7。调用方把内部 subtype 写入物品资源定义 +0xA00。它不直接决定 ACK30 效果码。",
+      "related_opcodes": ["C30", "ACK30"],
+      "key_offsets": "0x9208c30 加密字符串，0x5ccb0a0 注册标签，0x5ccb416 返回7，0x5c77660 保存 subtype，0x5c77675 起读32位参数并追加到 +0xA08。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，native-honor-exp-evidence.asm。"
+    },
+    {
+      "rva": "0x5cc00e0",
+      "name": "Client110_ReadStackableOrdinaryExperience",
+      "class_or_module": "StackableResource",
+      "summary_cn": "从物品资源定义 +0xA00 读取内部 subtype。普通经验计算分派接受 1～6，默认路径返回 0，所以 [honorExpUp] 的 subtype 7 不纳入普通经验计算。",
+      "related_opcodes": ["C30", "ACK30"],
+      "key_offsets": "0x5cc00f4 读 subtype，0x5cc00fd 减1，0x5cc0102 判上界，0x5cc033b 返回0。",
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，native-honor-exp-evidence.asm。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_c30_ordinary_exp_and_mastery_projection",
+      "title": "110CN 经验与熟练度道具的回复和投影",
+      "sequence_summary": "C30 按真实背包槽位选资源并提交消费。普通经验成功回复 ACK30 type 1。本服熟练度成功回复 ACK30 type 25 展示授予量，之后用 N37 同步提交后的角色状态。",
+      "pitfalls": "存储和线上的数字来自不同枚举。资源内部 subtype 7 不应编码为 ACK30 wire type 7，后者使用另一条能力更新分支。type 25 的展示行为由原生代码证实，熟练度选择该分支是本服协议适配。N636 存在首次写入门控，不能凭重复发送断言 UI 实时更新。",
+      "related_opcodes": ["C30", "ACK30", "N37", "N636"],
+      "related_rvas": ["0x46961d0", "0x3f881d0", "0x3f88f75", "0x3f89156", "0x5cca750", "0x358c780"],
+      "verified_source": "110CN DNF.exe SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B，native-honor-exp-evidence.asm 和 Client110CommercePackets.ExperienceBookAccepted。"
+    }
+  ]
+}
