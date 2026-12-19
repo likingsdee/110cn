@@ -17,6 +17,7 @@ internal static class Client110GrowthSupportTests
     {
         yield return ("110CN GrowthSupport wire packets N1588/N1589/N2100(809B)/N2214(256B) and C681 16B/32B", WirePacketLayoutsAndAsymmetricAcks);
         yield return ("110CN GrowthSupport 368 designate, first-login box, level tiers, duplicate reject and full-bag mail", Levelup368FullLifecycle);
+        yield return ("110CN GrowthSupport 851 weekly mission 21 accepts five committed C2012 feeds, excluding transfers and failures", WeeklyOptionGrowth);
         yield return ("110CN GrowthSupport 851 max-2 chars, DPS/Buffer dual rewards, fame/dungeon/trigger progress and daily/weekly reset", SongOfBlade851DualTrackAndProgress);
         yield return ("110CN GrowthSupport 851 character-list designate by DisplayIndex, N2100(3) ServerGroup=1/DisplayIndex and 368 auto-link", CharacterListDesignateByDisplayIndexAndN2100WireMapping);
         yield return ("110CN GrowthSupport 518 roadmap prerequisites, 490033894 coin debit, purchase limits and buffer double reward", Roadmap619PrereqAndCoinExchange);
@@ -181,6 +182,82 @@ internal static class Client110GrowthSupportTests
         Check.True(!replay.MailDelivered, "Repeated Sync must not duplicate 368 level reward mails");
 
         return Task.CompletedTask;
+    }
+
+    private static async Task WeeklyOptionGrowth()
+    {
+        const int mission = 21;
+        const uint reward = 490033897, coat = 10510001, other = 10510002;
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.FromHours(8));
+        var sample = BuildSampleCatalog();
+        var catalog = sample with
+        {
+            Levelup368 = null,
+            SongOfBlade851 = sample.SongOfBlade851! with
+            {
+                Missions = [new(mission, 3, "growth random option", [], 5, new(reward, 1), new(reward, 1), "进行装备属性等级成长")]
+            },
+            RewardTemplates = sample.RewardTemplates.Add(reward, MakeStackableTemplate(reward))
+        };
+        var support = new InMemoryClient110GrowthSupportStore();
+        var next = new TestGrowthSupportSessionExecutor(support, catalog, new StubItemTemplates(), () => now);
+        var store = new Client110ItemsAndGrowthTests.InMemoryGrowthStore();
+        var executor = new LocalClient110GrowthExecutor(store, new Client110ItemsAndGrowthTests.StubGrowthCatalog(), next,
+            clock: () => now.ToUnixTimeSeconds(), seedGenerator: () => 777);
+        await using var session = new GameSession(64, executor);
+        var worn = Client110ItemsAndGrowthTests.MakeEquipment(3, 14, coat, 14, 105, new(5000, 101, 102, 103, 104));
+        var materials = Enumerable.Range(9, 7).Select(slot => Client110ItemsAndGrowthTests.MakeEquipment(
+            0, (ushort)slot, slot is 10 or 11 ? other : coat, 14, 105, new(slot == 11 ? 100000UL : 10000UL, 101, 102, 103, 104)));
+        var (account, assets) = Client110ItemsAndGrowthTests.BuildTownSessionState(session.Id,
+            [worn, .. materials, Client110ItemsAndGrowthTests.MakeStackable(65, 3600001, 1), .. Client110ItemsAndGrowthTests.OptionFees()],
+            gold: 5000000);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets), default);
+        ushort id = account.Selected!.Id;
+        async Task<Client110GrowthSupportOutcome> Submit(ushort seq, Client110GrowthSupportOperation op, int arg)
+            => (Client110GrowthSupportOutcome)(await session.SubmitAsync(new Client110GrowthSupportCommand(seq, op, Arg0: arg), default)).Outcome!;
+        Check.True((await Submit(1, Client110GrowthSupportOperation.SongOfBlade851Designate, id)).Accepted);
+        var sent = new List<WirePacket>();
+        var ctx = new RouteContext(session,
+            (raw, _) => { sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient)); return ValueTask.CompletedTask; },
+            (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        const ushort op = Client110GrowthPackets.OptionGrowthOpcode;
+        var handler = Client110GrowthSupportModule.WrapGameplayAction(
+            Client110GrowthModule.BuildCommandHandlers()[op], catalog, LoadTestFestivalCatalog(), () => now);
+        async Task Feed(ushort seq, ushort slot, int expected, bool accepted = true)
+        {
+            sent.Clear();
+            bool transfer = slot == 11;
+            var body = new PacketWriter(37).Raw(new byte[13]).U8(3).U16(14).U32(coat)
+                .U16(slot).U32(slot is 10 or 11 ? other : coat).U8(transfer ? (byte)2 : (byte)0)
+                .U16(slot == 10 ? (ushort)65 : (ushort)0).U32(0).U32(transfer ? 1u : 0u).Bytes();
+            var result = await handler.HandleAsync(new WirePacket(TransportKind.Game, PacketDirection.ClientToServer,
+                1, op, seq, false, body, body), ctx, default);
+            Check.Equal(accepted ? "Client110OptionGrowthSucceeded" : "Client110OptionGrowthRejected", result.Outcome);
+            var state = await support.ReadClient110GrowthSupportAsync(account, default);
+            Check.Equal(expected, state!.SongOfBlade851.GetProgress(id).GetProgress(mission));
+            var notices = sent.Where(f => f.Class == 0 && f.Opcode == Client110GrowthSupportPackets.SongOfBladeInfoNoticeOpcode).ToArray();
+            if (!accepted || transfer) Check.Equal(0, notices.Length);
+            else Check.Equal(expected, BinaryPrimitives.ReadInt32LittleEndian(notices.Single().Body.AsSpan(8 + mission * 8)));
+        }
+        await Feed(2, 9, 1);
+        await Feed(3, 9, 1, accepted: false); // consumed material
+        await Feed(4, 10, 2); // perfect ticket
+        await Feed(5, 11, 2); // transfer
+        store.FailNextCommit = true;
+        await Feed(6, 12, 2, accepted: false);
+        await Feed(7, 12, 3);
+        await Feed(8, 13, 4);
+        const Client110GrowthSupportOperation claim = Client110GrowthSupportOperation.SongOfBlade851ClaimMission;
+        Check.True(!(await Submit(9, claim, mission)).Accepted);
+        await Feed(10, 14, 5);
+        await Feed(11, 15, 5);
+        var paid = await Submit(12, claim, mission);
+        Check.True(paid.Accepted, paid.Reason ?? "Weekly growth reward rejected");
+        Check.True(paid.State.SongOfBlade851.GetProgress(id).IsClaimed(mission));
+        Check.Equal(1u, paid.Assets!.Items.Single(i => i.Template.TemplateId == reward).Count);
+        Check.True(!(await Submit(13, claim, mission)).Accepted);
+        Check.Equal(1u, session.Snapshot.Get<LocalAssetsSnapshot>()!.Items.Single(i => i.Template.TemplateId == reward).Count);
     }
 
     private static Task SongOfBlade851DualTrackAndProgress()
@@ -1023,9 +1100,9 @@ internal static class Client110GrowthSupportTests
 
     private static Client110FestivalCatalog LoadTestFestivalCatalog()
     {
-        string dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
+        string dataDir = Path.Combine(Program.Root, "Data", "110CN");
         if (!Directory.Exists(dataDir))
-            dataDir = @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\110CN";
+            dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
         return Client110FestivalCatalog.LoadFromDirectory(dataDir);
     }
 
@@ -1096,11 +1173,7 @@ internal static class Client110GrowthSupportTests
 
     private static Task RealPvfAndFestivalCatalogProbe()
     {
-        // 1. 校验 festival_catalog_110.json 已启用 3 个活动中心入口 + 3 个成长支援活动
-        string dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
-        if (!Directory.Exists(dataDir))
-            dataDir = @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\110CN";
-        var festival = Client110FestivalCatalog.LoadFromDirectory(dataDir);
+        var festival = LoadTestFestivalCatalog();
         var active = festival.GetActiveEventIds();
         Check.Equal((ushort)518, Client110GrowthSupportPackets.NewRoadmapEventId);
         Check.True(Client110GrowthSupportModule.IsGrowthSupportEventId(518), "Event 518 must route to GrowthSupport");
@@ -1110,12 +1183,13 @@ internal static class Client110GrowthSupportTests
         Check.True(!active.Contains(619), "festival_catalog_110.json must NOT enable legacy KOR missing-art event 619");
 
         // 2. 真实 Script.pvf 探针：验证 368/851/518 全量解析和全部奖励模板预热
-        const string pvfPath = @"C:\Games\110CN\110CN\Script.pvf";
+        string pvfPath = Environment.GetEnvironmentVariable("DNF110_PVF_PATH") ?? @"C:\Games\110CN\110CN\Script.pvf";
         if (!File.Exists(pvfPath))
             return Task.CompletedTask;
 
         string[] profileCandidates =
         [
+            Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") ?? Path.Combine(Program.Root, "Data", "Client110Profile.json"),
             Path.Combine(AppContext.BaseDirectory, "Data", "Client110Profile.json"),
             @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\Client110Profile.json"
         ];
@@ -1139,6 +1213,12 @@ internal static class Client110GrowthSupportTests
         Check.True(catalog.SongOfBlade851 is not null, "SongOfBlade 851 must load from real PVF");
         Check.Equal(2, catalog.SongOfBlade851!.MaxCharacters);
         Check.Equal(24, catalog.SongOfBlade851.Missions.Length);
+        var feed = catalog.SongOfBlade851.Missions.Single(m => m.Index == 21);
+        Check.Equal("growth random option", feed.MissionType);
+        Check.Equal(3, feed.Category);
+        Check.Equal(5, feed.GoalCount);
+        Check.Equal(490033897u, feed.NormalReward.TemplateId);
+        Check.Equal(feed.NormalReward, feed.BufferReward);
         Check.True(catalog.SongOfBlade851.BufferJobs.Count >= 4);
         foreach (var m in catalog.SongOfBlade851.Missions)
         {

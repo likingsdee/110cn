@@ -537,7 +537,9 @@ public sealed class LocalAssetsExecutor(ILocalAssetsStore store,ICommandExecutor
                 var planned=LocalInventorySortRules.PlanClient110BagSortLock(before,sortLock);
                 if(ReferenceEquals(planned,before))
                     return new("LocalAssets",new LocalAssetsOutcome(LocalAssetsStatus.Projected,account,before,Apply:true));
-                var sortLockWrite=townScene is null
+                var sortLockWrite=sortLock.List is 47 or 48
+                    ?await store.PrepareWeiyangSortAsync(account,before,planned,sortLock,townScene,token)
+                    :townScene is null
                     ?await store.PrepareAssetsAsync(account,before,planned,token)
                     :await store.PrepareTownSceneGameplayChangeAsync(account,before,account.Selected!,planned,townScene,token);
                 try{return new("LocalAssets",Prepared:new Prepared(sortLockWrite,account,before,planned,null,LocalAssetsStatus.Projected));}
@@ -634,7 +636,9 @@ public sealed class LocalAssetsExecutor(ILocalAssetsStore store,ICommandExecutor
                 var sorted=LocalInventorySortRules.PlanClient110Permutation(account,before,permSort);
                 if(ReferenceEquals(sorted,before))
                     return new("LocalAssets",new LocalAssetsOutcome(LocalAssetsStatus.Sorted,account,before,Apply:true));
-                var sorting=townScene is null?await store.PrepareAssetsAsync(account,before,sorted,token)
+                var sorting=permSort.List==LocalWeiyangAssetRules.OddInventory
+                    ?await store.PrepareWeiyangSortAsync(account,before,sorted,permSort,townScene,token)
+                    :townScene is null?await store.PrepareAssetsAsync(account,before,sorted,token)
                     :await store.PrepareInventoryChangeAsync(account,before,account.Selected!,sorted,LocalInventoryAction.Sort,townScene,token);
                 try{return new("LocalAssets",Prepared:new Prepared(sorting,account,before,sorted,null,LocalAssetsStatus.Sorted));}
                 catch{sorting.Dispose();throw;}

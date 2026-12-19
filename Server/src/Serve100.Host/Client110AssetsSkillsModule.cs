@@ -51,7 +51,7 @@ public static class Client110AssetsSkillsModule
         yield return Route(Client110AssetsPackets.DiscardCommandOpcode, new DiscardHandler(quests, unlockSpecialChannelQuests));
         yield return Route(Client110ItemLockPackets.DropItemOpcode, new DropItem47Handler(quests, unlockSpecialChannelQuests));
         yield return Route(19, new MoveHandler(prepareClones, quests, unlockSpecialChannelQuests));
-        yield return Route(Client110AssetsPackets.SortCommandOpcode, new SortHandler());
+        yield return Route(Client110AssetsPackets.SortCommandOpcode, new SortHandler(quests, unlockSpecialChannelQuests));
         var bagSortLock = new BagSortLockHandler();
         yield return Route(Client110AssetsPackets.BagSortLockOpcode, bagSortLock);
         yield return Route(Client110AssetsPackets.BagSortUnlockOpcode, bagSortLock);
@@ -312,6 +312,9 @@ public static class Client110AssetsSkillsModule
             if (outcome.Result is LocalAssetsStatus.Rejected or LocalAssetsStatus.PersistenceFailure)
             {
                 await ReplyAsync(context, 19, packet.Sequence, LocalAssetsPackets.MoveRejected110(dto.SourceList, dto.DestinationList), token);
+                if (command.SourceList == 47 && command.DestinationList == 47 && outcome.Assets is { } oddAssets
+                    && oddAssets.Current(outcome.Account) && oddAssets.AccountRevision == outcome.Account.AssetRevision)
+                    await NoticeAsync(context, packet.Sequence, Client110EntryPackets.CargoNoticeOpcode, WeiyangOddBagPacket110(oddAssets), token);
                 if (outcome.ReassertMoveSlots && outcome.Assets is { } checkedAssets
                     && context.Session.Snapshot.Get<LocalAccountSnapshot>() is { } owner
                     && checkedAssets.Current(owner) && checkedAssets.AccountRevision == owner.AssetRevision)
@@ -1178,11 +1181,19 @@ public static class Client110AssetsSkillsModule
         }
     }
 
-    private sealed class SortHandler : IFrameHandler
+    private sealed class SortHandler(ILocalQuestCatalog? quests, bool unlockSpecialChannelQuests) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
-            var req = Client110AssetsPackets.ReadSortRequest(packet.Body);
+            Client110SortRequest req;
+            try { req = Client110AssetsPackets.ReadSortRequest(packet.Body); }
+            catch (ProtocolException ex) when (packet.Body.Length != 0 && packet.Body[0] == LocalWeiyangAssetRules.OddInventory)
+            {
+                await ReplyAsync(context, packet.Opcode, packet.Sequence, Client110AssetsPackets.SortRejected(47), token);
+                return new("Client110InventorySortRejected", ex.Message);
+            }
+            if (context.Client110Bridge && req.List == LocalWeiyangAssetRules.OddInventory)
+                await Client110DungeonModule.EnsureTownRecoveryConfirmedAsync(context, packet.Sequence, quests, token, "Town C20", unlockSpecialChannelQuests);
             var effect = await context.Session.SubmitAsync(
                 new LocalClient110PermutationSortCommand(req.List, req.Category, [.. req.NewPositions]), token);
 
@@ -1199,7 +1210,7 @@ public static class Client110AssetsSkillsModule
                 if (outcome.Result is LocalAssetsStatus.Rejected or LocalAssetsStatus.PersistenceFailure)
                 {
                     await ReplyAsync(context, Client110AssetsPackets.SortCommandOpcode, packet.Sequence,
-                        LocalInventorySortPackets.Rejected(req.List is 0 or 1 or 2 or 7 or 12 or 46 or 47 ? req.List : 2u), token);
+                        Client110AssetsPackets.SortRejected(req.List == 0x31 ? 2u : req.List), token);
                     await context.RecordResultAsync("Client110InventorySort" + outcome.Result, JsonSerializer.Serialize(new
                     {
                         req.List,

@@ -741,9 +741,12 @@ public static partial class Client110LegionPreBakalTests
             strictGates: false,
             innerFallback: (_, _) => ValueTask.FromResult(new RouteResult("PassThrough"))))
         {
-            foreach (ushort opcode in new ushort[] { 4, 120 })
+            foreach (ushort opcode in new ushort[] { 4, 120, 143 })
             {
                 var frames = await ordinaryTownHarness.SendAsync(opcode, opcode == 4 ? new byte[4] : [], seq: opcode);
+                var counts = frames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.LegionEntryCharacInfoNoticeOpcode);
+                Check.Equal(84, counts.Body.Length);
+                Check.True(!frames.Any(f => f.Class == 0 && f.Opcode is 2260 or 2261));
                 var n537 = frames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.DungeonEntryCountNoticeOpcode);
                 Check.Equal(catalog.PreBakal.DungeonId, BinaryPrimitives.ReadUInt32LittleEndian(n537.Body.AsSpan(0, 4)));
                 Check.Equal((byte)3, n537.Body[5]);

@@ -347,12 +347,19 @@ public static class Client110AssetsPackets
         return logicalLength <= body.Length ? logicalLength : null;
     }
 
-    public static byte[] SortAccepted(uint list)
+    public static byte[] SortAccepted(uint list) => SortReply(list, true);
+    public static byte[] SortRejected(uint list) => SortReply(list, false);
+
+    private static byte[] SortReply(uint list, bool accepted)
     {
         if (list > byte.MaxValue || !IsSupportedSortList((byte)list))
             throw new ProtocolException("Unsupported 110CN sort inventory");
         byte[] payload = new LocalGameplayProto().UInt(1, list).UInt(2, 0).Bytes();
-        return new PacketWriter(5 + payload.Length).U8(1).U32((uint)payload.Length).Raw(payload).Bytes();
+        // The failure branch still needs the native list id to clear the pending C20.
+        var writer = new PacketWriter(7 + payload.Length);
+        if (accepted) writer.U8(1);
+        else writer.U8(0).U16(0);
+        return writer.U32((uint)payload.Length).Raw(payload).Bytes();
     }
 
     private static bool IsSupportedSortList(byte list)

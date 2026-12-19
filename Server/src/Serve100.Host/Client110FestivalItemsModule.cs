@@ -80,7 +80,7 @@ public static partial class Client110FestivalItemsModule
         var potionHandler = new PotionHandler(experienceItems, quests, unlockSpecialChannelQuests, expertJobs, disguises);
         return new Dictionary<ushort, IFrameHandler>
         {
-            [Client110FestivalItemsPackets.DisassembleOpcode] = new DisassembleHandler(battlePass),
+            [Client110FestivalItemsPackets.DisassembleOpcode] = new DisassembleHandler(battlePass, quests, unlockSpecialChannelQuests),
             [Client110FestivalItemsPackets.PotionOpcode] = potionHandler,
             [211] = disguiseFollowUpHandler,
             [212] = disguiseFollowUpHandler,
