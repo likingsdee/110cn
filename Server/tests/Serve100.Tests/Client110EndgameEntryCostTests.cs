@@ -13,12 +13,45 @@ namespace Serve100.Tests;
 /// 3. 军团本(30 PL)与七大高级地下城(30/60 PL、可交易白海票 10347350 免疲劳、旧高阶强化券优先、0 PL 拦截、DeliveryKey 幂等)；
 /// 4. 110CN 候选 Script.pvf 赛丽亚商店(NPC 2 Shop 15) 1 金币售卖无限 156 疲劳药(490000031)与巴卡尔商店(100000692)实测校验。
 /// </summary>
-public static class Client110EndgameEntryCostTests
+public static partial class Client110EndgameEntryCostTests
 {
     private static readonly string SampleHash = new('E', 64);
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN advanced countdown duplicate start preserves one debit in five dungeons", DuplicateAdvancedStart);
+        yield return ("110CN advanced party start rolls back all members, retries and blocks concurrent starts", SharedAdvancedStart);
+        yield return ("110CN advanced party canceled admission publishes no debits and releases the attempt", CanceledAdvancedStart);
+        yield return ("110CN Solidaris party uses the shared weekly bucket with one free-fatigue ticket", () => CheckAdvancedParty(false, 2131));
+        yield return ("110CN GaeBolg party rolls back all fatigue charges on failed admission",
+            () => CheckAdvancedParty(false, Client110AdvancedDungeonPackets.GaeBolgStartOpcode));
+        yield return ("110CN Legion party rolls back all fatigue charges on failed admission", () => CheckAdvancedParty(false, 2042));
+        yield return ("110CN B94 dungeon White Ocean closed slot cannot waive fatigue",
+            () => TicketSourceAdmission(TicketSourceCase.Closed));
+        yield return ("110CN B94 dungeon White Ocean preserves an opaque ticket and spends a valid one",
+            () => TicketSourceAdmission(TicketSourceCase.Fallback));
+        yield return ("110CN B94 dungeon unusable mandatory entry ticket preserves inventory and fatigue",
+            () => TicketSourceAdmission(TicketSourceCase.Mandatory));
+        yield return ("110CN B94 dungeon White Ocean traded quick slot ticket still waives fatigue once",
+            () => TicketSourceAdmission(TicketSourceCase.Traded));
+        yield return ("110CN B94 dungeon White Ocean optional ticket remains optional with fatigue",
+            () => TicketSourceAdmission(TicketSourceCase.NoTicket));
+        yield return ("110CN B74 dungeon queued admission notices retire on same-character reselection",
+            () => AdmissionNotices(NoticeCase.Queued));
+        yield return ("110CN B74 dungeon admission notices skip a later login before the first write",
+            () => AdmissionNotices(NoticeCase.Relogin));
+        yield return ("110CN B74 dungeon guarded admission write retires while waiting on the queue",
+            () => AdmissionNotices(NoticeCase.Waiting));
+        yield return ("110CN B74 dungeon direct admission notices stop between bag and fatigue after switching",
+            () => AdmissionNotices(NoticeCase.Switched));
+        yield return ("110CN B74 dungeon admission notices keep bag then fatigue for the charged selection",
+            () => AdmissionNotices(NoticeCase.Current));
+        yield return ("110CN B47 dungeon material entry and zero-fatigue retry share effective pass deadlines",
+            () => WithAdmissionExpiryPolicy(MaterialAdmissionExpiry));
+        yield return ("110CN B47 dungeon Wisdom retries respect the supplied time and relative expiry policy",
+            () => WithAdmissionExpiryPolicy(WisdomAdmissionExpiry));
+        yield return ("110CN B47 dungeon advanced admission checks and consumes the same free-fatigue ticket",
+            () => WithAdmissionExpiryPolicy(AdvancedAdmissionExpiry));
         yield return ("110CN Bakal raid enforces 10337790 entry ticket, deducts on start, refunds on vote abort, and does not refund on clear",
             BakalTicketDeductAndRefundFlow);
         yield return ("110CN Arbitrator (36 mist core) and StormWrath Normal (30 beryl core) enforce materials, free pass priority, and rechallenge rules",
@@ -28,6 +61,10 @@ public static class Client110EndgameEntryCostTests
                 () => ArbitratorZeroOrdinaryMist(path));
         yield return ("110CN special guide uses the PVF difficulty routes, fame and entry costs",
             SpecialGuidePvfDifficultyRoutes);
+        if (Environment.GetEnvironmentVariable("RAID_STONE_PVF") is { Length: > 0 } stonePvf &&
+            Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is { Length: > 0 } stoneProfile)
+            yield return ("110CN raid stone exchange, five-stone legacy stacks and account fusion selector",
+                () => RaidStoneExchange(stonePvf, stoneProfile));
         if (Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is { Length: > 0 } shopPvf &&
             Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is { Length: > 0 } shopProfile)
             yield return ("110CN Lindsay weapon exchange consumes exactly 400 tokens with zero gold",
@@ -46,6 +83,103 @@ public static class Client110EndgameEntryCostTests
             HigherDungeonDifficultyMatchedTicketsAndZeroFatigueFallback);
         yield return ("110CN Wisdom and Watcher prioritize soonest-expiring passes and event/limited time guide stones over permanent stones",
             WisdomAndWatcherEventStoneAndExpiryPassPriority);
+    }
+
+    private static Task RaidStoneExchange(string path, string profile)
+    {
+        var previousBoxes = new Dictionary<uint, LocalItemTemplate>();
+        if (Environment.GetEnvironmentVariable("RAID_PREVIOUS_PVF") is { Length: > 0 } previousPath)
+        {
+            using var previousPvf = new PvfResourceProvider(previousPath, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+            var previousItems = new LocalPvfItemTemplates(previousPvf);
+            foreach (uint id in new[] { 499911251u, 499911252u })
+                previousBoxes.Add(id, previousItems.Get(id) ?? throw new InvalidDataException($"Missing old box {id}"));
+        }
+        using var pvf = new PvfResourceProvider(path, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var catalog = new LocalCommerceCatalog(pvf);
+        catalog.Prepare();
+        Check.Equal(1000000u, catalog.SalePrice(3341));
+        bool revised = pvf.ReadCommerceIndex("stackable").Entries.ContainsKey(Client110RaidMaterials.Selector);
+        if (previousBoxes.Count != 0) Check.True(revised);
+        var (account, empty) = CreateAccountAndAssets(Guid.NewGuid(), 2012, "RaidStone", 156, []);
+        var buyer = account.Selected!;
+        var now = NpcPurchaseTests.Now;
+        LocalAssetsSnapshot WithIdentity(LocalAssetsSnapshot state) =>
+            LocalItemRules.WithItems(state, [LocalItemRules.All(state).Single() with { InstanceId = Guid.NewGuid() }]);
+
+        foreach (var (shop, npc, item, bound, box) in new[]
+        {
+            (100000334u, 100000558u, 10316031u, 10316032u, 499911251u),
+            (100000372u, 100000767u, 490021192u, 490021193u, 499911252u)
+        })
+        {
+            var convert = catalog.ResolveNpc(buyer, npc, shop, item).Purchase!.Payments.Single();
+            Check.Equal(bound, convert.Template.TemplateId);
+            Check.Equal(1u, convert.Count);
+            var offer = catalog.ResolveNpc(buyer, npc, shop, box);
+            Check.Equal(0u, offer.UnitPrice);
+            var cost = offer.Purchase!.Payments.Single();
+            Check.Equal(item, cost.Template.TemplateId);
+            Check.Equal(1u, cost.Count);
+            var proof = new LocalNpcPurchaseProof(new(1, box, 1, npc, shop), now, 0);
+            Check.Throws<InvalidDataException>(() => LocalNpcPurchaseRules.Plan(account, empty, proof, catalog));
+            var boundWallet = WithIdentity(LocalAssetMutations.PlanChange(account, empty with { Gold = 0 },
+                [], [LocalGiftBoxRules.Grant(convert.Template, 1, now)], new()));
+            var unbind = new LocalNpcPurchaseProof(new(1, item, 1, npc, shop), now, 0);
+            var wallet = WithIdentity(LocalNpcPurchaseRules.Plan(account, boundWallet, unbind, catalog).Assets);
+            var bought = WithIdentity(LocalNpcPurchaseRules.Plan(account, wallet, proof, catalog).Assets);
+            var source = LocalItemRules.All(bought).Single();
+            Check.Equal(box, source.Template.TemplateId);
+            Check.Equal(1u, source.Count);
+            var gift = catalog.EnsureGiftBox(box);
+            Check.True(gift is not null, catalog.GiftBoxUnavailableReasons.GetValueOrDefault(box) ?? "Missing raid exchange");
+            Check.True(gift!.Materials.IsEmpty);
+            var opened = LocalGiftBoxRules.Plan(account, bought, source.Slot, [], gift, now, random: _ => 0).Assets;
+            var stone = LocalItemRules.All(opened).Single();
+            Check.Equal(3341u, stone.Template.TemplateId);
+            Check.Equal(revised ? 10u : 5u, stone.Count);
+            Check.Equal(0L, opened.Gold);
+            Check.Equal(revised ? 10000000u : 5000000u, catalog.SalePrice(stone) * stone.Count);
+            if (!revised) continue;
+
+            string previous = box == 499911251
+                ? "8D39D2B6E159C9F4EDF47D0EB92C3500C761534829C8C82500D074B7620FAB19"
+                : "B85C427A15ED7901541F7AD07E38B86F5BD0D50A2DB85F61BDDABFD7C6853543";
+            var legacy = previousBoxes.GetValueOrDefault(box) ?? source.Template with { ResourceHash = previous };
+            Check.Equal(previous, legacy.ResourceHash);
+            var old = source with { Count = 2, Template = legacy };
+            var saved = LocalItemRules.WithItems(bought, [old]);
+            var after = LocalGiftBoxRules.Plan(account, saved, old.Slot, [], gift, now, random: _ => 0).Assets;
+            Check.Equal(10u, LocalItemRules.All(after).Single(r => r.Template.TemplateId == 3341).Count);
+            Check.Equal(old with { Count = 1 }, LocalItemRules.All(after).Single(r => r.Template.TemplateId == box));
+            // A fixed gift is opened once per request. Give the first stone stack its persisted identity.
+            var persisted = LocalItemRules.WithItems(after, LocalItemRules.All(after).Select(r =>
+                r.Template.TemplateId == 3341 ? r with { InstanceId = Guid.NewGuid() } : r).ToImmutableArray());
+            var twice = LocalGiftBoxRules.Plan(account, persisted, old.Slot, [], gift, now, random: _ => 0).Assets;
+            Check.Equal(20u, LocalItemRules.All(twice).Single().Count);
+            var bad = LocalItemRules.WithItems(bought, [old with { Template = old.Template with { ResourceHash = SampleHash } }]);
+            Check.Throws<InvalidDataException>(() => LocalGiftBoxRules.Plan(account, bad, old.Slot, [], gift, now, random: _ => 0));
+        }
+        if (revised)
+        {
+            var selector = catalog.EnsureGiftBox(Client110RaidMaterials.Selector);
+            Check.True(selector is not null, catalog.GiftBoxUnavailableReasons.GetValueOrDefault(Client110RaidMaterials.Selector) ?? "Missing selector");
+            Check.True(selector!.Materials.IsEmpty && selector.SelectionCount == 1 && selector.Categories.Single().Rewards.Length == 3);
+            var bag = WithIdentity(LocalAssetMutations.PlanChange(account, empty, [],
+                [LocalGiftBoxRules.Grant(selector.Template, 1, now)], new()));
+            var slot = LocalItemRules.All(bag).Single().Slot;
+            foreach (var (id, count) in new[]{(10334653u,40u),(10338508u,30u),(10336285u,38u)})
+            {
+                var result = LocalGiftBoxRules.Open(account, bag, slot, [new(id,0)], selector, now);
+                var received = LocalItemRules.All(result).Single();
+                Check.Equal(id, received.Template.TemplateId);
+                Check.Equal(count, received.Count);
+                Check.False(LocalDungeonDropRules.HasLifetime(received.Template));
+            }
+            Check.Throws<InvalidDataException>(() => LocalGiftBoxRules.Open(account, bag, slot, [new(3341,0)], selector, now));
+            Check.Throws<InvalidDataException>(() => LocalGiftBoxRules.Open(account, bag, slot, [new(10334653,0),new(10338508,0)], selector, now));
+        }
+        return Task.CompletedTask;
     }
 
     private static Task MistSelectorExchange(string path, string profile)
@@ -106,6 +240,130 @@ public static class Client110EndgameEntryCostTests
         return Task.CompletedTask;
     }
 
+
+    private enum TicketSourceCase { Closed, Fallback, Mandatory, Traded, NoTicket }
+
+    private static async Task TicketSourceAdmission(TicketSourceCase scenario)
+    {
+        bool mandatory = scenario == TicketSourceCase.Mandatory;
+        bool traded = scenario == TicketSourceCase.Traded;
+        uint firstId = mandatory ? 10337790u : 10347350u;
+        var ticket = MakeStackable(firstId, 100) with { TradePolicy = traded ? new(1, false, SampleHash) : null };
+        var alternative = MakeStackable(10350759, 100);
+        var raw = new byte[119];
+        if (scenario is TicketSourceCase.Mandatory or TicketSourceCase.Fallback) raw[41] = 1;
+        var first = new LocalItemAsset(Guid.NewGuid(), ticket, 1, 0, scenario == TicketSourceCase.Closed ? (ushort)153 : (ushort)3,
+            new(0, 0) { TradeState = traded ? new(1, 1, false, SampleHash) : null }, raw.ToImmutableArray(), []);
+        var fallback = new LocalItemAsset(Guid.NewGuid(), alternative, 2, 0, 152, new(0, 0), new byte[119].ToImmutableArray(), []);
+        var templates = new SimpleItemTemplates();
+        templates.Add(ticket);
+        templates.Add(alternative);
+        var now = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.FromHours(8));
+        var store = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        var commerce = new LocalCommerceExecutor(store, new Client110BakalRaidTests.DummyCommerceCatalog(),
+            templates, new FoundationExecutor(), clock: () => now);
+        await using var session = new GameSession(8, new SeededExecutor(commerce));
+        ushort fatigue = scenario == TicketSourceCase.Closed || traded ? (ushort)0 : (ushort)156;
+        var (account, inventory) = CreateAccountAndAssets(session.Id, 3030, "SoloEntry", fatigue,
+            scenario == TicketSourceCase.NoTicket ? [] : scenario == TicketSourceCase.Fallback ? [first, fallback] : [first]);
+        var assets = inventory with { BagExpansion = 0 };
+        LocalAssetsRules.Validate(assets, account);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, null));
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask);
+        var command = new LocalEndgameAdmissionCommand("test:b94:solo", mandatory ? "巴卡尔" : "白云溪谷", 30,
+            mandatory ? [firstId] : [], mandatory ? [] : [firstId, alternative.TemplateId], mandatory ? [] : [firstId]);
+        ulong? count = Client110EndgameEntryCostHelper.CountTicketInSnapshot(context, firstId, now);
+        bool found = Client110EndgameEntryCostHelper.HasAnyTicketInSnapshot(context,
+            mandatory ? command.RequiredTicketIds : command.OptionalTicketIds, now, out uint matched);
+        bool hasFatigue = Client110EndgameEntryCostHelper.HasFatigueInSnapshot(context, 30,
+            command.OptionalTicketIds, command.FreeFatigueTicketIds, now, command.RequiredTicketIds);
+        Check.Equal(assets, store.CurrentAssets);
+
+        // Exercise the authoritative write independently of the host's precheck.
+        var entered = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+        uint expected = traded ? firstId : scenario == TicketSourceCase.Fallback ? alternative.TemplateId : 0u;
+        if (scenario is TicketSourceCase.Closed or TicketSourceCase.Mandatory)
+        {
+            Check.Equal(LocalCommerceStatus.Rejected, entered.Result);
+            Check.Equal((ushort)(mandatory ? 18 : 19), entered.Error);
+            Check.Equal(assets, store.CurrentAssets);
+            Check.Equal(account, store.Account);
+        }
+        else
+        {
+            Check.Equal(LocalCommerceStatus.EndgameAdmitted, entered.Result);
+            Check.Equal(expected, entered.ConsumedTicketId);
+            Check.Equal((ushort)(traded ? 0 : 30), entered.ChargedFatigue);
+            var replay = (LocalCommerceOutcome)(await session.SubmitAsync(command)).Outcome!;
+            Check.Equal(LocalCommerceStatus.EndgameAdmitted, replay.Result);
+            Check.Equal(2L, store.CurrentAssets.Revision);
+            Check.Equal((ushort)(traded ? 0 : 126), store.Account.Selected!.Gameplay.Progression.Fatigue);
+            if (scenario == TicketSourceCase.Fallback)
+            {
+                Check.True(store.CurrentAssets.Items.Contains(first));
+                Check.True(store.CurrentAssets.Items.Contains(fallback with { Count = 1 }));
+            }
+            else Check.True(store.CurrentAssets.Items.IsEmpty);
+        }
+        Check.Equal(traded ? 1UL : 0UL, count!.Value);
+        Check.Equal(expected != 0, found);
+        Check.Equal(expected, matched);
+        Check.Equal(scenario != TicketSourceCase.Closed, hasFatigue);
+    }
+
+    private enum NoticeCase { Queued, Relogin, Waiting, Switched, Current }
+
+    private static async Task AdmissionNotices(NoticeCase scenario)
+    {
+        await using var session = new GameSession(8, new SeededExecutor(new FoundationExecutor()));
+        var (account, assets) = CreateAccountAndAssets(session.Id, 3010, "Charged", 126, []);
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true) { SelectionGeneration = 7 };
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets, channel));
+        var outcome = new LocalCommerceOutcome(LocalCommerceStatus.EndgameAdmitted, account, assets)
+            { ConsumedTicketId = 10350759, ChargedFatigue = 30 };
+        var sent = new List<ushort>();
+        static ushort Opcode(byte[] raw) => PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient).Opcode;
+        async ValueTask Send(byte[] frame, CancellationToken token)
+        {
+            sent.Add(Opcode(frame));
+            if (scenario == NoticeCase.Switched && sent.Count == 1)
+            {
+                var (other, inventory) = CreateAccountAndAssets(session.Id, 3011, "Other", 156, []);
+                await session.SubmitAsync(new SeedSnapshotCommand(other, inventory, channel with { SelectionGeneration = 8 }), token);
+            }
+        }
+        var context = new RouteContext(session, Send, (_, _) => ValueTask.CompletedTask);
+        Func<bool>? queued = null;
+        if (scenario == NoticeCase.Queued)
+            context = context with { TrySendBatch = (frames, guard) =>
+            {
+                Check.True(frames.Select(Opcode).SequenceEqual(new ushort[] { 13, 36 }));
+                queued = guard;
+                return true;
+            }};
+        if (scenario == NoticeCase.Waiting)
+            context = context with { SendCompletedAsync = async (frame, guard, token) =>
+            {
+                Check.True(guard?.Invoke() == true);
+                await session.SubmitAsync(new SeedSnapshotCommand(account, assets, channel with { SelectionGeneration = 8 }), token);
+                if (!guard!()) throw new LocalPlayerProjectionStaleException();
+                await Send(frame, token);
+            }};
+        var member = new Client110EndgameEntryCostHelper.MemberTarget(context, account.Account, 3010, "Charged",
+            scenario == NoticeCase.Queued ? (ushort)0 : (ushort)3);
+        if (scenario == NoticeCase.Relogin)
+            await session.SubmitAsync(new SeedSnapshotCommand(account with { Epoch = 2 }, assets with { Epoch = 2 }, channel));
+        await Client110EndgameEntryCostHelper.SyncAfterAdmissionAsync(member, outcome, default);
+        if (scenario == NoticeCase.Queued)
+        {
+            Check.True(queued?.Invoke() == true);
+            await session.SubmitAsync(new SeedSnapshotCommand(account, assets, channel with { SelectionGeneration = 8 }));
+            Check.True(!queued!(), "An old admission batch must not reach a later selection of the same character");
+        }
+        ushort[] expected = scenario switch { NoticeCase.Current => [13, 36], NoticeCase.Switched => [13], _ => [] };
+        Check.True(sent.SequenceEqual(expected), "Unexpected admission notice for the current selection");
+    }
 
     private static Task LindsayExchange(string path, string profile)
     {
@@ -544,7 +802,7 @@ public static class Client110EndgameEntryCostTests
         Check.True(!legion7.Success);
         Check.True(legion7.FailureAnnouncement is not null && legion7.FailureAnnouncement.Contains("赛丽亚商店", StringComparison.Ordinal));
 
-        // 同一请求重放不重复计次，满额后无论预检还是直接提交均不可入场。
+        // 重复请求不重复扣票。超过旧上限仍可预检和入场，不创建新的周入场记录。
         for (int run = 0; run <= 4; run++)
         {
             var admission = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
@@ -553,15 +811,16 @@ public static class Client110EndgameEntryCostTests
                 null, now, default, weeklyContent: Client110WeeklyContent.PreBakal);
             Check.True(admission.Success);
         }
-        var blocked = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
+        var fifth = await Client110EndgameEntryCostHelper.TryChargeMembersAsync(
             [new(MakeCtx(), account.Account, 3001, "EndgameTester", 10)], "prebakal:entry:5", "机械崛起：开战",
             0, default, default, default, null, now, default, weeklyContent: Client110WeeklyContent.PreBakal);
-        Check.True(!blocked.Success && blocked.FailureAnnouncement!.Contains("次数", StringComparison.Ordinal));
+        Check.True(fifth.Success);
         var check = await session.SubmitAsync(new LocalEndgameAdmissionCommand("prebakal:entry:5:3001","机械崛起：开战")
             { WeeklyContent = Client110WeeklyContent.PreBakal }, default);
-        Check.True(check.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.Rejected });
-        Check.Equal((ushort)4, Client110WeeklyLimits.Entries(session.Snapshot.Get<LocalAssetsSnapshot>()!,
-            Client110WeeklyContent.PreBakal, Client110WeeklyLimits.Week(now)).Used);
+        Check.True(check.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.EndgameAdmitted });
+        var receipts = session.Snapshot.Get<LocalAssetsSnapshot>()!.Receipts;
+        Check.Equal(5, receipts.Keys.Count(k => k.StartsWith("endgame-admission:prebakal:entry:", StringComparison.Ordinal)));
+        Check.True(!receipts.Keys.Any(k => k.StartsWith("weekly-entry:", StringComparison.Ordinal)));
     }
 
     public static IEnumerable<(string, Func<Task>)> CandidateCases()

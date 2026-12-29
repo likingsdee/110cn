@@ -1,0 +1,37 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4d656b0",
+      "name": "mage_evolved_chaser_init_attack",
+      "class_or_module": "Mage/ChaserEvolution",
+      "summary_cn": "进化炫纹收取生成参数，先写攻击模板，再发布到当前攻击记录。移植版 320 生成忽略旧版进化分摊，123 在发射点用自身整发系数替换两份记录。两处存储自身不代表两次命中。",
+      "key_offsets": "PVF list/passiveobject.lst 的 25223 对应 ChaserEvolution.obj。0x4f52a12 41bd87620000 选 25223。0x4f52c8c 3d80000000 检查 128，0x4f52c9c e8dfd3acff 读静态 7，0x4f52cb3 f30f5ef1 相除。0x4f52cd8 e92353ec08 后 0xde1801b b80000803f 改用 1.0。0x4d65813 8987981f0000 写 +1f98，0x4d65863 ff9070090000 提交模板。旧发布版 0x4f4ce79 e9bf010000 到 0x4f4d03d，0x4f4d04a 898b981f0000898bc8090000 仅正的超级炫纹参数同时写入 +1f98、+9c8。",
+      "verified_source": "110CN 正式客户端 07E234FFE74EDF68BAFCAF58931406BF84F3024EF5EF1D635438DC8989D61993，基址 0x140000000，地址为 RVA。pefile 2024.8.26 和 Capstone 5.0.7 x64，分段离线回放见 Tool/Private110/test_chaser_evolution.py --baseline，角色、目标、时间和技能静态值使用夹具。未实测扣血。"
+    },
+    {
+      "rva": "0x4d690d0",
+      "name": "mage_evolved_chaser_state",
+      "class_or_module": "Mage/ChaserEvolution",
+      "summary_cn": "进化弹进入飞行时缓存当前系数。状态 11 取回系数，按技能 128 的静态列 7、14 初始化段数和间隔。发射消耗的球数不决定进化攻击的段数。",
+      "key_offsets": "0x4d5e7c7 488d057a29b403 引用虚表 0x88a1148，+b48 为本入口，+698 为 0x4d61910。0x4d691f1 0f8438090000 进入状态 3，0x4d69b2f 8b86c80900008986842a0000 与 0x4d69d6b 8b86c80900008986f02a0000 分别缓存 +9c8。0x4d69231 8b86f02a00008986c8090000 恢复。0x4d696be ba07000000 与 0x4d6970a ba0e000000 读段数、间隔，0x4d6972d e88e68ba00 初始化 +2ad0，0x590ffca 44894104 写入段数。本服静态值 5、125。",
+      "verified_source": "110CN 正式客户端 07E234FFE74EDF68BAFCAF58931406BF84F3024EF5EF1D635438DC8989D61993，基址 0x140000000，地址为 RVA。pefile 2024.8.26 和 Capstone 5.0.7 x64，分段离线回放见 Tool/Private110/test_chaser_evolution.py --baseline，角色、目标、时间和技能静态值使用夹具。未实测扣血。"
+    },
+    {
+      "rva": "0x4d61910",
+      "name": "mage_evolved_chaser_tick",
+      "class_or_module": "Mage/ChaserEvolution",
+      "summary_cn": "状态 11 定时逐段提交攻击，攻击模板切换时有独立的空中目标还原路径。持续存活且满足命中条件时，原移植版可能将整发系数交给每一段。",
+      "key_offsets": "0x4d622b3 83f90b 检查状态 11。0x4d6231f 418b8424842a0000 读空中缓存，0x4d62493 498d8c24d02a0000 与 0x4d6249b e860d9ba00 检查计时。0x4d625f7 41ff8424e82a0000 增加段序号，0x4d62a3b e840dbb8ff 提交攻击，0x4d62a68 41398424e82a0000 检查段数。+988 的 0x48dcda0 488d81b8090000 返回 +9b8 的攻击记录，武器系数位于 +10。",
+      "verified_source": "110CN 正式客户端 07E234FFE74EDF68BAFCAF58931406BF84F3024EF5EF1D635438DC8989D61993，基址 0x140000000，地址为 RVA。pefile 2024.8.26 和 Capstone 5.0.7 x64，分段离线回放见 Tool/Private110/test_chaser_evolution.py --baseline，角色、目标、时间和技能静态值使用夹具。未实测扣血。"
+    },
+    {
+      "rva": "0xde18100",
+      "name": "mage_evolved_chaser_share_39_123",
+      "class_or_module": "Mage/ChaserEvolution",
+      "summary_cn": "live.3 仅在战斗法师 PvE 的 39/123 发射点处理 25223。读取技能 128 的当前段数，取普通炫纹的基础精通结算值或超级炫纹的耗球结算值，武器系数补回 100 后按段数四舍五入，减 100 后同步两份攻击记录。无进化或段数不足 2 保持原路径。",
+      "key_offsets": "0x4c3553f 418d86569effff，索引表 0x4c3ea14 和跳转表 0x4c3e96c 将 25223 映射至 0x4c3567e，调用 0x4d5e7a0。0x4f4ce79 e982b2ec08 到 0xde18100，4c8d154190a8fa 选虚表 0x88a1148。0xde18161 e81a7fc0f6 取 128 静态列 7。0xde18186 41f7f183e864 按段数换算，0xde1818c 8983981f00008983c8090000 写模板和当前攻击。0xde181bc e9bd4c13f7 返回 0x4f4ce7e。",
+      "verified_source": "110CN live.3 SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，基址 0x140000000，RVA。pefile 2024.8.26、Capstone 5.0.7 x64 与 test_chaser_evolution.py 分段离线回放。实际命中未验。"
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f47740",
+      "name": "mage_init_motion_timer",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "角色构造路径中将角色 +0x12a94 传给 0x590fdb0。初始次数上限为零。该对象在后续动作之间可复用，不能假定每次起手都为初值。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f4794a 488d8e942a0100 0x4f47951 e85a849c00",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f4e0e0",
+      "name": "mage_register_pierce_handlers",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "初始化 +0x12ab0、+0x12ab8 和 +0x12abc 等字段。两组以 57 为键的登记分别引用 0x4f8bb70 和 0x4fa6b60。此处 57 是动作状态，技能号为 112。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f4e73d 488996b02a0100 0x4f4e744 4488beb82a0100 0x4f4e74b 4c89bebc2a0100 0x4f50808 488d0561b30300 0x4f5080f 4889442430 0x4f50819 c785a008000039000000 0x4f5138e 488d05cb570500 0x4f51395 4889442430 0x4f5139f c785a008000039000000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f6dbf0",
+      "name": "mage_pierce_cleanup",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "检查 +0x129f8，非零时通过 +0x448 传入 27。清理分支经 +0x12ab0 取非空对象，调用其虚表 +0x140，随后将指针清零。此处不能用指针代替 +0x12ab8 判断本次循环是否已经创建过对象。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f6dc13 83b9f829010000 0x4f6dc1f ba1b000000 0x4f6dc24 ff9048040000 0x4f6dc9e 4533ff 0x4f6de58 488b8eb02a0100 0x4f6de62 7412 0x4f6de67 33d2 0x4f6de69 ff9040010000 0x4f6de6f 4c89beb02a0100",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f75d10",
+      "name": "mage_clear_matching_motion_object",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "保存传入的 RDX 指针。存在取出角色 +0x12ab0、调用对象虚表 +0x140 并置空的分支，也有仅在该字段等于传入指针时清空的分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f75d46 4c8bf2 0x4f75d50 4533ed 0x4f760f3 488b8bb02a0100 0x4f760fd 7412 0x4f76102 33d2 0x4f76104 ff9040010000 0x4f7610a 4c89abb02a0100 0x4f761b9 4c39b3b02a0100 0x4f761c0 7507 0x4f761c2 4c89abb02a0100",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f72410",
+      "name": "mage_motion_event_112",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "事件 112 分支读取两项 16 位及一项 32 位数据，处理 +0x188 动画，将后两项写入 +0x12a88 和 +0x12a8c。+0x129fc 加一并置 +0x12a00。形态查询成功才以动画时长重新配置和复位 +0x12a94。事件 66 也能进入该计时末段。此处只确认内部事件读取，不推导线上的包号。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f73681 83fb70 0x4f73690 ff9090090000 0x4f736a0 4533e4 0x4f736b7 e824fe09ff 0x4f736c8 e823fd09ff 0x4f736d9 e812fd09ff 0x4f736e9 e802fc09ff 0x4f736f7 e804b07700 0x4f7370f e82c547800 0x4f73719 418987882a0100 0x4f73723 4189878c2a0100 0x4f7372a 41ff87fc290100 0x4f73731 41c687002a010001 0x4f7373c e8bf63ffff 0x4f73743 0f85c61c0000 0x4f73752 e8392b7700 0x4f7375c e997000000 0x4f73761 83fb42 0x4f737ee e89d2a7700 0x4f737f8 8bd0 0x4f737fd 458d41ff 0x4f73801 498d8f942a0100 0x4f73808 e8b3c79900 0x4f73814 e877c79900",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f8bb70",
+      "name": "mage_pierce_frame_callback",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "按 +0x129f8 分支。阶段 1 要求 +0x12a00 非零、EAX 至少为 1，且形态查询为假，才继续执行包含 +0x440 调用和清除 +0x12a00 的人形逻辑。仅据该路径不能判定实际伤害。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f8bba5 8b8ef8290100 0x4f8bcbe 83f901 0x4f8bcc7 80be002a010000 0x4f8bcd4 3bc1 0x4f8bcdf e81cdefdff 0x4f8bce6 0f8566030000 0x4f8bd26 ff9340040000 0x4f8bd2c 4088be002a0100",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4fa5810",
+      "name": "mage_shared_motion_timer_setup",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "另一动作也会将 +0x129fc 初始化为 1，并调用 0x590ffc0 和 0x590ff90 配置角色 +0x12a94。计时对象并非 112 独占。",
+      "related_opcodes": [],
+      "key_offsets": "0x4fa5a59 41c787fc29010001000000 0x4fa5c05 498d8f942a0100 0x4fa5c0c e8afa39600 0x4fa5c11 498d8f942a0100 0x4fa5c18 e873a39600",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x56c95d0",
+      "name": "motion_read_flag3",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "RCX 为空时返回假，否则将动画对象 +0x450 的第 3 位读入 AL。112 人形循环用此结果判断能否继续。",
+      "related_opcodes": [],
+      "key_offsets": "0x56c95d0 4885c9 0x56c95d3 7503 0x56c95d5 32c0 0x56c95d8 8b8150040000 0x56c95de c1e803 0x56c95e1 2401",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x56e6290",
+      "name": "motion_duration_at_rate",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "动画为空时返回 0。112 传入 DL=0，跳至 0x56e6363，将 0x56e63a0 的结果乘以 100.0 再除以动画 +0x35c 的浮点值，截断为整数。负结果替换为 0x7fffffff。",
+      "related_opcodes": [],
+      "key_offsets": "0x56e6299 4885c9 0x56e629e 33c0 0x56e62b2 84d2 0x56e62b4 0f84a9000000 0x56e6363 e838000000 0x56e636f f30f5905c91ddb01 0x56e6377 f30f5e865c030000 0x56e637f f30f2cf8 0x56e6385 b8ffffff7f 0x56e638a 0f48f8 0x56e6392 8bc7",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x56e63a0",
+      "name": "motion_read_cached_duration",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "动画为空时返回 0。+0x158 不等于 -1 时直接返回该缓存值。未缓存时转入另一条计算路径。",
+      "related_opcodes": [],
+      "key_offsets": "0x56e63a9 4885c9 0x56e63ac 7508 0x56e63ae 33c0 0x56e63ca 448ba158010000 0x56e63e0 4183fcff 0x56e63e4 0f85c9010000 0x56e63ed 4489b158010000 0x56e65b8 418bc4",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x590fdb0",
+      "name": "motion_timer_init",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "清零间隔、次数上限、起点、累计次数、+0xa 和 +0x14，+8 与 +9 置 1。此时即使轮询，次数上限 0 仍阻止触发。",
+      "related_opcodes": [],
+      "key_offsets": "0x590fdb0 33c0 0x590fdb2 66c741080101 0x590fdb8 488901 0x590fdbb 4889410c 0x590fdbf 884114 0x590fdc2 88410a",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x590fe00",
+      "name": "motion_timer_poll",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "EDX 为当前时刻。+0x14 非零时返回假。首次轮询按 +9 决定是否回溯一个间隔，写 +0xc 并清 +0x10。上限 +4 为 -1 或累计次数仍小于上限时，比较当前时刻和起点加间隔。到期时返回真并递增次数，按 +8 选择以到期点或当前时刻推进。",
+      "related_opcodes": [],
+      "key_offsets": "0x590fe00 80791400 0x590fe06 80790a00 0x590fe0c 80790900 0x590fe10 c6410a01 0x590fe14 c7411000000000 0x590fe1f 2b01 0x590fe26 89510c 0x590fe29 8b4104 0x590fe2c 83f8ff 0x590fe31 394110 0x590fe34 7d1e 0x590fe36 448b490c 0x590fe3a 440309 0x590fe3d 413bd1 0x590fe40 7c12 0x590fe42 80790800 0x590fe46 b001 0x590fe48 440f45ca 0x590fe4c 4489490c 0x590fe50 ff4110 0x590fe54 32c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x590ff90",
+      "name": "motion_timer_restart",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "将 +0xa 与 +0x10 清零，下一次轮询确定起点。此处不重设间隔和次数上限。",
+      "related_opcodes": [],
+      "key_offsets": "0x590ff90 c6410a00 0x590ff94 c7411000000000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x590ffc0",
+      "name": "motion_timer_configure",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "EDX 写入间隔，R8D 写入次数上限，R9B 写入 +8，第五参数低字节写入 +9。形态连刺传入动画时长、-1、0、0。",
+      "related_opcodes": [],
+      "key_offsets": "0x590ffc0 0fb6442428 0x590ffc5 884109 0x590ffc8 8911 0x590ffca 44894104 0x590ffce 44884908",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x5a14830",
+      "name": "read_actor_motion_clock",
+      "class_or_module": "公共字段读取",
+      "summary_cn": "112 传入角色 +0xf0。对象 +0xc 低两位不全为 1 时返回 0，低三位全为 1 时返回 +0x14，另一分支以 +8 调用 0x5a838b0 后加 +0x10。",
+      "related_opcodes": [],
+      "key_offsets": "0x5a14839 8b490c 0x5a1483e 83e003 0x5a14841 3c03 0x5a14843 751f 0x5a14845 f6c104 0x5a1484a 8b4314 0x5a14853 8b4b08 0x5a14856 e855f00600 0x5a1485b 034310 0x5a14864 33c0",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_pierce_advance",
+      "title": "流星电连击的人形帧标志与形态循环计时",
+      "domain": "skill",
+      "sequence_summary": "0x4f7d513 先检查状态 57 和 +0x129f8。只有阶段 1 进入循环逻辑。0x4f7d78f 再查形态。人形在 0x4f7d7bb 读当前动画标志，形态分支在 0x4f7d79f 读取角色时钟并在 0x4f7d7ad 轮询 +0x12a94。假值直接跳出本次更新。真值进入后续判断，0x4f7d945 将 +0x129fc 与本轮上限比较，未满时 0x4f7d980 调用事件 112，达到上限时按形态请求收招。阶段 2 和 3 已另走分支。",
+      "pitfalls": "输入、形态标志、当前动画及收招分属不同步骤。形态已生效且计时次数上限仍为零时，已完成的人形动画也无法令此轮询通过。若已有 112 事件恰在形态生效后处理，事件末段本身能重新启动计时。离线回放可区分这两种顺序，未测得发生频率、真实变身帧、联机顺序或伤害。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4fa6b60","0x4f69b00","0x4f72410","0x4f8bb70","0x56c95d0","0x5a14830","0x590fe00","0x4f47740","0x590fdb0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    },
+    {
+      "flow_id": "client110_mage_pierce_loop_binding",
+      "title": "流星电连击的动作绑定、时长与次数",
+      "domain": "skill",
+      "sequence_summary": "0x4fa6b60 的阶段 0 在形态动作 373 后清 +0x12ab8 和 +0x12abc，人形动作 12 后从 0x4fa6dca 直接退出。阶段 1 从 0x4fa6de0 将 +0x129fc 置 1。0x4fa6f34 之后按形态选动作，形态路径调用虚表 +0x1230、+0x370 绑定，重新获取对应动画并用 0x56e6290 计算时长，在 0x4fa7030、0x4fa703d 配置及复位 +0x12a94。+0x12ab8 为零时置 1 并将新对象写入 +0x12ab0。人形选 56，不经过这段初始化。",
+      "pitfalls": "中途直接重入整个阶段 1 会重置计数。仅改变形态标志也不保证动作已绑定。+0x12a94 还被其他动作使用，0x4f7dfd5 和事件 66 也访问它。不得将旧计时值、已消耗次数或效果指针单独当成当前连刺已初始化的证据。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f4e0e0","0x4fa6b60","0x4f72410","0x4fa5810","0x56e6290","0x56e63a0","0x590ffc0","0x590ff90","0x4f6dbf0","0x4f75d10"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

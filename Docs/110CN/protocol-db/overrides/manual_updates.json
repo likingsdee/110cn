@@ -4,6 +4,22 @@
     {
       "transport": "game",
       "direction": "C2S",
+      "opcode": 429,
+      "name_cn": "变换封印属性",
+      "name_en": "ChangeMagicSealOption",
+      "domain": "equipment",
+      "logical_len": "6",
+      "server_status": "implemented",
+      "server_handler": "Client110MallGiftModule.MagicSealChangeHandler",
+      "wire_layout": "U16(equipmentSlot)+U16(0)+U8(0)+U8(optionIndex)；cipher block 16，尾部零填充。两条词条选前一条是第6字节01，选后一条是00",
+      "notes": "变换封印属性窗口的变换按钮。只替换指定下标的一条词条，金币取 RandomizedOptionOverall2.etc [option modification]。成功先 N14（金币钱包行+188B装备行）再 ACK429 01；拒绝 ACK429 00 00 00。解封仍是 C393。",
+      "verified_source": "frames.jsonl 2026-12-13T09:02:49Z C429 + Client110MallGiftModule.CargoAndUtility.cs",
+      "expects_ack": 1,
+      "client_rvas": []
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
       "opcode": 462,
       "name_cn": "光环瞬间移动请求",
       "name_en": "ENUM_CMDPACKET_SOLO_TELEPOART",
@@ -209,7 +225,7 @@
       "server_status": "implemented",
       "server_handler": "Client110FestivalItemsModule.ItemAction507Handler(op=507，覆盖 M6；65/66 分流至装扮升级转换，324/325/342/343/344 分流至 Client110GrowthModule)",
       "wire_layout": "Slot 3(Twofish256, bs=16B): 固定 19B（slot/list/reserved/action/arg0/arg1，自动裁剪零填充）",
-      "notes": "110CN 实证 Action 偏移：58疲劳药, 66(旧65)装扮转换/升级券([change avatar]，110CN 使用 [action type etc reference] 指向 etc/changeavatarreference.etc 共8组含 Grade 3->4 稀有升神器，线上实测 490706392 发 Action=66, arg0=1(TargetList), arg1=avatarSlot；成功后刷新 188B 普通背包+时装栏), 73积分(旧72), 191升级胶囊(旧193), 200皮肤库(旧203), 239角色背景(旧242), 242战令经验(旧245,与旧背景歧义需按物品ID分流), 324/325/342/343/344次元晶体洗练（注意 DNF.exe 0x140df5085 + 0x140df7170 实证：清澈的迷雾晶体 1/2/3 锁定与扭曲次元晶体均发 Action=324, arg0=(targetSlot<<16)|targetList, arg1=lockedOptionMask(bit0..3)，严禁将 324 的 lockedOptionMask 硬编码为 0；特殊保底晶体 10345590 发 Action=325；变异的次元晶体 10342932 实测发 Action=342，arg0=(targetSlot<<16)|targetList，arg1=0。须按实际消耗品的 PVF 种类区分装备变换与属性洗练，不能按 343 的独立槽位字段读取 342）, 358一键装备礼盒；ACK507 必须回显原 Action。",
+      "notes": "110CN 实证 Action 偏移：58疲劳药, 66(旧65)装扮转换/升级券([change avatar]，110CN 使用 [action type etc reference] 指向 etc/changeavatarreference.etc 共8组含 Grade 3->4 稀有升神器，线上实测 490706392 发 Action=66, arg0=1(TargetList), arg1=avatarSlot；成功后刷新 188B 普通背包+时装栏), 73积分(旧72), 191升级胶囊(旧193), 200皮肤库(旧203), 239角色背景(旧242), 242战令经验(旧245,与旧背景歧义需按物品ID分流), 324/325/342/343/344次元晶体洗练（注意 DNF.exe 0x140df5085 + 0x140df7170 实证：清澈的迷雾晶体 1/2/3 锁定与扭曲次元晶体均发 Action=324, arg0=(targetSlot<<16)|targetList, arg1=lockedOptionMask(bit0..3)，严禁将 324 的 lockedOptionMask 硬编码为 0；特殊保底晶体 10345590 发 Action=325；变异的次元晶体 10342932 实测发 Action=342，arg0=(targetSlot<<16)|targetList，arg1=0。须按实际消耗品的 PVF 种类区分装备变换与属性洗练，不能按 343 的独立槽位字段读取 342）, 358一键装备礼盒；101 在槽内为 [riding] 消耗品时是副本变身药水（10092741 槽76、10092764 槽75，arg0/arg1 为 0），成功 ACK507 后客户端按 PVF 形态和持续时间本地变身，不能交给任务券；ACK507 必须回显原 Action。",
       "verified_source": "DNF.exe 0x140df5085 / 0x140df7170; 线上实测日志 ff148465(2026-11-28T09:24:25Z op=507 Action=66 tpl=490706392); Client110FestivalItemsModule.ItemActions.cs; LocalAvatarConversionCatalog.cs; Client110GrowthModule.cs; 2026-12-14 线上 C507 动作 342 失败记录与消耗品槽位核对",
       "expects_ack": 1
     },
@@ -2245,6 +2261,86 @@
         "0x3f8caa6",
         "0x3f8cb0c"
       ]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 1395,
+      "name_cn": "冒险团与冒险图鉴资料查询",
+      "name_en": "ENUM_CMDPACKET_REQUEST_ADVENTURE_INFO",
+      "domain": "quest_adventure",
+      "logical_len": "6B (mode=0 可裁剪至 2B; bs=16B)",
+      "server_status": "implemented",
+      "server_handler": "LocalAdventureModule.cs; LocalCharacterInfoModule.cs",
+      "wire_layout": "U16(actor) + U32(mode: 0=冒险团 UI 0x1d7/0x1d8, 2=冒险图鉴 UI 0x1b8)",
+      "notes": "Esc 菜单 ADVENTURE_COLLECTION(enum 76 @ 0x42bc949) 发 self+mode=2，冒险团入口(0x523eb60)发 self+mode=0；查看他人图鉴发 other+mode=2。",
+      "verified_source": "DNF.exe SHA256=E33229FD... RVA 0x2a8a570/0x42bc949/0x2a80d20 + Script.pvf ClientOnly/MainHudMenu_Ver2.co + LocalAdventureModule.cs",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x2a8a570",
+        "0x42bc96e",
+        "0x42622e0",
+        "0x4516d2d",
+        "0x523ec2c",
+        "0x555c205",
+        "0x555c504",
+        "0x55e566e",
+        "0x55e5a14"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 1395,
+      "name_cn": "冒险团与冒险图鉴查询应答(含查看他人)",
+      "name_en": "ENUM_CMDPACKET_ADVENTURE_INFO",
+      "domain": "quest_adventure",
+      "logical_len": "mode=0/1: U8(1)+N1331; mode=2: U8(1)+I32(2)+U16(actor)+Block(0x157C)+成就载荷(14B+)",
+      "server_status": "implemented",
+      "server_handler": "LocalAdventureModule.cs; LocalCharacterInfoModule.cs",
+      "wire_layout": "外层 U8(1) + I32(mode) + U16(actorId)。mode=0/1 走 0x2a88fd0 打开 UI 0x1d7(自己) 或 0x1d8(他人)；mode=2 走 0x5921420+0x2a89ea0 读 Block(0x157C) 后再走 0x1245160(isOther=actor!=self) 读完整成就载荷(同 N2176/N2177: I32+3*I32*N + I32+3*I32*M + U32(0) + U16(0)) 并打开冒险图鉴窗口 UI 0x1b8。",
+      "notes": "mode=2 无论自己还是查看他人，0x2a80dc7 均无条件调用 0x1245160 读取成就载荷，必须附带至少 14B 空成就载荷；查看他人冒险团维持 N1331(mode=2)+N2177+ACK1395(mode=1)。",
+      "verified_source": "DNF.exe 0x2a80d20..0x2a80e99 / 0x1245160..0x1245bbd; LocalAdventurePackets.cs; Client110AdventureFullTests.cs",
+      "client_rvas": [
+        "0x2a80d20",
+        "0x2a88fd0",
+        "0x2a89ea0",
+        "0x1245160"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "C2S",
+      "opcode": 885,
+      "name_cn": "TradingSystemOpen",
+      "name_en": "ENUM_CMDPACKET_TRADING_SYSTEM",
+      "logical_len": "4",
+      "server_status": "implemented",
+      "server_handler": "Serve100.Host.Client110QuestsCommerceModule.TradingSystemOpenHandler",
+      "wire_layout": "U32 npcId",
+      "notes": "110CN opens the trading-system shop (npc 609 pumpkin box); logical body is 4B, C2S is zero-padded to slot3 Twofish256 bs=16B so Client110PacketCodec.TrimKnownC2SPadding registers 885=>4.",
+      "verified_source": "DNF.exe 110CN 0x3326de0 + protocol-db",
+      "expects_ack": 1,
+      "client_rvas": [
+        "0x3326de0"
+      ]
+    },
+    {
+      "transport": "game",
+      "direction": "ACK",
+      "opcode": 885,
+      "name_cn": "TradingSystemOpenAck",
+      "name_en": "ENUM_CMDPACKET_TRADING_SYSTEM",
+      "logical_len": "193",
+      "server_status": "implemented",
+      "server_handler": "Serve100.Protocol.Client110CommercePackets.TradingSystemOpenAccepted",
+      "wire_layout": "success 193B = U8(1) + U32(npcId) + [I32(count) + I32[30](particularItemIds)] + 64B zero; failure 3B = U8(0) + U16(error)",
+      "notes": "The 124B particular item list drives the bottom item-exchange list; the trailing 64B stays zero so the client uses etc/tradingsystem.etc static prices (buy 8332 / sell 6666).",
+      "verified_source": "DNF.exe 110CN 0x3326350 + protocol-db",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x3326350"
+      ]
     }
   ],
   "functions": [
@@ -3107,7 +3203,9 @@
       "summary_cn": "人工名。写入是否可保存预约的标记；实际槽位与待入场标记由调用者返回后另行设置。",
       "key_offsets": "88 91 98 1A 00 00 C3 写 [rcx+0x1a98]=dl。0x565c6a9 调用时 dl=0，0x565c9ec 调用时 dl=1。",
       "verified_source": "110CN DNF.exe E33229FD…DE22B 原始指令与 ResultUI_OnChoice 调用点。",
-      "related_opcodes": ["C72"]
+      "related_opcodes": [
+        "C72"
+      ]
     },
     {
       "rva": "0x1ba99b0",
@@ -3116,7 +3214,10 @@
       "summary_cn": "地下城准备场景初始化检查预约。标记有效时读槽位，发送 18 字节 C1782(op2)，然后清除标记和槽位。",
       "key_offsets": "0x58e88bf 调用；0x1ba9a27 检查 +0x1a90；0x1ba9a39 读 +0x1a94；0x1ba9a85/0x1ba9a8c 清零标记、置槽位为 -1。",
       "verified_source": "110CN DNF.exe E33229FD…DE22B，发送函数日志名与定向读取的调用点、包体长度及操作号。",
-      "related_opcodes": ["N27", "C1782"]
+      "related_opcodes": [
+        "N27",
+        "C1782"
+      ]
     },
     {
       "rva": "0x4628850",
@@ -3309,6 +3410,79 @@
       "related_opcodes": [
         "C208",
         "ACK208"
+      ]
+    },
+    {
+      "rva": "0x42bb670",
+      "name": "MainHudMenuManager_ExecuteMenuAction",
+      "class_or_module": "MainHudMenuManager",
+      "domain": "quest_adventure",
+      "summary_cn": "Esc 选择菜单 77 项动作分发器 (0..0x4c)，结合 ClientOnly/MainHudMenu_Ver2.co 与映射表 0xca000d0 执行各入口打开逻辑。case 76 (0x42bc949) 对应 ADVENTURE_COLLECTION（冒险图鉴），调用 C1395 发送器 0x2a8a570(self, mode=2)；case 67..70/72 (0x42bc9e8) 与 case 5 (0x42bb9f3) 走 0x523eb60 打开冒险团 UI 0x1d7。",
+      "key_offsets": "case 76=0x42bc949; jumpTable=0x42bcac0; menuNames=0xca000d0 (init 0xc1bb0..0xc2170)",
+      "verified_source": "DNF.exe SHA256=E33229FD... RVA 0x42bb670 / 0xc1bb0 / 0x61e7700; Script.pvf ClientOnly/MainHudMenu_Ver2.co",
+      "related_opcodes": [
+        "C1395",
+        "ACK1395"
+      ]
+    },
+    {
+      "rva": "0x4793c00",
+      "name": "IRDMonster::RecordDamage",
+      "class_or_module": "IRDMonster",
+      "domain": "dungeon_combat",
+      "summary_cn": "怪物受击伤害与命中统计写入函数：入口先调 attacker->vtable[0x508] 与 [0x500] 替换攻击者（944个IRDPassiveObject子类会回溯父对象，但462+18个IRDMonster/IRDAICharacter召唤物与APC类返回自身），随后写入 [this+0x46d0] 命中次数 map 与 [this+0x4680](链表头+0x4690) 累计伤害 map；末尾调 attacker->vtable[0x7c0] 与 GetMyCharacter() 比对。导致召唤师召唤兽、混沌魔灵恶魔等以自身指针作为伤害表 key。",
+      "key_offsets": "monster+0x4680(damageMap), monster+0x4690(damageListHead), monster+0x46d0(hitCountMap), vtable+0x500/+0x508/+0x7c0",
+      "verified_source": "DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编",
+      "related_opcodes": [
+        "C39"
+      ]
+    },
+    {
+      "rva": "0x47f29f0",
+      "name": "IRDActiveObject::GetParent",
+      "class_or_module": "IRDActiveObject",
+      "domain": "dungeon_combat",
+      "summary_cn": "战斗活动对象（462个召唤物/APC类及18个怪物类）vtable+0x120 槽位：读取弱引用 [this+0x4350](controlBlock) 与 [this+0x4358](rawPtr)，校验 controlBlock+8 引用计数非零后返回 rawPtr-0x30 作为父对象/召唤者指针。",
+      "key_offsets": "actor+0x4350(parentWeakControl), actor+0x4358(parentWeakRaw, -0x30得IRDObject*)",
+      "verified_source": "DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编",
+      "related_opcodes": [
+        "C39"
+      ]
+    },
+    {
+      "rva": "0x49219e0",
+      "name": "IRDActiveObject::GetTopParent",
+      "class_or_module": "IRDActiveObject",
+      "domain": "dungeon_combat",
+      "summary_cn": "462个召唤物/AI角色类 vtable+0x7c0 槽位：沿 vtable+0x120(0x47f29f0) 递归向上追溯顶层主人 CPlayer*。sendDieMonsterPacket(0x47fa025) 用其解析 C39 reportedOwnerKey，但 0x47fa5d4 遍历伤害行时直接按 stage 中各对象自身 (type, id) 写入，不归并至主人。",
+      "key_offsets": "vtable+0x120 -> 0x47f29f0 -> actor+0x4350/+0x4358(-0x30)",
+      "verified_source": "DNF.exe 47.0.16.0 SHA256 E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B 静态反汇编",
+      "related_opcodes": [
+        "C39"
+      ]
+    },
+    {
+      "rva": "0x15b9800",
+      "name": "AccountCargoTable::FindStageByCapacity",
+      "domain": "inventory_assets",
+      "summary_cn": "在etc/accountcargo.etc红黑树map中精确查找capacity对应的阶段结构体(首字段+4为GoldLimit); 若capacity不在表中(如256超出表上限240)返回NULL(0x15b983d)",
+      "verified_source": "DNF.exe 静态反汇编 0x15b9800..0x15b983f (2026-12-24)",
+      "related_opcodes": [
+        "N13",
+        "C307",
+        "C308"
+      ]
+    },
+    {
+      "rva": "0x659d620",
+      "name": "AccountCargoTable::FindNextUpgradeStage",
+      "domain": "inventory_assets",
+      "summary_cn": "在etc/accountcargo.etc红黑树map中查找capacity对应节点并返回下一升级阶段结构体; 最高阶段240或不在表中时返回NULL",
+      "verified_source": "DNF.exe 静态反汇编 0x659d620..0x659d6ab (2026-12-24)",
+      "related_opcodes": [
+        "N13",
+        "C305",
+        "C306"
       ]
     }
   ],
@@ -5174,6 +5348,74 @@
         "0x3f6351b",
         "0x4572498",
         "0x457a61e"
+      ]
+    },
+    {
+      "flow_id": "client110_esc_adventure_collection_1395_mode2",
+      "domain": "quest_adventure",
+      "title": "110CN Esc 冒险图鉴 (UI 0x1b8) 与冒险团 (UI 0x1d7) C1395 mode 分流契约",
+      "sequence_summary": "1) Script.pvf ClientOnly/MainHudMenu_Ver2.co 中 ADVENTURE_COLLECTION 在 DNF.exe 0xc1bb0 映射为菜单枚举 76，Esc 点击走 0x42bc949 发送 C1395(self, mode=2)；冒险团点击走 0x523eb60 发送 C1395(self, mode=0)。2) 服务端 LocalAdventurePackets.ReadProfileRequest 保留 U32 mode，LocalAdventureModule 与 LocalCharacterInfoModule 按 mode 分流：mode==2 时在 ACK1395 直接返回 I32(2)+U16(actor)+Block(0x157C)+成就载荷(同 N2176/N2177，无成就时兜底 14B 空列表) 触发客户端 0x2a80d97 打开冒险图鉴 UI 0x1b8；mode!=2 保持 N1331(mode=2)+ACK1395(mode=1) 打开冒险团 UI 0x1d7/0x1d8。",
+      "pitfalls": "1) 严禁丢弃 C1395 的 U32 mode 并硬编码回 mode=1，否则 Esc 冒险图鉴会错开冒险团 UI 0x1d7；2) ACK1395(mode=2) 必须在 Block(0x157C) 后附带完整成就载荷(0x1245160)，否则客户端包读取越界；3) 拒绝或不可用时若请求为 mode=2 应发 Rejected(3) 而非 ProfileEmpty110(mode=0)。",
+      "verified_source": "DNF.exe SHA256=E33229FD... + Script.pvf ClientOnly/MainHudMenu_Ver2.co + Client110AdventureFullTests.AdventureProfileMode2CollectionRouting",
+      "related_opcodes": [
+        "C1395",
+        "ACK1395",
+        "N1331",
+        "N2176",
+        "N2177"
+      ],
+      "related_rvas": [
+        "0x42bb670",
+        "0x42bc949",
+        "0x2a8a570",
+        "0x2a80d20",
+        "0x1245160",
+        "0x523eb60",
+        "0xc1bb0",
+        "0x61e7700"
+      ]
+    },
+    {
+      "flow_id": "client110_forge430_modes_and_ack13",
+      "domain": "entry_assets",
+      "title": "110CN C430 锻造模式(固定锻造券Mode=0/单条随机券Mode=2/便携锻造炉Mode=1..2)与ACK430统一13B",
+      "sequence_summary": "DNF.exe 0x144687690(SendC430, r8b=mode)有4处调用：固定锻造券(0x142e920f2)传Mode=0、随机锻造券/便携炉(0x1430c00cc)传Mode=2、常规炉/便携炉(0x1444daf52/0x1444daf0a)传g_forgeMode(0/1)。ACK430消费者(0x1444d7a60)对所有Mode统一消费相同13B：U8(1)+U16(matSlot)+U32(remaining)+U8(prev)+U8(result)+U8(new)+U8(list)+U16(slot)。",
+      "pitfalls": "1) 100CN固定锻造券发Mode=1而110CN发Mode=0，服务端若沿用Mode!=1会拒绝全部44张固定锻造券；2) 单条[enchant random]锻造券(2683788)因RandomValues为空也会被拒Mode=2；3) Forge430Handler在Mode=0跨级(+0->+7)时不可调要求+1步进的Forged()，须改走ForgedRandomTicket()。",
+      "verified_source": "DNF.exe 110CN 反汇编 0x144687690/0x142e920f2/0x1430c00cc/0x1444dae63..0x1444daf52/0x1444d7a60 + 抓包 frames.jsonl 2026-12-24T16:20:12..16:21:53",
+      "related_opcodes": [
+        "C430",
+        "ACK430"
+      ],
+      "related_rvas": [
+        "0x4687690",
+        "0x2e920f2",
+        "0x30c00cc",
+        "0x44daf0a",
+        "0x44daf52",
+        "0x44d7a60"
+      ]
+    },
+    {
+      "flow_id": "account_cargo_deposit_capacity_240_limit_110cn",
+      "domain": "inventory_assets",
+      "title": "110CN账号仓库点击存入金币按钮时N13 list=12容量不可超过etc/accountcargo.etc上限240",
+      "sequence_summary": "客户端打开账号仓库点击存入金币弹窗时在0x55fef86取全局AccountCargoMgr(0xb498ed8)并调用0x15b9800精确查找当前AccountCargoCapacity，随后在0x55fef92直接读取[rax+4](金币上限)并与当前金币求差计算最大可存入金额。",
+      "pitfalls": "1) etc/accountcargo.etc最高阶段为240(金币上限800000000)，无256阶段；2) 0x55fef92对0x15b9800返回值未判空，若服务端下发N13 list=12 capacity=256，点击存入按钮在发C307前即空指针(0xC0000005)闪退；3) 服务端GM拉满上限应为240，且Client110AssetsPackets.Cargo应对存量>240且无240+槽位物品的账号下发钳制为240。",
+      "verified_source": "DNF.exe 静态反汇编 + Script.pvf etc/accountcargo.etc + frames.jsonl(d5117841) (2026-12-24)",
+      "related_opcodes": [
+        "N13",
+        "C307",
+        "ACK307",
+        "C308",
+        "ACK308"
+      ],
+      "related_rvas": [
+        "0x15b9800",
+        "0x659d620",
+        "0x55fef86",
+        "0x55fef92",
+        "0x55fc055",
+        "0x55fc179"
       ]
     }
   ]

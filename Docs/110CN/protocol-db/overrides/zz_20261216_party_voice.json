@@ -1,0 +1,64 @@
+{
+  "domain": "party_p2p",
+  "functions": [
+    {
+      "rva": "0x2b27b00",
+      "name": "joinVoiceChatRoom",
+      "class_or_module": "GCloudVoiceNotifyImpl",
+      "summary_cn": "普通队使用 p_%d_%d_%d，依次代入当前服组、频道和 N9 的 PartyIndex。攻坚队另有 r_ 前缀。该格式没有绑定本服部署或队伍 generation。",
+      "key_offsets": "N9 0x3ff3975、0x3ff397e 读两个 U16 后，0x3ff3a65 488d4d84 / 0x3ff3a69 e862fba201 读 U16 队号。0x3ff7a24 0fb74d84 取该值，0x3ff7a2d 894c2420 写参数 5。0x3ff7a34、0x3ff7a3b 分别读 0xb497860、0xb49785c，0x3ff7a44 e8b700b3fe 调用。0x2b27b3b 检查参数 6，普通分支 0x2b27c14 8bac24f0010000 取队号，0x2b27c26 488d0deb1f3905 为 p_ 格式，0x2b27c4c 格式化。0x2b27c9b 41ff9190040000 将房间名交给语音引擎。 正式版 F9F16D35 的同一入口以 40535556574154 开始，共有 8 个直接调用点。普通队路径为 0x3ff7a44、0x44ca770，参数 6 置 1 的攻坚语音路径为 0xa4f09f、0x1d73052、0x1d766e4、0x2b27a67、0x39a87d2、0x39b7c22。0x2b27c7a 开始写入房间名，二者共用 0x2b27c9b 的入房调用。",
+      "related_opcodes": [
+        "N9",
+        "N1",
+        "N2440"
+      ],
+      "verified_source": "110CN 47.0.16.0，DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，基址 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64，核对 PE 异常目录、指令和日志字符串。仅静态核对调用链，未连接语音房间。 另核对 47.0.16.0 正式版 F9F16D350D7D98E4E912880D8694D5EFE9E95F21E5F6E70F41E3A87813AA9365，工具版本和基址同上。按 .text 直接调用目标匹配并核对参数，0x2b27b00 至 0x2b27e6f 与上一发行版一致。当前环境未找到 REA，未运行游戏或语音 SDK。"
+    },
+    {
+      "rva": "0x2b27e70",
+      "name": "quitVoiceChatRoom",
+      "class_or_module": "GCloudVoiceNotifyImpl",
+      "summary_cn": "N9 从本队变为非本队时存在退出普通语音房间的分支，须满足语音对象存在且无攻坚队等条件。退出请求和成功回调分开。",
+      "key_offsets": "0x3ff3c01 483bc3、0x3ff3c04 0f94442471 保存原本队标志，0x3ff68af 读取，0x3ff68c3 检查更新后的标志。0x3ff76ef 83f8ff，0x3ff76f7 e87407b3fe 调用退出。0x2b27f21 跳过空房间名，0x2b27f3c 41ff91e0040000 调用语音引擎。",
+      "related_opcodes": [
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0，DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，基址 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64，核对 PE 异常目录、指令和日志字符串。仅静态核对调用链，未连接语音房间。"
+    },
+    {
+      "rva": "0x2b26ab0",
+      "name": "OnJoinRoom",
+      "class_or_module": "GCloudVoiceNotifyImpl",
+      "summary_cn": "进入语音房间后，客户端按设置等条件走扬声器与麦克风处理。N9 发送成功不足以证明语音连接或收听成功。",
+      "key_offsets": "0x2b26c90 至 0x2b26ca5 检查设置，0x2b26cb7 ff92d0040000 开扬声器分支，0x2b26d9a ff92c0040000 开麦分支。对应日志字符串引用 0x2b26cc9、0x2b26dac。",
+      "related_opcodes": [
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0，DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，基址 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64，核对 PE 异常目录、指令和日志字符串。仅静态核对调用链，未连接语音房间。"
+    },
+    {
+      "rva": "0x2b27790",
+      "name": "OnQuitRoom",
+      "class_or_module": "GCloudVoiceNotifyImpl",
+      "summary_cn": "语音退出成功回调中有关闭麦克风、扬声器的分支。",
+      "key_offsets": "0x2b277be 4181ff06200000 判断回调码，0x2b277ed ff92c8040000 和 0x2b27867 ff92d8040000 分别调用关闭接口。对应日志字符串引用 0x2b27802、0x2b2787c。",
+      "related_opcodes": [
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0，DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，基址 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64，核对 PE 异常目录、指令和日志字符串。仅静态核对调用链，未连接语音房间。"
+    },
+    {
+      "rva": "0x3fd11c0",
+      "name": "ChannelNumberNotice",
+      "class_or_module": "ChannelInformation",
+      "summary_cn": "读取四个 U32。前两个值按顺序覆盖当前服组、频道。未据此增加服务端发送。",
+      "key_offsets": "0x3fd11c9、0x3fd11d3、0x3fd11dd、0x3fd11e7 调用 ReadU32。0x3fd11fb 89055b664c07 和 0x3fd1205 890555664c07 覆盖 0xb49785c、0xb497860。对应 N1 初始化写入 0x3fd08f0 8905666f4c07、0x3fd08fc 89055e6f4c07，N9 0x3ff3bd9、0x3ff3be5 交叉比较队伍频道和服组。",
+      "related_opcodes": [
+        "N2440",
+        "N1",
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0，DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，基址 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64，核对 PE 异常目录、指令和日志字符串。仅静态核对调用链，未连接语音房间。"
+    }
+  ]
+}

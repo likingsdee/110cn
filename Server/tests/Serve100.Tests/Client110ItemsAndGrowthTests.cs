@@ -20,7 +20,72 @@ public static class Client110ItemsAndGrowthTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN C2053 material option change prices, locks, cargo and limit", MaterialOptionChange);
+        yield return ("110CN C1561 MistGear keeps armor films on their original slot", MistGearFilm);
+        yield return ("110CN C1561 MistGear ticket targets are exact and missing mappings fail closed", MistGearTicket);
+        yield return ("110CN C2053 C507 shared crystal limit and transferred options follow the selected item", CrystalRules);
+        string? path = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
+        string? profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
+        if (File.Exists(path) && File.Exists(profile))
+        {
+            yield return ("110CN native MistGear ticket targets and dimensional crystal restrictions", () =>
+            {
+                using var pvf = new PvfResourceProvider(path, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+                var catalog = new Client110GrowthCatalog(pvf, new LocalPvfItemTemplates(pvf));
+                var tickets = Enumerable.Range(490033220, 55).Select(id => catalog.InspectStackable((uint)id)).ToArray();
+                Check.True(tickets.All(meta => meta is { Kind: Client110GrowthItemKind.MistGearTicket, MistGearTargetTemplateId: > 0 }));
+                Check.Equal(55, tickets.Select(meta => meta!.MistGearTargetTemplateId).Distinct().Count());
+                Check.Equal(100081074u, tickets[0]!.MistGearTargetTemplateId);
+                Check.True(catalog.InspectStackable(10336286) is { RejectTransferredOptions: true, OptionChangeLimit: 0 });
+                Check.True(catalog.InspectStackable(490029426) is { RejectTransferredOptions: true, OptionChangeLimit: 20 });
+                Check.True(catalog.InspectStackable(10345590) is { RejectTransferredOptions: true, OptionChangeLimit: 20 });
+                foreach (uint id in new uint[] { 10342929, 10342930, 10342931 })
+                    Check.True(catalog.InspectStackable(id) is { RejectTransferredOptions: false, OptionChangeLimit: 20 });
+                Check.True(catalog.InspectStackable(10341663) is { RejectTransferredOptions: false, OptionChangeLimit: 0 });
+                return Task.CompletedTask;
+            });
+            yield return ("110CN C2053 material option change native tables and ring", async () =>
+            {
+                using var pvf = new PvfResourceProvider(path, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+                var catalog = new Client110GrowthCatalog(pvf);
+                foreach (uint id in new uint[] { 109010663, 100080940, 100323087, 100390670 })
+                    Check.True(catalog.FindMaterialOptionChange(id) is { Limit: 5, OptionPool.Length: 96 });
+                Check.True(catalog.FindMaterialOptionChange(100051121) is null);
+                await ExerciseMaterialChange(catalog);
+            });
+        }
         yield return ("110CN C2152 Bakal weapon effect registration", WeaponEffectRegistrationFlow);
+        yield return ("110CN B126 collection extraction preserves attached armor film", () => ExtractEquipment(6, 8));
+        yield return ("110CN B126 collection extraction preserves attached MistGear part", () => ExtractEquipment(19, 8));
+        yield return ("110CN B126 collection extraction cannot consume an unopened slot", () => ExtractEquipment(0, 0));
+        yield return ("110CN B126 collection extraction converts an accessible unfused custom epic", () => ExtractEquipment(0, 8));
+        yield return ("110CN B127 MistGear exchange rejects resonance material as a target", () => MistExchange(100051162, false));
+        yield return ("110CN B127 MistGear exchange rejects fully specified options without a pool", () => MistExchange(100051112, true));
+        yield return ("110CN B127 MistGear exchange keeps the original UID and spends four options", () => MistExchange(100051112, false));
+        yield return ("110CN B106 one-click change refuses to strip locked worn equipment", () => EquipChangeGuard(locked: true));
+        yield return ("110CN B106 one-click change requires an open source slot", () => EquipChangeGuard(expansion: 0));
+        yield return ("110CN B106 one-click change cannot truncate a ticket or equipment slot", () => EquipChangeGuard(wide: true));
+        yield return ("110CN B106 one-click change swaps both upgrades and spends one ticket", () => EquipChangeGuard());
+        yield return ("110CN B107 transmit rejects a donor-only option on a same-part target", () => TransmitMaterial(foreign: true));
+        yield return ("110CN B107 transmit cannot destroy an attached film", () => TransmitMaterial(fused: true));
+        yield return ("110CN B107 transmit rejects an unopened material slot", () => TransmitMaterial(closed: true));
+        yield return ("110CN B107 transmit installs an eligible option and consumes only the donor", () => TransmitMaterial());
+        yield return ("110CN B108 single crystal never rerolls all options for a zero ID", () => SingleCrystal(2, 0));
+        yield return ("110CN B108 single crystal cannot truncate the option index", () => SingleCrystal(258, 1008));
+        yield return ("110CN B108 single crystal only replaces the selected option", () => SingleCrystal(2, 1008));
+        yield return ("110CN B108 crystal planner rejects incomplete selections and four locked options", CrystalSelection);
+        yield return ("110CN B109 growth cannot spend tickets from unopened slots", () => GrowthTicket(97, 0));
+        yield return ("110CN B109 growth rejects an unsupported ticket core", () => GrowthTicket(65, 0, true));
+        yield return ("110CN B109 expanded slots support growth tickets", () => GrowthTicket(97, 8));
+        yield return ("110CN B109 quick slots support growth tickets", () => GrowthTicket(3, 0));
+        yield return ("110CN B109 crystal selection skips unusable stacks and never substitutes an explicit slot", CrystalStack);
+        yield return ("110CN B110 flame roll cannot be applied to an identical second weapon", () => ConfirmFlame(FlameCase.Other));
+        yield return ("110CN B110 flame roll keep cannot cancel another weapon's candidate", () => ConfirmFlame(FlameCase.OtherKeep));
+        yield return ("110CN B110 flame roll chooses the worn UID over an identical bag slot", () => ConfirmFlame(FlameCase.Worn));
+        yield return ("110CN B110 flame roll rejects a changed original option", () => ConfirmFlame(FlameCase.Changed));
+        yield return ("110CN B110 flame roll is retired by a fresh selection of the same character", () => ConfirmFlame(FlameCase.Reselected));
+        yield return ("110CN B110 flame roll applies once to its original weapon", () => ConfirmFlame(FlameCase.Apply));
+        yield return ("110CN B110 flame roll keep clears only its own candidate", () => ConfirmFlame(FlameCase.Keep));
         yield return ("110CN Phase1 weapon clone avatar box, 110 gift tags, worn quality box, 105/110 inheritance/texture & packets",
             Phase1GiftBoxesQualityAndCraftFlow);
         yield return ("110CN Phase1 22 new Codec padding rules, C507 shifted actions (72/203/242/245/quest tickets) & consumables module",
@@ -73,6 +138,375 @@ public static class Client110ItemsAndGrowthTests
             OptionLevelTransferAndEquipChangeSeonTemplateSyncFlow);
         yield return ("110CN C202/C256 emit lightweight N14 delta (no 26KB N13 flood), Archer multi-job gift box & C1499 stale guild filter",
             AvatarDisassemblyDeltaSyncEmblemDeltaArcherGiftAndGuildRankingFixes);
+    }
+
+    private static Task ExtractEquipment(byte group, ushort expansion)
+    {
+        var source = MakeEquipment(0, 41, 100051112, 14, 105,
+            new LocalEpic110OptionState(123_456, 40001, 40002, 40003, 40004, IsMistGear: group == 19));
+        if (group != 0)
+        {
+            uint film = group == 19 ? LocalMistGearRules.MistGearPartTemplateId : 100230903u;
+            source = source with { Attributes = source.Attributes with { Amalgamation = new LocalAmalgamationState(film) { Group = group } } };
+        }
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [source]);
+        var before = assets with { BagExpansion = expansion };
+        LocalAssetsRules.Validate(before, account);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before,
+            new LocalClient110CollectionExtractCommand(1, 100051112, 41), new CustomCollectionTestCatalog(), 1_750_000_000, 7);
+        if (group != 0 || expansion == 0)
+            Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            var result = LocalItemRules.All(plan.Assets).Single();
+            Check.Equal(100051162u, result.Template.TemplateId);
+            Check.Equal(123_456UL, result.Attributes.Epic110Options!.OptionExp);
+            foreach (ushort id in new ushort[] { 40001, 40002, 40003, 40004 })
+                Check.Equal(1u, plan.Character.Gameplay.CustomOptionCollection[$"14:{id}"]);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task MistExchange(uint targetId, bool missingPool)
+    {
+        var source = MakeEquipment(0, 9, 100051112, 14, 105, new(755_039, 40005, 40006, 40007, 40008, IsMistGear: true));
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [source, MakeStackable(65, 10327283, 500), MakeStackable(66, 10336701, 10)]);
+        before = before with { Gold = 500_000 };
+        var hero = account.Selected!;
+        var gameplay = LocalCustomOptionCollectionRules.AddOptions(hero.Gameplay, 14, [40001, 40002, 40003, 40004]);
+        hero = hero with { Gameplay = gameplay };
+        account = account with { Selected = hero, Characters = [hero] };
+        var catalog = new CustomCollectionTestCatalog { MissingOptions = missingPool };
+        var cmd = new LocalClient110MistGearExchangeCommand(1, 9, 100051112, 0, targetId, 10, 40001, 40002, 40003, 40004, 1);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, catalog, 1_750_000_000, 7);
+        if (targetId != 100051112 || missingPool)
+            Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            var item = LocalItemRules.All(plan.Assets).Single();
+            Check.Equal(source.InstanceId, item.InstanceId);
+            Check.True(item.Attributes.Epic110Options is { IsMistGear: true, Option0: 40001, Option1: 40002, Option2: 40003, Option3: 40004 });
+            Check.True(plan.Character.Gameplay.CustomOptionCollection.Values.All(n => n == 0));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task MistGearFilm()
+    {
+        var catalog = new MutatedCrystalTestCatalog();
+        var coat = MakeEquipment(0, 9, 100051112, 14, 105, new(755_039, 40005, 40006, 40007, 40008, IsMistGear: true));
+        var film = new LocalAmalgamationState(100051173) { Group = 6 };
+        var fused = coat with { Attributes = coat.Attributes with { Amalgamation = film } };
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [fused, MakeStackable(65, 10327283, 500), MakeStackable(66, 10336701, 10)]);
+        before = before with { Gold = 500_000 };
+        var hero = account.Selected!;
+        var gameplay = LocalCustomOptionCollectionRules.AddOptions(hero.Gameplay, 14, [41001, 41002, 41003, 41004]);
+        gameplay = LocalCustomOptionCollectionRules.AddOptions(gameplay, 15, [42001, 42002, 42003, 42004]);
+        hero = hero with { Gameplay = gameplay };
+        account = account with { Selected = hero, Characters = [hero] };
+        var same = new LocalClient110MistGearExchangeCommand(1, 9, 100051112, 0, 100051113, 10, 41001, 41002, 41003, 41004, 1);
+        var other = same with { TargetItemId = 100051114, Option0 = 42001, Option1 = 42002, Option2 = 42003, Option3 = 42004 };
+        LocalClient110GrowthPlan Plan(LocalAssetsSnapshot assets, LocalClient110MistGearExchangeCommand request)
+        {
+            var plan = LocalClient110GrowthRules.Plan(account, assets, request, catalog, 1_750_000_000, 7);
+            LocalClient110GrowthRules.ValidatePlan(account, assets, plan);
+            return plan;
+        }
+        Check.Throws<InvalidDataException>(() => Plan(before, other));
+        Check.True(gameplay.CustomOptionCollection.Values.All(n => n == 1));
+        var changed = Plan(before, same);
+        var row = changed.Assets.Items.Single();
+        Check.Equal(film, row.Attributes.Amalgamation);
+        Check.Equal(fused.InstanceId, row.InstanceId);
+        Check.Equal(same.TargetItemId, row.Template.TemplateId);
+        var detached = Plan(before with { Items = before.Items.Replace(fused, coat) }, other);
+        Check.Equal(other.TargetItemId, detached.Assets.Items.Single().Template.TemplateId);
+        return Task.CompletedTask;
+    }
+
+    private static Task MistGearTicket()
+    {
+        var pairs = Client110GrowthCatalog.ParseMistGearTicketTargets("[ticket exchange]\n3600004 10510001\n3600008 10510002\n[/ticket exchange]");
+        Check.Equal(10510001u, pairs[3600004]);
+        Check.Equal(10510002u, pairs[3600008]);
+        foreach (string bad in new[] { "1", "1 2 3", "1 x 3 4", "1 2 1 3", "1 0" })
+            Check.True(Client110GrowthCatalog.ParseMistGearTicketTargets($"[ticket exchange]\n{bad}\n[/ticket exchange]").IsEmpty);
+
+        var ticket = MakeStackable(65, 3600004, 1);
+        var (account, before) = BuildTownSessionState(Guid.NewGuid(), [ticket]);
+        var cmd = new LocalClient110MistGearExchangeCommand(1, 65, 3600004, 0, 10510001, 11, 1001, 1002, 1003, 1004, 0);
+        LocalClient110GrowthPlan Plan(uint mappedTarget) => LocalClient110GrowthRules.Plan(account, before, cmd,
+            new StubGrowthCatalog { TicketTarget = mappedTarget }, 1_750_000_000, 1);
+        Check.Throws<InvalidDataException>(() => Plan(0));
+        Check.Throws<InvalidDataException>(() => Plan(pairs[3600008]));
+        Check.True(LocalItemRules.Same(ticket, before.Items.Single()));
+        var plan = Plan(pairs[3600004]);
+        LocalClient110GrowthRules.ValidatePlan(account, before, plan);
+        Check.Equal(cmd.TargetItemId, plan.Assets.Items.Single().Template.TemplateId);
+        return Task.CompletedTask;
+    }
+
+    private static Task CrystalRules()
+    {
+        var catalog = new StubGrowthCatalog();
+        var options = new LocalEpic110OptionState(100_000, 1001, 1002, 1003, 1004);
+        var coat = MakeEquipment(0, 9, 10510001, 14, 105, options);
+        var normal = MakeStackable(65, 10336286, 2);
+        var special = MakeStackable(66, 10345590, 22);
+        var locking = MakeStackable(67, 10342929, 3);
+        var (account, initial) = BuildTownSessionState(Guid.NewGuid(), [coat, normal, special, locking]);
+        LocalClient110GrowthPlan Roll(LocalAssetsSnapshot before, ushort slot, byte mask = 0)
+        {
+            var cmd = new LocalClient110OptionLotteryCommand(1, 0, 9, 10510001, mask, slot);
+            var plan = LocalClient110GrowthRules.Plan(account, before, cmd, catalog, 1_750_000_000, 7);
+            LocalClient110GrowthRules.ValidatePlan(account, before, plan);
+            return plan;
+        }
+        LocalEpic110OptionState State(LocalAssetsSnapshot assets) =>
+            assets.Items.Single(item => item.InstanceId == coat.InstanceId).Attributes.Epic110Options!;
+        var transferred = coat with { Attributes = coat.Attributes with { Epic110Options = options with { TransferredMask = 4 } } };
+        var marked = initial with { Items = [transferred, normal, special, locking] };
+        foreach (ushort slot in new ushort[] { 65, 66, ushort.MaxValue })
+            Check.Throws<InvalidDataException>(() => Roll(marked, slot));
+        Check.Equal((byte)4, State(marked).TransferredMask);
+        Check.Equal((byte)4, State(Roll(marked, 67, 4).Assets).TransferredMask);
+        var current = Roll(marked, 67, 1).Assets;
+        Check.Equal((byte)0, State(current).TransferredMask);
+        Check.Equal((byte)1, State(current).UsedCount);
+        for (byte i = 2; i <= 20; i++)
+        {
+            current = Roll(current, 66).Assets;
+            Check.Equal(i, State(current).UsedCount);
+        }
+        Check.Throws<InvalidDataException>(() => Roll(current, 66));
+        Check.Throws<InvalidDataException>(() => Roll(current, 67, 1));
+        Check.Equal(3u, current.Items.Single(row => row.InstanceId == special.InstanceId).Count);
+        Check.Equal(2u, current.Items.Single(row => row.InstanceId == locking.InstanceId).Count);
+        Check.Equal((byte)20, State(Roll(current, 65).Assets).UsedCount);
+        Check.Equal((byte)20, JsonSerializer.Deserialize<LocalEpic110OptionState>(JsonSerializer.Serialize(State(current)))!.UsedCount);
+        Check.Equal((byte)0, JsonSerializer.Deserialize<LocalEpic110OptionState>("{}")!.UsedCount);
+        return Task.CompletedTask;
+    }
+
+    private static Task EquipChangeGuard(bool locked = false, ushort expansion = 8, bool wide = false)
+    {
+        var worn = MakeEquipment(3, 14, 10510001, 14, 105, reinforcement: 12);
+        worn = worn with { Attributes = worn.Attributes with { Locked = locked } };
+        var fresh = MakeEquipment(0, 41, 10510003, 14, 105, reinforcement: 3);
+        var ticket = MakeStackable(65, 3600002, 2);
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [worn, fresh, ticket]);
+        var before = assets with { BagExpansion = expansion };
+        LocalAssetsRules.Validate(before, account);
+        var slots = Enumerable.Repeat(-1, 14).ToImmutableArray().SetItem(2, 41);
+        var ids = Enumerable.Repeat(0, 14).ToImmutableArray().SetItem(2, 10510003);
+        var cmd = new LocalClient110EquipChangeCommand(1, slots, ids, 0, 65);
+        LocalClient110GrowthPlan Plan(LocalClient110EquipChangeCommand request) =>
+            LocalClient110GrowthRules.Plan(account, before, request, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (wide)
+        {
+            Check.Throws<InvalidDataException>(() => Plan(cmd with { TicketSlot = 65536 + 65 }));
+            Check.Throws<InvalidDataException>(() => Plan(cmd with { NewEquipSlots = slots.SetItem(2, 65536 + 41) }));
+        }
+        else if (locked || expansion == 0)
+            Check.Throws<InvalidDataException>(() => Plan(cmd));
+        else
+        {
+            var rows = LocalItemRules.All(Plan(cmd).Assets);
+            Check.True(rows.Single(x => x.InstanceId == fresh.InstanceId) is { Location: 3, Slot: 14, Attributes.Reinforcement: 12 });
+            Check.True(rows.Single(x => x.InstanceId == worn.InstanceId) is { Location: 0, Slot: 41, Attributes.Reinforcement: 3 });
+            Check.Equal(1u, rows.Single(x => x.InstanceId == ticket.InstanceId).Count);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task TransmitMaterial(bool foreign = false, bool fused = false, bool closed = false)
+    {
+        var target = MakeEquipment(0, 9, 100051112, 14, 105, new(100, 40001, 40002, 40003, 40004));
+        var donor = MakeEquipment(0, 41, foreign ? 100051113u : 100051112u, 14, 105,
+            foreign ? new LocalEpic110OptionState(100, 41005, 41006, 41007, 41008) : new(100, 40005, 40006, 40007, 40008));
+        if (fused)
+            donor = donor with { Attributes = donor.Attributes with { Amalgamation = new LocalAmalgamationState(100230903) { Group = 6 } } };
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, donor, MakeStackable(65, 10327283, 250), MakeStackable(66, 10309021, 2)]);
+        assets = assets with { Gold = 300_000 };
+        var before = assets with { BagExpansion = closed ? (ushort)0 : (ushort)8 };
+        LocalAssetsRules.Validate(before, account);
+        var command = new LocalClient110OptionTransmitCommand(1, 0, 9, target.Template.TemplateId, 1,
+            41, donor.Template.TemplateId, 0, 0, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, command, new MutatedCrystalTestCatalog(), 1_750_000_000, 1);
+        if (foreign || fused || closed)
+            Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var next = Plan().Assets;
+            var row = LocalItemRules.All(next).Single();
+            Check.Equal(target.InstanceId, row.InstanceId);
+            Check.True(row.Attributes.Epic110Options is { Option1: 40005, TransferredMask: 2 });
+            Check.Equal(50_000L, next.Gold);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static async Task SingleCrystal(uint index, ushort option)
+    {
+        var store = new InMemoryGrowthStore();
+        var executor = new LocalClient110GrowthExecutor(store, new StubGrowthCatalog(), new SeedOnlyExecutor(),
+            clock: () => 1_750_000_000, seedGenerator: () => 1);
+        await using var session = new GameSession(8, executor);
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        var crystal = MakeStackable(65, 3600003, 2);
+        var (account, assets) = BuildTownSessionState(session.Id, [target, crystal]);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedCommand(account, assets));
+        var context = new RouteContext(session, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask)
+            { Client110Bridge = true };
+        var result = await Client110GrowthModule.HandleCrystalAction507Async(
+            new(65, 0, 0, 344, 9, (index << 16) | option), 1, context, default);
+        if (index > 3 || option == 0)
+        {
+            Check.Equal("Client110OptionCrystalRejected", result.Outcome);
+            Check.True(LocalItemRules.SameAssets(assets, store.CurrentAssets));
+        }
+        else
+        {
+            Check.Equal("Client110OptionCrystalUsed", result.Outcome);
+            var rows = LocalItemRules.All(store.CurrentAssets);
+            Check.Equal(1u, rows.Single(r => r.InstanceId == crystal.InstanceId).Count);
+            Check.True(rows.Single(r => r.InstanceId == target.InstanceId).Attributes.Epic110Options
+                is { Option0: 1001, Option1: 1002, Option2: 1008, Option3: 1004, OptionExp: 123 });
+            var settled = store.CurrentAssets;
+            var retry = await Client110GrowthModule.HandleCrystalAction507Async(
+                new(65, 0, 0, 344, 9, (index << 16) | option), 1,
+                context with { NativeRequestPosition = 1, NativeRequestIsNew = false }, default);
+            Check.Equal("Client110OptionCrystalRejected", retry.Outcome);
+            Check.True(LocalItemRules.SameAssets(settled, store.CurrentAssets));
+        }
+    }
+
+    private static Task CrystalSelection()
+    {
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, MakeStackable(65, 3600003, 2)]);
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 9, 10510001, 0, 65);
+        foreach (var invalid in new[] { cmd with { LockedOptionMask = 15 }, cmd with { SingleChangeSlot = 2 },
+                     cmd with { SingleChangeOptionId = 1008 } })
+            Check.Throws<InvalidDataException>(() =>
+                LocalClient110GrowthRules.Plan(account, assets, invalid, new StubGrowthCatalog(), 1_750_000_000, 1));
+        return Task.CompletedTask;
+    }
+
+    private static Task GrowthTicket(ushort slot, ushort expansion, bool invalidCore = false)
+    {
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(100, 1001, 1002, 1003, 1004));
+        var material = MakeEquipment(0, 10, 10510002, 14, 105, new(400, 201, 202, 203, 204));
+        var ticket = MakeStackable(slot, 3600001, 2);
+        if (invalidCore) ticket = ticket with { Raw119 = ticket.Raw119.SetItem(90, 1) };
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, material, ticket], gold: 0);
+        var before = assets with { BagExpansion = expansion };
+        LocalAssetsRules.Validate(before, account);
+        var cmd = new LocalClient110OptionGrowthCommand(1, 0, 9, 10510001, 10, 10510002, 0, slot, 0);
+        LocalClient110GrowthPlan Plan() => LocalClient110GrowthRules.Plan(account, before, cmd, new StubGrowthCatalog(), 1_750_000_000, 1);
+        if (invalidCore || slot == 97 && expansion == 0)
+            Check.Throws<InvalidDataException>(() => Plan());
+        else
+        {
+            var plan = Plan();
+            LocalClient110GrowthRules.ValidatePlan(account, before, plan);
+            var rows = LocalItemRules.All(plan.Assets);
+            Check.Equal(2, rows.Length);
+            Check.Equal(1u, rows.Single(x => x.InstanceId == ticket.InstanceId).Count);
+            Check.Equal(500UL, rows.Single(x => x.InstanceId == target.InstanceId).Attributes.Epic110Options!.OptionExp);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task CrystalStack()
+    {
+        var target = MakeEquipment(0, 9, 10510001, 14, 105, new(123, 1001, 1002, 1003, 1004));
+        var broken = MakeStackable(65, 3600003, 2) with { Detail = [1] };
+        var valid = MakeStackable(66, 3600003, 2);
+        var closed = MakeStackable(97, 3600003, 2);
+        var (account, assets) = BuildTownSessionState(Guid.NewGuid(), [target, broken, valid, closed]);
+        var before = assets with { BagExpansion = 0 };
+        LocalAssetsRules.Validate(before, account);
+        LocalClient110GrowthPlan Plan(ushort slot) => LocalClient110GrowthRules.Plan(account, before,
+            new LocalClient110OptionLotteryCommand(1, 0, 9, 10510001, 1, slot), new StubGrowthCatalog(), 1_750_000_000, 1);
+        var after = LocalItemRules.All(Plan(ushort.MaxValue).Assets);
+        Check.Equal(1u, after.Single(r => r.InstanceId == valid.InstanceId).Count);
+        Check.Equal(2u, after.Single(r => r.InstanceId == broken.InstanceId).Count);
+        Check.Equal(2u, after.Single(r => r.InstanceId == closed.InstanceId).Count);
+        Check.Throws<InvalidDataException>(() => Plan(65));
+        Check.Throws<InvalidDataException>(() => Plan(97));
+        return Task.CompletedTask;
+    }
+
+    private enum FlameCase { Other, OtherKeep, Worn, Changed, Reselected, Apply, Keep }
+
+    private static async Task ConfirmFlame(FlameCase scenario)
+    {
+        const uint template = 101001067;
+        var store = new InMemoryGrowthStore();
+        var catalog = new StubGrowthCatalog
+        {
+            BakalRules = new([], [], [], ImmutableDictionary<int, uint>.Empty, [template], [], [],
+                [1, 2], [120, 181], ImmutableDictionary<byte, byte>.Empty, [], [10340761])
+        };
+        var executor = new LocalClient110GrowthExecutor(store, catalog, new SeedOnlyExecutor(),
+            clock: () => 1_750_000_000, seedGenerator: () => 1);
+        await using var session = new GameSession(8, executor);
+        bool worn = scenario == FlameCase.Worn;
+        var weapon = MakeEquipment(0, 9, template, 12, 105);
+        weapon = weapon with
+        {
+            Template = weapon.Template with { Kind = LocalItemKind.Weapon, WornSlotIsNative = false },
+            Location = worn ? (byte)3 : (byte)0, Slot = worn ? (ushort)12 : (ushort)9,
+            Raw119 = weapon.Raw119.SetItem(0x72, 1).SetItem(0x73, 2).SetItem(0x74, 120)
+        };
+        var other = weapon with { InstanceId = Guid.NewGuid(), Location = 0, Slot = worn ? (ushort)12 : (ushort)10 };
+        var cube = MakeStackable(65, 10340761, 2);
+        var (account, assets) = BuildTownSessionState(session.Id, []);
+        if (worn)
+        {
+            var hero = account.Selected! with { Worn = [weapon], Weapon = LocalItemRules.ToWeapon(weapon).Weapon };
+            account = account with { Selected = hero, Characters = [hero] };
+        }
+        assets = LocalItemRules.WithItems(assets, [weapon, other, cube]);
+        var town = new LocalChannelState(LocalChannelKind.Town, true);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedCommand(account, assets, town));
+        var roll = await session.SubmitAsync(new LocalClient110BakalWeaponFlameRollCommand(1, weapon.Location, weapon.Slot, 65));
+        Check.True(roll.Outcome is LocalClient110GrowthOutcome { StatusKind: LocalClient110GrowthStatus.Succeeded });
+        var pending = session.Snapshot.Get<LocalBakalPendingRoll>()!;
+        Check.Equal(weapon.InstanceId, pending.WeaponInstanceId);
+        Check.Equal((byte)181, pending.CandidateOption2);
+        if (scenario == FlameCase.Reselected)
+            await session.SubmitAsync(new SeedCommand(store.Account, store.CurrentAssets, town with { SelectionGeneration = 1 }));
+        if (scenario == FlameCase.Changed)
+        {
+            var changed = LocalItemRules.All(store.CurrentAssets).Select(x => x.InstanceId == weapon.InstanceId
+                ? x with { Raw119 = x.Raw119.SetItem(0x72, 2).SetItem(0x73, 1) } : x);
+            store.Seed(store.Account, LocalItemRules.WithItems(store.CurrentAssets, changed));
+        }
+        var before = store.CurrentAssets;
+        ushort slot = scenario is FlameCase.Other or FlameCase.OtherKeep ? other.Slot : weapon.Slot;
+        byte keep = scenario is FlameCase.Keep or FlameCase.OtherKeep ? (byte)1 : (byte)0;
+        var request = new LocalClient110BakalWeaponFlameApplyCommand(2, slot, template, keep);
+        var result = (LocalClient110GrowthOutcome)(await session.SubmitAsync(request)).Outcome!;
+        if (scenario is FlameCase.Other or FlameCase.OtherKeep or FlameCase.Changed or FlameCase.Reselected)
+        {
+            Check.Equal(LocalClient110GrowthStatus.Rejected, result.StatusKind);
+            Check.True(LocalItemRules.SameAssets(before, store.CurrentAssets));
+            Check.Equal(pending.WeaponInstanceId, session.Snapshot.Get<LocalBakalPendingRoll>()!.WeaponInstanceId);
+            return;
+        }
+        Check.Equal(LocalClient110GrowthStatus.Succeeded, result.StatusKind);
+        var rows = LocalItemRules.All(store.CurrentAssets);
+        Check.Equal(1u, rows.Single(x => x.InstanceId == cube.InstanceId).Count);
+        Check.Equal((byte)120, rows.Single(x => x.InstanceId == other.InstanceId).Raw119[0x74]);
+        Check.Equal(keep == 1 ? (byte)120 : (byte)181, rows.Single(x => x.InstanceId == weapon.InstanceId).Raw119[0x74]);
+        var repeated = await session.SubmitAsync(request with { Sequence = 3, ApplyNewOption = 0 });
+        Check.True(repeated.Outcome is LocalClient110GrowthOutcome { StatusKind: LocalClient110GrowthStatus.Rejected });
     }
 
     private static async Task WeaponEffectRegistrationFlow()
@@ -181,13 +615,182 @@ public static class Client110ItemsAndGrowthTests
         Check.True(LocalItemRules.Same(ticket, store.CurrentAssets.Items.Single(row => row.InstanceId == ticket.InstanceId)));
     }
 
-    internal static async Task WeaponEffectRegistrationMySql()
+    private static Task MaterialOptionChange()
+        => ExerciseMaterialChange(MaterialChangeCatalog());
+
+    private static StubGrowthCatalog MaterialChangeCatalog()
+    {
+        const string prices = """
+            [option random change limit]
+            0 5
+            1 -1
+            [/option random change limit]
+            [option random change required materials]
+            0 0 3 0 4000000 10327283 500 10309021 8
+            0 1 3 0 6000000 10327283 700 10309021 14
+            0 2 3 0 8000000 10327283 900 10309021 20
+            0 3 3 0 10000000 10327283 1100 10309021 26
+            [/option random change required materials]
+            [item group]
+            100323087 0 0
+            100323085 1 0
+            [/item group]
+            """;
+        const string groups = "[random option type group] 53 40001 1000 40002 1000 40003 1000 40004 1000 40005 1000 [/random option type group]";
+        var rules = Client110GrowthCatalog.ParseMaterialChanges(prices, groups,
+            _ => string.Join("\n", Enumerable.Range(1, 4).Select(i => $"[create random option] {i} 53 -1")));
+        Check.Equal(1, rules.Count);
+        return new StubGrowthCatalog { MaterialChanges = rules };
+    }
+
+    private static async Task ExerciseMaterialChange(ILocalClient110GrowthCatalog catalog)
+    {
+        var store = new InMemoryGrowthStore();
+        await using var session = new GameSession(70, new LocalClient110GrowthExecutor(store, catalog, new SeedOnlyExecutor(),
+            clock: () => 1_750_000_000L, seedGenerator: () => 876));
+        var ring = MakeEquipment(0, 64, 100323087, 21, 105, new(8073, 46003, 40016, 40007, 55015));
+        var stone = MakeStackable(65, 10327283, 5555);
+        stone = stone with { Slot = 169, Template = stone.Template with { FirstBagSlot = 121, LastBagSlot = 176, StackLimit = 99999 } };
+        var soul = MakeStackable(66, 10309021, 77) with { Location = 12, Slot = 3 };
+        var crystal = MakeStackable(67, 10345590, 1);
+        var (account, assets) = BuildTownSessionState(session.Id, [ring, stone, soul, crystal], gold: 2_000_000);
+        assets = assets with { AccountCargoCapacity = 56, AccountCargoGold = 50_000_000 };
+        account = account with { AccountCargoGold = assets.AccountCargoGold };
+        var cmd = new LocalClient110OptionLotteryCommand(1, 0, 64, 100323087, 0);
+        void Refuse(LocalAssetsSnapshot input, byte mask = 0)
+            => Check.Throws<InvalidDataException>(() => LocalClient110GrowthRules.Plan(
+                account with { AccountCargoGold = input.AccountCargoGold }, input,
+                cmd with { LockedOptionMask = mask }, catalog, 1_750_000_000, 876));
+        Refuse(assets, 15);
+        Refuse(assets with { AccountCargoGold = 1_999_999 });
+        Refuse(assets with { Items = [ring, stone, crystal] });
+        Refuse(assets with { Items = [ring, stone, soul with { Attributes = soul.Attributes with { Locked = true } }] });
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedCommand(account, assets), default);
+        var sent = new List<WirePacket>();
+        var ctx = new RouteContext(session,
+            (raw, _) => { sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient)); return ValueTask.CompletedTask; },
+            (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        var handler = Client110GrowthModule.BuildCommandHandlers()[2053];
+        var refused = await Client110GrowthModule.HandleCrystalAction507Async(
+            new(67, 0, 0, 342, 64u << 16, 0), 0, ctx, default);
+        Check.Equal("Client110OptionCrystalRejected", refused.Outcome);
+        Check.Equal((ushort)507, sent.Single().Opcode);
+        Check.True(LocalItemRules.SameAssets(assets, store.CurrentAssets));
+        async Task<string> Send(ushort seq, byte mask, bool isNew = true, long? position = null)
+        {
+            sent.Clear();
+            var body = new PacketWriter(21).Raw(new byte[13]).U8(0).U16(64).U32(100323087).U8(mask).Bytes();
+            return (await handler.HandleAsync(new WirePacket(TransportKind.Game, PacketDirection.ClientToServer,
+                1, 2053, seq, false, body, body), ctx with
+                { NativeRequestPosition = position ?? seq, NativeRequestIsNew = isNew }, default)).Outcome;
+        }
+        long total = 52_000_000;
+        uint stones = 5555, souls = 77;
+        byte[] masks = [0, 8, 5, 7, 0];
+        for (int i = 0; i < masks.Length; i++)
+        {
+            int locks = i % 4;
+            var prev = store.CurrentAssets.Items.Single(x => x.InstanceId == ring.InstanceId).Attributes.Epic110Options!;
+            ushort sequence = (ushort)(i + 1);
+            Check.Equal("Client110OptionLotterySucceeded", await Send(sequence, masks[i], position: 65536L + sequence));
+            total -= 4_000_000 + locks * 2_000_000;
+            stones -= (uint)(500 + locks * 200);
+            souls -= (uint)(8 + locks * 6);
+            var after = store.CurrentAssets;
+            Check.Equal(0L, after.Gold);
+            Check.Equal(total, after.AccountCargoGold);
+            Check.Equal(stones, after.Items.Single(x => x.InstanceId == stone.InstanceId).Count);
+            Check.Equal(souls, after.Items.Single(x => x.InstanceId == soul.InstanceId).Count);
+            Check.True(LocalItemRules.Same(crystal, after.Items.Single(x => x.InstanceId == crystal.InstanceId)));
+            var opt = after.Items.Single(x => x.InstanceId == ring.InstanceId).Attributes.Epic110Options!;
+            Check.Equal(8073UL, opt.OptionExp);
+            Check.Equal((byte)(i + 1), opt.UsedCount);
+            var wireRow = Client110AssetsPackets.ItemRow(LocalAssetsModule.ItemView(after.Items.Single(x => x.InstanceId == ring.InstanceId)));
+            Check.Equal((byte)(i + 1), wireRow[93]);
+            Check.Equal((byte)0, wireRow[153]);
+            Check.Equal(4, Enumerable.Range(0, 4).Select(opt.GetOption).Distinct().Count());
+            for (int j = 0; j < 4; j++)
+                if ((masks[i] & (1 << j)) != 0) Check.Equal(prev.GetOption(j), opt.GetOption(j));
+            Check.True(sent.Any(p => p.Opcode == 13 && p.Body[0] == 12));
+            Check.True(sent.Any(p => p.Opcode == 14 && p.Body[0] == 0));
+            Check.True(!sent.Any(p => p.Opcode == 2429));
+            Check.Bytes([1], sent.Single(p => p.Opcode == 2053).Body);
+            Check.Equal("Client110OptionLotteryRejected", await Send(sequence, masks[i], isNew: false, position: 65536L + sequence));
+            Check.Bytes(Client110GrowthPackets.Rejected3B(19), sent.Single().Body);
+            Check.Equal("Client110OptionLotteryRejected", await Send(sequence, masks[i], position: -1));
+            Check.Equal("Client110OptionLotteryRejected", await Send(sequence, masks[i], position: sequence + 1));
+            Check.True(LocalItemRules.SameAssets(after, store.CurrentAssets));
+        }
+        var snapshot = store.CurrentAssets;
+        Refuse(assets with { Items = [snapshot.Items.Single(x => x.InstanceId == ring.InstanceId), stone, soul, crystal] });
+        Check.Equal("Client110OptionLotteryRejected", await Send(6, 0));
+        Check.True(LocalItemRules.SameAssets(snapshot, store.CurrentAssets));
+        Check.Equal(2, sent.Count);
+        Check.Equal((ushort)2053, sent[0].Opcode);
+        Check.Equal((byte)0, sent[0].Body[0]);
+        Check.Equal(LocalServerNoticePackets.Opcode, sent[1].Opcode);
+        Check.Bytes(LocalServerNoticePackets.Announcement("这件装备的属性变更次数已用完。未扣除金币和材料。"), sent[1].Body);
+    }
+
+    internal static async Task MaterialChangeMySql()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         await using var fixture = await MySqlTestDatabase.CreateAsync(token);
         await using var lease = await MySqlLocalEntryTests.Activate(fixture);
         var store = new MySqlStateStore(lease);
+        var (account, character) = await CreateGrowthCharacter(store, token);
+        await using (var db = await fixture.Factory.OpenAsync(token))
+        {
+            using var sql = db.CreateCommand();
+            sql.CommandText = "UPDATE local_entry_accounts SET cargo_capacity=56,cargo_gold=5000000 WHERE account='local'";
+            Check.Equal(1, await sql.ExecuteNonQueryAsync(token));
+        }
+        account = await store.ReadLocalEntryAsync(account.OwnerGuid, account.Epoch, token);
+        var before = await store.ReadAssetsAsync(account, token);
+        var ring = MakeEquipment(0, 9, 100323087, 21, 105, new(8073, 46003, 40016, 40007, 55015));
+        var stone = MakeStackable(65, 10327283, 555);
+        var soul = MakeStackable(66, 10309021, 77);
+        var seed = LocalAssetsRules.PlanChange(account, before, [],
+            [new(ring.Template, 1, ring.Attributes), new(stone.Template, 555, stone.Attributes), new(soul.Template, 77, soul.Attributes)],
+            new(Gold: -before.Gold), preferQuickSlots: false);
+        using (var grant = await store.PrepareGameplayChangeAsync(account, before, character, seed, token))
+        {
+            grant.Commit();
+            account = grant.ProposedAccount;
+            before = grant.ProposedAssets;
+        }
+        var moved = LocalAssetsRules.PlanContainerMove(account, before, new(1, 0, 66, 10309021, 0, 12, 3, 0, 0, uint.MaxValue, 0, 0)).Next;
+        using (var move = await store.PrepareAssetsAsync(account, before, moved, token))
+        {
+            move.Commit();
+            account = move.ProposedAccount;
+            before = move.ProposedAssets;
+        }
+        var command = new LocalClient110OptionLotteryCommand(2, 0, 9, 100323087, 0);
+        var plan = LocalClient110GrowthRules.Plan(account, before, command, MaterialChangeCatalog(), 1_750_000_000, 98);
+        using (var rollback = await store.PrepareClient110GrowthAsync(account, before, plan, token))
+            Check.Equal(1_000_000L, rollback.ProposedAccount.AccountCargoGold);
+        var cold = new MySqlStateStore(lease);
+        var original = await cold.ReadLocalEntryAsync(account.OwnerGuid, account.Epoch, token);
+        Check.True(LocalItemRules.SameAssets(before, await cold.ReadAssetsAsync(original, token)));
+        using (var write = await store.PrepareClient110GrowthAsync(account, before, plan, token))
+            write.Commit();
+        cold = new MySqlStateStore(lease);
+        var saved = await cold.ReadLocalEntryAsync(account.OwnerGuid, account.Epoch, token);
+        var after = await cold.ReadAssetsAsync(saved, token);
+        Check.Equal(before.AccountRevision + 1, saved.AssetRevision);
+        Check.Equal(1_000_000L, after.AccountCargoGold);
+        Check.Equal(55u, after.Items.Single(x => x.Template.TemplateId == 10327283).Count);
+        Check.Equal(69u, after.Items.Single(x => x.Location == 12 && x.Slot == 3).Count);
+        var result = after.Items.Single(x => x.Template.TemplateId == 100323087);
+        Check.Equal((byte)1, result.Attributes.Epic110Options!.UsedCount);
+        Check.True(LocalItemRules.Same(plan.Assets.Items.Single(x => x.InstanceId == result.InstanceId), result));
+    }
+
+    private static async Task<(LocalAccountSnapshot, LocalCharacter)> CreateGrowthCharacter(MySqlStateStore store, CancellationToken token)
+    {
         var account = await MySqlLocalEntryTests.Roster(store, Guid.NewGuid());
         var template = new LocalCharacterTemplate(0, new(ImmutableDictionary<string, long>.Empty.Add("Hp", 250)), HashA);
         account = MySqlLocalEntryTests.Commit(await store.PrepareCreateAsync(account, "纹章事务", template, 100, token));
@@ -208,6 +811,17 @@ public static class Client110ItemsAndGrowthTests
             }
         };
 
+        return (account, character);
+    }
+
+    internal static async Task WeaponEffectRegistrationMySql()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        await using var fixture = await MySqlTestDatabase.CreateAsync(token);
+        await using var lease = await MySqlLocalEntryTests.Activate(fixture);
+        var store = new MySqlStateStore(lease);
+        var (account, character) = await CreateGrowthCharacter(store, token);
         var before = await store.ReadAssetsAsync(account, token);
         const uint weaponId = 101001067;
         const uint ticketId = LocalClient110GrowthRules.BakalWeaponEffectTicketTemplate;
@@ -596,7 +1210,9 @@ public static class Client110ItemsAndGrowthTests
         byte[] row188 = Client110AssetsPackets.ItemRow(view110);
         Check.Equal(188, row188.Length);
         Check.Equal((byte)0x40, (byte)(row188[119] & 0x40));
-        Check.Equal((byte)2, row188[153]);
+        Check.Equal((byte)0, row153[93]);
+        Check.Equal((byte)2, row188[93]);
+        Check.Equal((byte)0, row188[153]);
         Check.Equal((ushort)101, BinaryPrimitives.ReadUInt16LittleEndian(row188.AsSpan(154, 2)));
         Check.Equal((ushort)202, BinaryPrimitives.ReadUInt16LittleEndian(row188.AsSpan(156, 2)));
         Check.Equal((ushort)303, BinaryPrimitives.ReadUInt16LittleEndian(row188.AsSpan(158, 2)));
@@ -915,6 +1531,12 @@ public static class Client110ItemsAndGrowthTests
             var (previewAccount, previewAssets) = BuildTownSessionState(Guid.NewGuid(), [mistCoat, plainPants]);
             var baseChar = LocalEntryModule.View(previewAccount.Selected! with { Worn = previewAssets.Worn });
             byte[] mode1 = Client110EntryPackets.Mode1(baseChar);
+            var noUses = mistCoat with { Attributes = mistCoat.Attributes with
+                { Epic110Options = mistCoat.Attributes.Epic110Options! with { UsedCount = 0 } } };
+            var unrolled = Client110EntryPackets.Mode1(LocalEntryModule.View(previewAccount.Selected! with
+                { Worn = previewAssets.Worn.Select(x => x.InstanceId == mistCoat.InstanceId ? noUses : x).ToImmutableArray() }));
+            int countAt = Enumerable.Range(0, mode1.Length).Single(i => mode1[i] != unrolled[i]);
+            Check.Equal((byte)2, mode1[countAt]);
 
             byte[] expected21 = new PacketWriter(25)
                 .U32(21)
@@ -924,6 +1546,7 @@ public static class Client110ItemsAndGrowthTests
                 .Bytes();
             Check.True(mode1.AsSpan().IndexOf(expected21) >= 0,
                 "Mode1 must serialize the 21B 110CN options + OptionExp block for worn equipment");
+            Check.True(countAt < mode1.AsSpan().IndexOf(expected21) - 1);
 
             // 紧跟在 MistGear(slot=14, IsMistGear=true, ExtraFlags=0x05) 后面的 plainPants(slot=16) 必须带 2 处显式 1B 清零块 [01 00 00 00 00]
             byte[] clearBlock1 = [1, 0, 0, 0, 0];
@@ -1289,10 +1912,10 @@ public static class Client110ItemsAndGrowthTests
 
     // ======================== 构造辅助与最小测试桩 ========================
 
-    private static LocalItemAsset[] OptionFees() =>
+    internal static LocalItemAsset[] OptionFees() =>
         [MakeStackable(90, 10327283, 1000), MakeStackable(91, 10309021, 10)];
 
-    private static LocalItemAsset MakeStackable(ushort slot, uint templateId, uint count)
+    internal static LocalItemAsset MakeStackable(ushort slot, uint templateId, uint count)
     {
         var template = new LocalItemTemplate(templateId, LocalItemKind.Stackable, 65, 120, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, HashA);
         var raw = new byte[119];
@@ -1301,7 +1924,7 @@ public static class Client110ItemsAndGrowthTests
         return new LocalItemAsset(Guid.NewGuid(), template, count, 0, slot, new LocalItemAttributes(0, 0), raw.ToImmutableArray(), []);
     }
 
-    private static LocalItemAsset MakeEquipment(
+    internal static LocalItemAsset MakeEquipment(
         byte location, ushort slot, uint templateId, ushort wornSlot, byte minLevel,
         LocalEpic110OptionState? options = null,
         byte reinforcement = 0, byte forge = 0, uint enchantment = 0)
@@ -1395,6 +2018,21 @@ public static class Client110ItemsAndGrowthTests
             (_, _) => ValueTask.CompletedTask)
         { Client110Bridge = true };
 
+        static ushort[] ReadN14BagSlots(WirePacket packet)
+        {
+            if (packet.Class != 0 || packet.Opcode != 14 || packet.Body.Length < 3 || packet.Body[0] != 0)
+                return [];
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(packet.Body.AsSpan(1, 2));
+            var slots = new List<ushort>(count);
+            for (int i = 0; i < count; i++)
+            {
+                int off = 3 + i * Client110AssetsPackets.ItemRowBytes;
+                if (off + 2 <= packet.Body.Length)
+                    slots.Add(BinaryPrimitives.ReadUInt16LittleEndian(packet.Body.AsSpan(off, 2)));
+            }
+            return [.. slots];
+        }
+
         // 1a) 实机 19B C507 Action 324: crystal slot=3, arg0=0x00320000 (slot=50, list=0), arg1=0
         byte[] c507_324Packed = new PacketWriter(19).U16(3).U8(0).U32(0).U32(324).U32((50u << 16) | 0u).U32(0u).Bytes();
         var res324 = await festivalHandlers[507].HandleAsync(
@@ -1402,7 +2040,14 @@ public static class Client110ItemsAndGrowthTests
             MakeCtx(), CancellationToken.None);
         Check.True(res324.Outcome == "Client110OptionCrystalUsed", $"Expected Client110OptionCrystalUsed, got {res324.Outcome}: {res324.Detail}");
         Check.True(sent.Any(p => p.Class == 0 && p.Opcode == 2429), "Action 324 must emit N2429 pity count");
-        Check.True(sent.Any(p => p.Class == 1 && p.Opcode == 507), "Action 324 must emit ACK507");
+        int ack507Idx = sent.FindIndex(p => p.Class == 1 && p.Opcode == 507);
+        Check.True(ack507Idx > 0, "Action 324 must emit equipment N14/N2429 before ACK507");
+        Check.True(sent.Take(ack507Idx).SelectMany(ReadN14BagSlots).Contains((ushort)50),
+            "Target equipment slot 50 N14 must arrive before ACK507 so the reroll UI reads updated options");
+        Check.True(!sent.Take(ack507Idx).SelectMany(ReadN14BagSlots).Contains((ushort)3),
+            "Crystal slot 3 must NOT be pushed in N14 before ACK507 or client 0x1445736b0 double-debits stacked crystals");
+        Check.True(sent.Skip(ack507Idx + 1).SelectMany(ReadN14BagSlots).Contains((ushort)3),
+            "Crystal slot 3 authoritative N14 must follow ACK507 to reconcile the stack count");
         Check.Equal(4u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 3).Count);
 
         // 1a-lock) 清澈的迷雾晶体 (3锁定) 实机同样发送 C507 Action 324: arg0=(slot<<16)|list, arg1=0b0111 (锁前3条)
@@ -1840,6 +2485,31 @@ public static class Client110ItemsAndGrowthTests
             if (d.Length > 0) hits++;
         }
         Check.True(hits is >= 35 and <= 90, $"Normal boss 15% (expected ~60/400) produced {hits}/400");
+
+        // 110 级剧情本（如 100003217 龙之庭院）：仅领主保留 5%~10% 惊喜掉率，关闭小怪与精英史诗掉落
+        var storyDgn0 = dgn110 with
+        {
+            Id = 100003217u,
+            Difficulty = 0,
+            QuestConnections = [13761],
+            Client110RelaxedStory = true
+        };
+        var storyDgn3 = storyDgn0 with { Difficulty = 3 };
+        var storyNormalMob = new LocalDungeonMonster(109014951u, 110, 0, true);
+        var storyEliteMob = new LocalDungeonMonster(109015203u, 110, 1, true);
+        int storyBoss0Hits = 0, storyBoss3Hits = 0;
+        for (uint seed = 1; seed <= 400; seed++)
+        {
+            Check.Equal(0, epicCatalog.Roll(partyRun with { Seed = seed, Definition = storyDgn3 }, actor, storyNormalMob, isNamed: false).Length);
+            Check.Equal(0, epicCatalog.Roll(partyRun with { Seed = seed, Definition = storyDgn3 }, actor, storyEliteMob, isNamed: true).Length);
+            var b0 = epicCatalog.Roll(partyRun with { Seed = seed, Definition = storyDgn0 }, actor, mob, isNamed: false);
+            var b3 = epicCatalog.Roll(partyRun with { Seed = seed, Definition = storyDgn3 }, actor, mob, isNamed: false);
+            Check.True(b0.Length <= 1 && b3.Length <= 1);
+            storyBoss0Hits += b0.Length;
+            storyBoss3Hits += b3.Length;
+        }
+        Check.True(storyBoss0Hits is >= 8 and <= 36, $"Story boss diff0 5% (expected ~20/400) produced {storyBoss0Hits}/400");
+        Check.True(storyBoss3Hits is >= 22 and <= 62, $"Story boss diff3 10% (expected ~40/400) produced {storyBoss3Hits}/400");
 
         // 风暴逆鳞(普通)领主 75%（0..1 件），不再误判为周常高级本保底 2 件
         var stormWrathNormalDgn = dgn110 with
@@ -2451,6 +3121,21 @@ public static class Client110ItemsAndGrowthTests
         Check.True(grantedEquip.Attributes.Epic110Options is not null, "Lottery pot 105 epic must seed Epic110Options");
         Check.Equal(growth.ExpForLevel(68), grantedEquip.Attributes.Epic110Options!.OptionExp);
 
+        // 无 OptionLevelRule 的 105 史诗礼盒（如 490034095 推荐流派史诗装备套装礼盒）应显式初始化为 Lv.1，而非留空落入 Lv.30 保底
+        var unruledBoxDef = new LocalGiftBoxDefinition(potTemplate, 0, [new LocalGiftBoxCategory([new LocalGiftBoxReward(epic105.TemplateId, 1, epic105)], [])])
+        {
+            Client110Verified = true,
+            OptionLevelRule = null
+        };
+        var unruledPlan = LocalGiftBoxRules.Plan(
+            acc, assets, 65, [new LocalGiftBoxSelection(epic105.TemplateId, 0)], unruledBoxDef, DateTimeOffset.UtcNow, random: _ => 0, growth110: growth);
+        var unruledEquip = LocalItemRules.All(unruledPlan.Assets).Single(r => r.Location == 0 && r.Template.TemplateId == epic105.TemplateId);
+        Check.True(unruledEquip.Attributes.Epic110Options is not null, "Unruled 105 epic gift box must seed Lv.1 Epic110Options");
+        Check.Equal(growth.ExpForLevel(1), unruledEquip.Attributes.Epic110Options!.OptionExp);
+        var effectiveUnruled = LocalClient110GrowthRules.ResolveEffectiveOptions(unruledEquip, growth);
+        Check.True(effectiveUnruled is not null, "Unruled 105 epic must resolve effective options");
+        Check.Equal(1, growth.LevelForExp(effectiveUnruled!.OptionExp, isSeon110: false));
+
         return Task.CompletedTask;
     }
 
@@ -2685,7 +3370,7 @@ public static class Client110ItemsAndGrowthTests
         }
     }
 
-    private sealed class InMemoryGrowthStore : ILocalAssetsStore
+    internal sealed class InMemoryGrowthStore : ILocalAssetsStore
     {
         public LocalAccountSnapshot Account { get; private set; } = null!;
         public LocalAssetsSnapshot CurrentAssets { get; private set; } = null!;
@@ -2839,7 +3524,8 @@ public static class Client110ItemsAndGrowthTests
 
         var (account, assets) = BuildTownSessionState(session.Id,
             [targetWorn, customExtract, fixedEpic, customDisassemble, customGrowthMat, customTransmitMat, existingMistGear,
-                .. OptionFees(), MakeStackable(93, 10327283, 500), MakeStackable(94, 10343400, 160)],
+                .. OptionFees(), MakeStackable(93, 10327283, 500), MakeStackable(94, 10343400, 25),
+                MakeStackable(95, 10336286, 609)],
             gold: 2_000_000);
         store.Seed(account, assets);
         await session.SubmitAsync(new SeedCommand(account, assets));
@@ -2963,24 +3649,66 @@ public static class Client110ItemsAndGrowthTests
 
         // 10) C1561 已有星辰百变装备变换：消耗图鉴中 4 条（40001, 40002, 40004, 40005）各 1 条并推 N2431；再次变换（40001 为 0）拒绝
         byte[] c1561Transform = new PacketWriter(34)
-            .U32(14u).U32(100051112u).U8(0).U32(100051112u).U32(0u)
+            .U32(14u).U32(100051112u).U8(0).U32(100051112u).U32(14u)
             .U32(40001u).U32(40002u).U32(40004u).U32(40005u).U8(1).Bytes();
         var beforeMist = store.CurrentAssets;
-        var shortByOne = beforeMist with
+        var transform = new LocalClient110MistGearExchangeCommand(11, 14, 100051112, 0, 100051112, 14, 40001, 40002, 40004, 40005, 1);
+        static long Amount(LocalAssetsSnapshot snapshot, uint id) =>
+            snapshot.Items.Where(x => x.Template.TemplateId == id).Sum(x => (long)x.Count);
+        LocalAssetsSnapshot Materials(params LocalItemAsset[] items) => beforeMist with
         {
-            Items = beforeMist.Items.Where(x => x.Template.TemplateId != 10343400).ToImmutableArray()
-                .Add(MakeStackable(94, 10343400, 159)).Add(MakeStackable(95, 10336701, 10))
+            Items = beforeMist.Items.Where(x => x.Template.TemplateId is not (10343400 or 10336286))
+                .Concat(items).ToImmutableArray()
         };
-        var transform = new LocalClient110MistGearExchangeCommand(11, 14, 100051112, 0, 100051112, 0, 40001, 40002, 40004, 40005, 1);
-        Check.Throws<InvalidDataException>(() => LocalClient110GrowthRules.Plan(store.Account, shortByOne, transform, catalog, 1_750_000_000L, 999));
+        LocalClient110GrowthPlan Pay(LocalAssetsSnapshot state, byte flag, uint group = 14) =>
+            LocalClient110GrowthRules.Plan(store.Account, state, transform with { ExtraOptionFlag = flag, ExchangeType = group },
+                catalog, 1_750_000_000L, 999);
+        var mixed = Materials(MakeStackable(94, 10343400, 160), MakeStackable(95, 10336286, 4),
+            MakeStackable(96, 10336701, 12));
+        foreach (uint group in new uint[] { 10, 11, 13, 14 })
+        {
+            var stones = Pay(mixed, 0, group).Assets;
+            Check.Equal(0L, Amount(stones, 10343400));
+            Check.Equal(4L, Amount(stones, 10336286));
+            Check.Equal(12L, Amount(stones, 10336701));
+            var crystals = Pay(mixed, 1, group).Assets;
+            Check.Equal(160L, Amount(crystals, 10343400));
+            Check.Equal(0L, Amount(crystals, 10336286));
+            Check.Equal(6L, Amount(crystals, 10336701));
+            foreach (var result in new[] { stones, crystals })
+            {
+                Check.Equal(beforeMist.Gold - 500_000L, result.Gold);
+                Check.Equal(Amount(beforeMist, 10327283) - 500L, Amount(result, 10327283));
+            }
+        }
+        Check.Equal(0L, Amount(Pay(Materials(MakeStackable(95, 10336701, 10)), 1).Assets, 10336701));
+        var eventMix = Pay(Materials(MakeStackable(95, 10336286, 609), MakeStackable(96, 490033882, 5),
+            MakeStackable(97, 490714377, 4)), 1).Assets;
+        Check.Equal(608L, Amount(eventMix, 10336286));
+        Check.Equal(0L, Amount(eventMix, 490033882) + Amount(eventMix, 490714377));
+        Check.Throws<InvalidDataException>(() => Pay(mixed, 2));
+        Check.Throws<InvalidDataException>(() => Pay(mixed with { Gold = 499_999 }, 1));
+        Check.Throws<InvalidDataException>(() => Pay(Materials(MakeStackable(94, 10343400, 159),
+            MakeStackable(95, 10336701, 10)), 0));
+        Check.Throws<InvalidDataException>(() => Pay(Materials(MakeStackable(94, 10343400, 160),
+            MakeStackable(95, 10336286, 4), MakeStackable(96, 10336701, 5),
+            MakeStackable(97, 10342932, 100), MakeStackable(98, 10342929, 100)), 1));
+
+        // 同一角色先用不足的悬浮石配方，再切换晶体配方，失败不能消耗图鉴、材料或金币。
+        var defaultRecipe = c1561Transform.ToArray();
+        defaultRecipe[^1] = 0;
+        var rejected = await SendGrowthAsync(1561, defaultRecipe, 11);
+        Check.Equal("Client110MistGearExchangeRejected", rejected.Outcome);
+        Check.Equal(15, sent.Single(p => p.Class == 1 && p.Opcode == 1561).Body.Length);
+        Check.Equal(beforeMist, store.CurrentAssets);
         Check.Equal(1u, CountOf(40001));
-        static long BerylCount(LocalAssetsSnapshot snapshot) =>
-            snapshot.Items.Where(x => x.Template.TemplateId == 10327283).Sum(x => (long)x.Count);
-        var rMist = await SendGrowthAsync(1561, c1561Transform, 11);
+        var rMist = await SendGrowthAsync(1561, c1561Transform, 12);
         Check.Equal("Client110MistGearExchangeSucceeded", rMist.Outcome);
+        Check.Equal(13, sent.Single(p => p.Class == 1 && p.Opcode == 1561).Body.Length);
         Check.Equal(beforeMist.Gold - 500_000L, store.CurrentAssets.Gold);
-        Check.Equal(BerylCount(beforeMist) - 500L, BerylCount(store.CurrentAssets));
-        Check.False(LocalItemRules.All(store.CurrentAssets).Any(x => x.Template.TemplateId == 10343400));
+        Check.Equal(Amount(beforeMist, 10327283) - 500L, Amount(store.CurrentAssets, 10327283));
+        Check.Equal(25L, Amount(store.CurrentAssets, 10343400));
+        Check.Equal(599L, Amount(store.CurrentAssets, 10336286));
         Check.Equal(0u, CountOf(40001));
         Check.Equal(2u, CountOf(40002));
         Check.Equal(0u, CountOf(40004));
@@ -2990,8 +3718,10 @@ public static class Client110ItemsAndGrowthTests
             "MistGear transform must apply all 4 selected collection options");
         Check.True(sent.Any(p => p.Class == 0 && p.Opcode == Client110GrowthPackets.CustomOptionCollectionNoticeOpcode));
 
-        var rMistInsufficient = await SendGrowthAsync(1561, c1561Transform, 12);
+        var afterMist = store.CurrentAssets;
+        var rMistInsufficient = await SendGrowthAsync(1561, c1561Transform, 13);
         Check.Equal("Client110MistGearExchangeRejected", rMistInsufficient.Outcome);
+        Check.Equal(afterMist, store.CurrentAssets);
 
         // 11) 进城同步管线（Client110EntrySyncPipeline）：C120 自动推送最新 N2431
         var entryBuilder = new RouteTableBuilder();
@@ -3052,7 +3782,9 @@ public static class Client110ItemsAndGrowthTests
         var crystalReset = MakeStackable(66, 10343547u, 3);
         var crystalPacked = MakeStackable(104, 10342932u, 2);
 
-        var (acc, assets) = BuildTownSessionState(session.Id, [coatCustom, wornCoat, retexturedCoat, mistGearCoat, fixedEpicCoat, crystalNormal, crystalReset, crystalPacked, coatCustom with { Slot = 14, InstanceId = Guid.NewGuid() }], gold: 500_000);
+        var fusedCoat = coatCustom with { Slot = 13, InstanceId = Guid.NewGuid(), Attributes = coatCustom.Attributes with
+            { Amalgamation = new LocalAmalgamationState(100051173) { Group = 6 } } };
+        var (acc, assets) = BuildTownSessionState(session.Id, [coatCustom, wornCoat, retexturedCoat, mistGearCoat, fixedEpicCoat, fusedCoat, crystalNormal, crystalReset, crystalPacked, coatCustom with { Slot = 14, InstanceId = Guid.NewGuid() }], gold: 500_000);
         store.Seed(acc, assets);
         await session.SubmitAsync(new SeedCommand(acc, assets));
 
@@ -3075,6 +3807,30 @@ public static class Client110ItemsAndGrowthTests
                 MakeCtx(), CancellationToken.None);
         }
 
+        async Task<RouteResult> SendC507Action342Async(ushort crystalSlot, ushort targetSlot, byte targetList, uint arg1, ushort seq)
+        {
+            sent.Clear();
+            byte[] body = new PacketWriter(19).U16(crystalSlot).U8(0).U32(0).U32(342u).U32(((uint)targetSlot << 16) | targetList).U32(arg1).Bytes();
+            return await festivalHandlers[507].HandleAsync(
+                new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 507, seq, false, body, body),
+                MakeCtx(), CancellationToken.None);
+        }
+
+        static ushort[] ReadMutatedN14Slots(WirePacket packet)
+        {
+            if (packet.Class != 0 || packet.Opcode != 14 || packet.Body.Length < 3 || packet.Body[0] != 0)
+                return [];
+            int count = BinaryPrimitives.ReadUInt16LittleEndian(packet.Body.AsSpan(1, 2));
+            var slots = new List<ushort>(count);
+            for (int i = 0; i < count; i++)
+            {
+                int off = 3 + i * Client110AssetsPackets.ItemRowBytes;
+                if (off + 2 <= packet.Body.Length)
+                    slots.Add(BinaryPrimitives.ReadUInt16LittleEndian(packet.Body.AsSpan(off, 2)));
+            }
+            return [.. slots];
+        }
+
         // 1) 同部位变换：490714340 将 slot=9 105定制上衣(100051112) 变为另一件同部位定制上衣(100051113)
         //    验证保留属性等级(200_000)、品级(777_888)、强化/附魔/锻造；4条词条互异且来自新装备池；TransferredMask归0；不发 N2429
         nextSeed = 0; // Random(0).Next(2) == 1 -> 选 100051113 (同部位14) 或 100051114 (跨部位15)，显式测出同/跨两条路径
@@ -3082,6 +3838,17 @@ public static class Client110ItemsAndGrowthTests
         int sameSlotSeed = Enumerable.Range(0, 64).First(s => new Random(s).Next(2) == 0);
         int crossSlotSeed = Enumerable.Range(0, 64).First(s => new Random(s).Next(2) == 1);
 
+        foreach (int seed in new[] { sameSlotSeed, crossSlotSeed })
+        {
+            nextSeed = seed;
+            foreach (ushort crystalSlot in new ushort[] { 65, 66 })
+            {
+                var refused = await SendC507Async(crystalSlot, 13, 0, seq: 0);
+                Check.Equal("Client110OptionCrystalRejected", refused.Outcome);
+                Check.Equal((ushort)507, sent.Single().Opcode);
+                Check.True(LocalItemRules.SameAssets(assets, store.CurrentAssets));
+            }
+        }
         nextSeed = sameSlotSeed;
         var rSame = await SendC507Async(65, 9, 0, seq: 1);
         Check.True(rSame.Outcome == "Client110OptionCrystalUsed", $"Expected success, got {rSame.Outcome}: {rSame.Detail}");
@@ -3136,6 +3903,25 @@ public static class Client110ItemsAndGrowthTests
         var afterRetextured = LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 12);
         Check.True(afterRetextured.Template.TemplateId is not (100051199u or 100051112u),
             "Retextured custom epic must transform into a different custom epic, not itself or its canonical parent");
+
+        // 3c) 实机主界面 C507 Action=342 (0x156, DNF.exe 0x140df7366): arg0=(targetSlot<<16)|targetList, arg1=0
+        //     验证变异晶体成功变换、不发 N2429，且晶体槽位 65 严格在 ACK507 之后推送 N14 防双扣
+        nextSeed = sameSlotSeed;
+        uint before342Template = LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 9).Template.TemplateId;
+        uint before342Count = LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 65).Count;
+        var r342 = await SendC507Action342Async(65, 9, 0, 0u, seq: 8);
+        Check.True(r342.Outcome == "Client110OptionCrystalUsed", $"Expected Action 342 mutated crystal success, got {r342.Outcome}: {r342.Detail}");
+        Check.True(!sent.Any(p => p.Class == 0 && p.Opcode == 2429), "Action 342 mutated crystal must NOT emit N2429");
+        int ack342Idx = sent.FindIndex(p => p.Class == 1 && p.Opcode == 507);
+        Check.True(ack342Idx > 0, "Action 342 must emit target equipment N14 before ACK507");
+        Check.True(!sent.Take(ack342Idx).SelectMany(ReadMutatedN14Slots).Contains((ushort)65),
+            "Action 342 crystal slot 65 must NOT be pushed in N14 before ACK507");
+        Check.True(sent.Skip(ack342Idx + 1).SelectMany(ReadMutatedN14Slots).Contains((ushort)65),
+            "Action 342 crystal slot 65 authoritative N14 must follow ACK507");
+        Check.True(LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 9).Template.TemplateId != before342Template,
+            "Action 342 mutated crystal must transform target equipment to a different custom epic");
+        Check.Equal(before342Count - 1u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Slot == 65).Count);
+        Check.Equal("Client110OptionCrystalRejected", (await SendC507Action342Async(65, 9, 0, 1u, seq: 9)).Outcome);
 
         // 4) 拒绝星辰百变装、非定制史诗、穿戴栏装备
         Check.Equal("Client110OptionCrystalRejected", (await SendC507Async(65, 10, 0, seq: 4)).Outcome);
@@ -3290,7 +4076,7 @@ public static class Client110ItemsAndGrowthTests
             (_, _) => ValueTask.CompletedTask)
         { Client110Bridge = true };
 
-        async Task<RouteResult> SendTransferAsync(byte targetList, ushort targetSlot, uint targetId, ushort matSlot, uint matId, ushort seq)
+        async Task<RouteResult> SendTransferAsync(byte targetList, ushort targetSlot, uint targetId, ushort matSlot, uint matId, ushort seq, bool isNew = true)
         {
             sent.Clear();
             byte[] body = new PacketWriter(37)
@@ -3301,7 +4087,7 @@ public static class Client110ItemsAndGrowthTests
                 .Bytes();
             return await handlers[2012].HandleAsync(
                 new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 2012, seq, false, body, body),
-                MakeCtx(), CancellationToken.None);
+                MakeCtx() with { NativeRequestPosition = seq, NativeRequestIsNew = isNew }, CancellationToken.None);
         }
 
         // 场景 A：背包新定制上衣 <- 背包老定制红字增幅上衣
@@ -3371,6 +4157,12 @@ public static class Client110ItemsAndGrowthTests
         Check.True(sent.Any(p => p.Class == 0 && p.Opcode == 2), "Worn transfer must emit N2 Mode1");
         Check.True(sent.Any(p => p.Class == 0 && p.Opcode == Client110EntryPackets.FameUpdateNoticeOpcode), "Worn transfer must emit FameUpdate");
 
+        var paid = store.CurrentAssets;
+        var retry = await SendTransferAsync(3, 14, 100090737u, 11, 100090737u, seq: 2, isNew: false);
+        Check.Equal("Client110OptionGrowthRejected", retry.Outcome);
+        Check.Bytes(Client110GrowthPackets.Rejected3B(19), sent.Single().Body);
+        Check.True(LocalItemRules.SameAssets(paid, store.CurrentAssets));
+
         // 场景 C：未净化异界气息材料仅转词条等级，不互换未净化气息与打造
         var rC = await SendTransferAsync(0, 12, 100090737u, 13, 100090737u, seq: 3);
         Check.Equal("Client110OptionGrowthSucceeded", rC.Outcome);
@@ -3415,6 +4207,7 @@ public static class Client110ItemsAndGrowthTests
 
     private sealed class CustomCollectionTestCatalog : ILocalClient110GrowthCatalog
     {
+        public ImmutableArray<uint> MistGearCrystalAlternatives => [490033882, 490714377, 10336286];
         private readonly Client110GrowthCatalog _inner = Client110GrowthCatalog.Default;
 
         public ulong Lv75Exp => _inner.Lv75Exp;
@@ -3424,8 +4217,9 @@ public static class Client110ItemsAndGrowthTests
         public bool HasCollectionCatalog => true;
         public bool IsCustomEpic(uint templateId) => templateId == 100051112u;
         public bool IsValidCollectionOption(ushort groupId, ushort optionId) => groupId == 14 && optionId is >= 40001 and <= 40010;
+        public bool MissingOptions { get; init; }
         public ImmutableArray<ushort> ValidCustomOptions(uint templateId, ushort wornSlot)
-            => [40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010];
+            => MissingOptions ? [] : [40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010];
         public Client110GrowthItemMeta? InspectStackable(uint templateId) => null;
         public Client110GrowthEquipmentMeta? InspectEquipment(uint templateId) => templateId switch
         {
@@ -3448,8 +4242,12 @@ public static class Client110ItemsAndGrowthTests
         public Client110WeaponCloneTarget? ResolveWeaponCloneTarget(byte job, uint sourceTemplateId, uint mode, uint requestedTargetTemplateId, int seed) => null;
     }
 
-    private sealed class StubGrowthCatalog : ILocalClient110GrowthCatalog
+    internal sealed class StubGrowthCatalog : ILocalClient110GrowthCatalog
     {
+        public uint TicketTarget { get; init; } = 10510001;
+        public ImmutableDictionary<uint, Client110OptionChangeRule> MaterialChanges { get; init; }
+            = ImmutableDictionary<uint, Client110OptionChangeRule>.Empty;
+        public Client110OptionChangeRule? FindMaterialOptionChange(uint templateId) => MaterialChanges.GetValueOrDefault(templateId);
         private readonly Client110GrowthCatalog _inner = Client110GrowthCatalog.Default;
 
         public ulong Lv75Exp => _inner.Lv75Exp;
@@ -3465,15 +4263,19 @@ public static class Client110ItemsAndGrowthTests
             3600001u => new(templateId, Client110GrowthItemKind.GrowthTicket, SubMode: 3), // 完美成长券
             3600002u => new(templateId, Client110GrowthItemKind.EquipChangeTicket),
             3600003u => new(templateId, Client110GrowthItemKind.OptionLotteryCrystal),
-            3600004u => new(templateId, Client110GrowthItemKind.MistGearTicket),
+            3600004u => new(templateId, Client110GrowthItemKind.MistGearTicket) { MistGearTargetTemplateId = TicketTarget },
+            10336286u => Client110GrowthCatalog.ParseCrystalMeta(templateId, "new random option lottery", [1], ""),
+            10342929u => Client110GrowthCatalog.ParseCrystalMeta(templateId, "new random option lottery", [1, 1], ""),
+            10345590u => Client110GrowthCatalog.ParseCrystalMeta(templateId, "new random option lottery include special option", [1, 100], ""),
             3600005u => new(templateId, Client110GrowthItemKind.WeaponCloneTransform, SubMode: 1),
             3600006u => new(templateId, Client110GrowthItemKind.WeaponCloneTransform, SubMode: 2),
             LocalClient110GrowthRules.BakalWeaponEffectTicketTemplate => new(templateId, Client110GrowthItemKind.BakalWeaponEffectRegistration),
             _ => null
         };
 
+        public Client110BakalWeaponRules? BakalRules { get; init; }
         public Client110BakalWeaponRules? GetBakalWeaponRules()
-            => new([], [], [], ImmutableDictionary<int, uint>.Empty, [101001067u], [], [],
+            => BakalRules ?? new([], [], [], ImmutableDictionary<int, uint>.Empty, [101001067u], [], [],
                 [1, 2], [120], ImmutableDictionary<byte, byte>.Empty, [], []);
 
         public LocalItemTemplate? PrepareStackableTemplate(uint templateId)
@@ -4174,9 +4976,11 @@ public static class Client110ItemsAndGrowthTests
         Check.True(baseFame > 0, "Baseline worn main weapon + aura + pet must grant positive fame");
         Check.Equal(baseFame, withCosmeticsFame);
 
-        // 单独验证：仅放幻化光环(11) + 幻化宠物(33) + 副手光剑(24) 时，总名望严格为 0
+        // 单独验证：仅放幻化光环(11) + 幻化宠物(33) + 副手光剑(24) 时，增量名望严格为 0（仅含 110 级默认冒险团勋章基础名望）
+        var (accEmpty, assetsEmpty) = BuildTownSessionState(owner, [], []);
+        uint emptyFame = fameCatalog.ComputeFame(accEmpty, accEmpty.Selected!, assetsEmpty);
         var (accOnlyCosmetics, assetsOnlyCosmetics) = BuildTownSessionState(owner, [offhandWeapon], [auraSkin, petSkin]);
-        Check.Equal(0u, fameCatalog.ComputeFame(accOnlyCosmetics, accOnlyCosmetics.Selected!, assetsOnlyCosmetics));
+        Check.Equal(emptyFame, fameCatalog.ComputeFame(accOnlyCosmetics, accOnlyCosmetics.Selected!, assetsOnlyCosmetics));
 
         // 若本机存在真实 110CN PVF，核验武器装扮按 PVF 原生表计算 (普通 72 / 稀有克隆 166)，且幻化栏仍为 0
         const string pvfPath = @"C:\Games\110CN\110CN\Script.pvf";
@@ -4185,6 +4989,7 @@ public static class Client110ItemsAndGrowthTests
         {
             using var pvf = new PvfResourceProvider(pvfPath, profilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
             var realFame = new Client110FameCatalog(pvf, Client110GrowthCatalog.Default);
+            uint realEmptyFame = realFame.ComputeFame(accEmpty, accEmpty.Selected!, assetsEmpty);
             var normalWeaponAvatar = MakeSpecialAvatar(10, 10, 412600201u); // [fame table] `weapon avatar` 1 => 72
             var rareCloneWeaponAvatar = MakeSpecialAvatar(10, 10, 412600251u); // [fame table] `weapon avatar` 3 => 166
             var untaggedWeaponAvatar = MakeSpecialAvatar(10, 10, 999999991u); // 不在 PVF 中的纯外观武器装扮 => 0（不走 fallback）
@@ -4193,9 +4998,9 @@ public static class Client110ItemsAndGrowthTests
             var (accWa3, assetsWa3) = BuildTownSessionState(owner, [], [rareCloneWeaponAvatar, auraSkin, petSkin]);
             var (accWaNone, assetsWaNone) = BuildTownSessionState(owner, [], [untaggedWeaponAvatar, auraSkin, petSkin]);
 
-            Check.Equal(72u, realFame.ComputeFame(accWa1, accWa1.Selected!, assetsWa1));
-            Check.Equal(166u, realFame.ComputeFame(accWa3, accWa3.Selected!, assetsWa3));
-            Check.Equal(0u, realFame.ComputeFame(accWaNone, accWaNone.Selected!, assetsWaNone));
+            Check.Equal(realEmptyFame + 72u, realFame.ComputeFame(accWa1, accWa1.Selected!, assetsWa1));
+            Check.Equal(realEmptyFame + 166u, realFame.ComputeFame(accWa3, accWa3.Selected!, assetsWa3));
+            Check.Equal(realEmptyFame, realFame.ComputeFame(accWaNone, accWaNone.Selected!, assetsWaNone));
         }
 
         return Task.CompletedTask;
@@ -4591,12 +5396,16 @@ public static class Client110ItemsAndGrowthTests
         Check.True(!parsedBasics.Contains(99999999u), "Non-MistGear group [available basic item] must be excluded");
 
         // 2) 若本机存在真实 110CN PVF 及 Client110Profile.json，验证 InspectStackable(10342938) 直接返回 MistGearMaterial
-        const string pvfPath = @"C:\Games\110CN\110CN\Script.pvf";
-        const string profilePath = @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\artifacts\CloudRelease110\20261125-cloud110\CloudServer110\game\Data\Client110Profile.json";
+        string pvfPath = Environment.GetEnvironmentVariable("PRIVATE110_PVF") ?? @"C:\Games\110CN\110CN\Script.pvf";
+        string profilePath = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") ?? @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\artifacts\CloudRelease110\20261125-cloud110\CloudServer110\game\Data\Client110Profile.json";
         if (File.Exists(pvfPath) && File.Exists(profilePath))
         {
             using var provider = new PvfResourceProvider(pvfPath, clientProfilePath: profilePath, budgetPolicy: ResourceBudgetPolicy.ForVersion("110"));
             var realCatalog = new Client110GrowthCatalog(provider);
+            var alternatives = realCatalog.MistGearCrystalAlternatives;
+            Check.True(Enumerable.SequenceEqual(alternatives.Distinct(), alternatives));
+            Check.True(alternatives.Contains(10336286u) && alternatives.Contains(490033882u) && alternatives.Contains(490714377u));
+            Check.False(alternatives.Any(id => id is 10336701 or 10342932 or 10342929 or 10342931 or 10334795));
             var realMeta = realCatalog.InspectStackable(10342938u);
             Check.True(realMeta is { Kind: Client110GrowthItemKind.MistGearMaterial },
                 $"Real PVF 10342938 must inspect as MistGearMaterial, got {realMeta}");

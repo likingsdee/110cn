@@ -19,7 +19,8 @@ public sealed class LocalPartyDungeonGuardExecutor(ICommandExecutor inner) : ICo
         if(run is not {SharedPartyGeneration:var generation}||generation==Guid.Empty
             ||command is LocalOperationHopeSelectCommand && run.Gate==LocalOperationHopeAdmission.Gate && run.Phase==LocalDungeonPhase.Selecting
             ||PersonalAction(command,context,account,run)
-            ||command is LocalAradConquestTick or LocalPetClockCommand or LocalDungeonLuckTickCommand or LocalBattlePassMissionRefreshCommand {CountLogin:false}
+            ||command is LocalAradConquestTick or LocalAradRuntimeCommand or LocalAradDailyCommand or LocalAradGabrielTriggerCommand
+                or LocalPetClockCommand or LocalDungeonLuckTickCommand or LocalBattlePassMissionRefreshCommand {CountLogin:false}
             ||command is ObserveFrameCommand or LocalHeartbeatCommand or LocalTownSyncCommand or LocalPositionCommand
                 or LocalMotionCommand or LocalAccountInfoCommand or LocalCharacterInfoCommand or LocalAssetsReadCommand or LocalFateExchangeQueryCommand
                 or LocalDungeonSpecialRewardCountCommand or LocalPartyAuthorityCommand or LocalPartyPeerRegisterCommand
@@ -71,9 +72,10 @@ public sealed class LocalPartyDungeonGuardExecutor(ICommandExecutor inner) : ICo
             LocalCrystalSelectionCommand=>new LocalCrystalSelectionOutcome(LocalCrystalSelectionStatus.Rejected,account,assets,Reason:reason),
             LocalCrystalCycleTickCommand=>new LocalCrystalCycleOutcome("Stopped",LocalCrystalCycleClock.Empty),
             LocalBuffRegistrationCommand or LocalSkillTrainCommand or LocalSkillSlotCommand or LocalSkillResetCommand or LocalSkillStyleSwitchCommand
-                or LocalSkillQuickSlotSortCommand or LocalSkillCommandSaveCommand or LocalSkillCommandLockCommand
+                or LocalSkillQuickSlotSortCommand or LocalSkillCommandSaveCommand or LocalSkillCommandLockCommand or LocalSkillAdditionalDataCommand
                 or LocalComboChainSaveCommand or LocalCinematicSkipCommand or LocalQuestNotificationsCommand
                 or LocalStoryDigestUpdateCommand or LocalSynopsisReadCommand or LocalDungeonAndLifeTutorialCommand or LocalGrowthGuideWeaponCommand
+                or LocalTrainingRoomDamageSaveCommand or LocalTrainingRoomStopwatchSaveCommand
                 or LocalClassChangeCommand or LocalClassReplacementCommand or LocalClassTicketCommand
                 or LocalQuestAcceptCommand or LocalQuestAbandonCommand or LocalQuestTriggerCommand or LocalQuestCompleteCommand
                 or LocalQuestAnswerCommand or LocalDuelTrainingManualCommand or LocalPastQuestsCommand
@@ -91,6 +93,8 @@ public sealed class LocalPartyDungeonGuardExecutor(ICommandExecutor inner) : ICo
                 =>new LocalSpecialAssetsOutcome(LocalSpecialAssetsStatus.Rejected,account,assets,Reason:reason),
             LocalAuraEmblemMoveCommand=>new LocalAuraEmblemMoveOutcome(LocalAuraEmblemMoveStatus.Rejected,account,assets,reason),
             LocalEquipmentDurabilityCommand wear=>new LocalEquipmentDurabilityOutcome(LocalEquipmentDurabilityStatus.Rejected,account,assets,wear.Slot,reason),
+            // Return the native C1782 failure ACK so the client can submit another compass.
+            LocalWeiyangDungeonCommand=>new LocalWeiyangDungeonOutcome(LocalWeiyangDungeonStatus.Rejected,account,assets,run,Reason:reason),
             LocalOperationHopeSelectCommand or LocalDungeonSelectCommand or LocalDungeonEnterCommand or LocalDungeonLoadedCommand or LocalDungeonMoveCommand
                 or LocalDungeonSceneControlCommand or LocalDungeonDrainWisdomLayerCommand or LocalDungeonSyncClearedRoomsCommand
                 =>new LocalDungeonOutcome(LocalDungeonStatus.Rejected,account,run,Reason:reason),
@@ -118,7 +122,7 @@ public sealed class LocalPartyDungeonGuardExecutor(ICommandExecutor inner) : ICo
         bool currentScene=CurrentSharedScene(snapshot,account,run);
         // The selector exists before the room admission proof. Role preferences
         // and personal queries need only the current member's bound selection.
-        if(command is LocalSkillCommandLockCommand or LocalSkillCommandSaveCommand or LocalCinematicSkipCommand
+        if(command is LocalSkillCommandLockCommand or LocalSkillAdditionalDataCommand or LocalSkillCommandSaveCommand or LocalCinematicSkipCommand
             or LocalQuestNotificationsCommand or LocalStoryDigestUpdateCommand or LocalSynopsisReadCommand or LocalDungeonAndLifeTutorialCommand or LocalGrowthGuideWeaponCommand or LocalRejectQuestCommand or LocalBattlePassSocialReadCommand {QueryOnly:true}
             or LocalWeaponRentalReadCommand or LocalAbaddonViewCommand or LocalDuelChannelInfoCommand)
             return currentScene||run.Phase==LocalDungeonPhase.Selecting&&run.Owner==context.SessionId
@@ -126,6 +130,10 @@ public sealed class LocalPartyDungeonGuardExecutor(ICommandExecutor inner) : ICo
                 &&account.Selected?.Id==run.CharacterId&&snapshot.Get<LocalChannelState>() is {Ready:true,PendingPlacement:false};
         return currentScene&&command switch
         {
+            LocalTrainingRoomDamageSaveCommand or LocalTrainingRoomStopwatchSaveCommand=>run.Definition?.IsTrainingRoom==true,
+            // Only the leader's preview/cancel is personal. Confirmation and consumption stay with the party coordinator.
+            LocalWeiyangDungeonCommand {Operation:0 or 1}=>LocalWeiyangEntryScene.IsClearedWeiyangRun(account,run)
+                &&run.WeiyangEntry?.Party?.Leader==run.CharacterId,
             // 流放者和黑鸦各成员的材料和击杀凭据归个人。拾取执行器仍按房间和凭据验收。
             LocalDungeonPickupCommand or LocalDungeonPickupBatchCommand =>
                 run.Phase == LocalDungeonPhase.Ready

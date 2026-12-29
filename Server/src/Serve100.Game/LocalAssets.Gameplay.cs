@@ -97,7 +97,7 @@ public static partial class LocalAssetsRules
             || next.Revision!=before.Revision && next.Revision!=checked(before.Revision+1))
             throw new InvalidDataException("Gameplay change does not retain the selected owner and revision");
         var selected=character with {Revision=checked(before.Revision+1),Weapon=next.Equipped,Worn=next.Worn};
-        return account with {Adventure=LocalStormWrathWeeklyRules.Apply(LocalAdventureEarnings.Apply(account,before,next),before,next),Selected=selected,Cera=next.Cera,Mileage=next.Mileage,Summer2021=next.Summer2021,Backgrounds=next.Backgrounds,AccountCargoGold=next.AccountCargoGold,Exchange=next.Exchange,Premium=next.Premium,
+        return account with {Adventure=LocalMidsummer2021Rules.ApplyStage2023(LocalStormWrathWeeklyRules.Apply(LocalAdventureEarnings.Apply(account,before,next),before,next),before,next),Selected=selected,Cera=next.Cera,Mileage=next.Mileage,Summer2021=next.Summer2021,Backgrounds=next.Backgrounds,AccountCargoGold=next.AccountCargoGold,Exchange=next.Exchange,Premium=next.Premium,
             AssetRevision=next.AccountRevision,Characters=account.Characters.Select(c=>c.Id==selected.Id?selected:c).ToImmutableArray()};
     }
     public static LocalAssetsSnapshot PlanGrant(LocalAccountSnapshot account,LocalAssetsSnapshot before,params LocalAssetGrant[] grants)
@@ -142,6 +142,12 @@ public static partial class LocalAssetsRules
             throw new InvalidDataException("租赁武器不能存入仓库或转移到其他容器");
         ushort destination=request.DestinationSlot;
         bool automatic=destination==ushort.MaxValue;
+        // Client110WearMove marks the 110CN C19 route. Treat a zero count as a whole stack on withdrawal.
+        // Preserve the wire request for replay. Only the planner uses the effective quantity.
+        bool withdrawStack = request.Client110WearMove && request.DestinationList==0
+            && request.SourceList is 2 or 12 or LocalItemRules.ExtendedPersonalCargoLocation
+            && source?.Template.Kind==LocalItemKind.Stackable;
+        uint count=withdrawStack && request.Count==0?source!.Count:request.Count;
         if(destination==ushort.MaxValue)
         {
             if(source is null || request.DestinationList==3 || request.DestinationTemplate!=0)
@@ -149,7 +155,7 @@ public static partial class LocalAssetsRules
             int first=request.DestinationList is 0 or 7 or 38?LocalItemRules.BagFirstSlot(source.Template):0;
             int last=request.DestinationList is 0 or 7 or 38?LocalItemRules.BagLastSlot(source.Template,before):(request.DestinationList==2?before.PersonalCargoCapacity:request.DestinationList==LocalItemRules.ExtendedPersonalCargoLocation?before.ExtendedPersonalCargoCapacity:before.AccountCargoCapacity)-1;
             if(last<first)throw new InvalidDataException("Destination container has no capacity");
-            var merge=request.Count>0?rows.Where(x=>x.Location==request.DestinationList
+            var merge=count>0?rows.Where(x=>x.Location==request.DestinationList
                 && (x.Slot>=first && x.Slot<=last || request.SourceList is 2 or 12 or LocalItemRules.ExtendedPersonalCargoLocation && request.DestinationList==0
                     && CargoMergeSlot(source.Template,request.DestinationList,x.Slot,first,last))
                 && x.InstanceId!=source.InstanceId && LocalItemRules.CanReceiveStack(x,source)
@@ -186,7 +192,7 @@ public static partial class LocalAssetsRules
         // for compatibility/capacity. It cannot authorize an unrelated swap.
         uint sourceSlotHint=request.SourceList==0 && destination is 1 or 2?destination:
             rows.SingleOrDefault(x=>x.Location==request.SourceList&&x.Slot==destination)?.Template.TemplateId??0;
-        bool cargoHint=request.Count>0 && request.SourceList!=request.DestinationList
+        bool cargoHint=count>0 && request.SourceList!=request.DestinationList
             && request.SourceList is 0 or 2 or 12 or LocalItemRules.ExtendedPersonalCargoLocation && request.DestinationList is 0 or 2 or 12 or LocalItemRules.ExtendedPersonalCargoLocation
             && request.DestinationStack==0 && source is not null
             && (request.DestinationTemplate==sourceSlotHint
@@ -196,8 +202,11 @@ public static partial class LocalAssetsRules
             || !automatic && !cargoHint && (target?.Template.TemplateId??0)!=request.DestinationTemplate
             || source is null && target is null || request.DestinationStack!=0 && request.DestinationStack!=target?.Count)
             throw new InvalidDataException(MoveSnapshotMismatch);
-        if(cargoHint && target is not null && !LocalItemRules.CanReceiveStack(target,source!))
+        if((cargoHint || withdrawStack) && target is not null
+            && (!LocalItemRules.CanReceiveStack(target,source!) || target.Count>=target.Template.StackLimit))
         {
+            // A full stack, even a locked one, is only an obstacle. Resolve the actual
+            // receiving slot before checking whether the destination would change a lock.
             // The native count>0 cargo ACK can move into an empty slot or add
             // to a compatible stack; it cannot swap unrelated occupied rows.
             // Validate the sender's original hint above, then select the real
@@ -212,7 +221,12 @@ public static partial class LocalAssetsRules
             && (request.SourceList, request.DestinationList) is (0,3) or (3,0)
             && row.Template.Kind is LocalItemKind.Equipment or LocalItemKind.Weapon && row.Count == 1);
         bool Expired(LocalItemAsset item)=>LocalFixedExpirationPolicy.IsExpired(item,now);
-        bool stackingIntoLockedTarget=request.Count>0&&source is not null&&!source.Attributes.Locked&&target is not null
+        // Previously separated stacks must also merge on a whole-stack bag drag.
+        if(count==0 && request.Client110WearMove && request.SourceList==0 && request.DestinationList==0
+            && source is not null && target is not null && LocalItemRules.CanReceiveStack(target,source)
+            && target.Count<target.Template.StackLimit)
+            count=Math.Min(source.Count,target.Template.StackLimit-target.Count);
+        bool stackingIntoLockedTarget=count>0&&source is not null&&!source.Attributes.Locked&&target is not null
             &&LocalItemRules.CanReceiveStack(target,source)&&target.Count<target.Template.StackLimit;
         if(source is not null && (LockBlocks(source) || Expired(source) && request.DestinationList==3))
             throw new InvalidDataException("Move source is locked or expired");
@@ -231,7 +245,6 @@ public static partial class LocalAssetsRules
                 || slot==LocalOffhandWeaponRules.Slot&&!LocalOffhandWeaponRules.Allows(account.Selected!,row.Template)
                 || !LocalQuestRewardWeapons.CanEquip(row.Template.TemplateId,account.Selected)))throw new InvalidDataException("Asset does not fit destination category, capacity or wearer");
         }
-        uint count=request.Count;
         uint acknowledgedCount=count;
         LocalItemAsset MoveWhole(LocalItemAsset row,byte destList,ushort slot)
         {
@@ -267,7 +280,7 @@ public static partial class LocalAssetsRules
                 && request.DestinationList is 0 or 2 or 12 or LocalItemRules.ExtendedPersonalCargoLocation
                 && (target is null || LocalItemRules.CanReceiveStack(target,source)))
             {
-                (destination,acknowledgedCount)=MergeCargoStacks(rows,before,source,target,request,destination,Position);
+                (destination,acknowledgedCount)=MergeCargoStacks(rows,before,source,target,request.DestinationList,count,destination,Position);
             }
             else if(source.Template.Kind==LocalItemKind.Stackable && (target is null || LocalItemRules.CanReceiveStack(target,source)))
             {

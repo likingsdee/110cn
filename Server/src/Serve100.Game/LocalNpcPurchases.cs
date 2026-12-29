@@ -14,6 +14,10 @@ public sealed record LocalNpcPurchaseDefinition(LocalItemTemplate Product,Immuta
     public uint RefundProduct {get;init;}
     public LocalNpcPurchaseLimit? DelistedRefundLimit {get;init;}
     public uint AccountLimitProduct {get;init;}
+    // A sealed account box can be bought for a different character. Never widen
+    // the actual inventory template: the opening path still checks [usable job].
+    public bool AccountGiftBox {get;init;}
+    public long? ShelfWeek {get;init;}
 }
 public abstract record LocalNpcTradeProof(DateTimeOffset PurchasedAt);
 public sealed record LocalNpcPurchaseProof(LocalNpcBuyCommand Request,DateTimeOffset PurchasedAt,uint QualitySeed)
@@ -25,6 +29,7 @@ public sealed record LocalNpcPurchaseProof(LocalNpcBuyCommand Request,DateTimeOf
 }
 public sealed record LocalNpcPurchasePlan(LocalCharacter Character,LocalAssetsSnapshot Assets)
 {
+    public long? QuotaNotBefore {get;init;}
     public long? QuotaDeadline {get;init;}
 }
 
@@ -51,33 +56,45 @@ public static class LocalNpcPurchaseRules
         var buyer=account.Selected!;var request=proof.Request;
         var offer=Resolve(account,proof,catalog);
         var rule=offer.Purchase??throw new InvalidDataException("NPC purchase rule is unavailable");
+        // 110CN 时空石商店的同一个商品由 C21 buyKind 选择支付方式：
+        // buyKind 2 扣 [need material]，0/1 扣 [item list] 金币价；两者共用 .stk 的 [daily purchase limit]。
+        var tradingMaterial=offer.TradingSystem&&(offer.UnitPrice==0||request.BuyKind==LocalTradingSystemTrade.MaterialBuyKind);
+        var payments=offer.TradingSystem&&!tradingMaterial?ImmutableArray<LocalNpcPayment>.Empty:rule.Payments;
+        var unitPrice=tradingMaterial?0:offer.UnitPrice;
         var product=rule.Product;
         uint count=offer.Equipment&&request.Count==0?1:request.Count;
         var limits=Limits(rule);
+        // Check the displayed, quoted and charged weeks together, including commands queued over reset.
+        if(rule.ShelfWeek is {} week && (request.DisplayedWeek!=week
+            ||rule.Limit is not {Period:LocalCashPurchasePeriod.Weekly,WeeklyReset:{} reset}
+            ||LocalCashPurchaseLimits.WeekStart(proof.PurchasedAt,reset)!=week))
+            throw new InvalidDataException("Weekly NPC shelf needs refresh");
         if(product.TemplateId!=request.Template||offer.TemplateId!=request.Template
             ||count is <1 or >ushort.MaxValue||offer.Equipment!=(product.Kind!=LocalItemKind.Stackable)
-            ||offer.Equipment&&count!=1||!LocalItemRules.PermitsJob(product,buyer.Job)
-            ||buyer.Level<Math.Max(product.MinimumLevel,rule.MinimumLevel)
+            ||offer.Equipment&&count!=1
+            ||!LocalItemRules.PermitsJob(product,buyer.Job)
+                &&!(rule.AccountGiftBox&&!offer.Equipment&&product.PvfGiftItem&&rule.Limit is {Account:true})
+            ||buyer.Level<(offer.Equipment?rule.MinimumLevel:Math.Max(product.MinimumLevel,rule.MinimumLevel))
             ||proof.QualitySeed!=(product.Kind==LocalItemKind.Stackable?0:proof.QualitySeed)
             ||product.Kind!=LocalItemKind.Stackable&&proof.QualitySeed is 0 or >=999999999
             ||rule.Payments.IsDefault||rule.Payments.Length>2
             ||rule.Payments.Select(p=>p.Template.TemplateId).Distinct().Count()!=rule.Payments.Length
             ||rule.Payments.Any(p=>p.Count==0||p.Template.Kind!=LocalItemKind.Stackable||p.Template.TemplateId==product.TemplateId)
-            ||offer.UnitPrice==0&&rule.Payments.IsEmpty&&limits.IsEmpty)
+            ||unitPrice==0&&payments.IsEmpty&&limits.IsEmpty)
             throw new InvalidDataException("NPC product, buyer, quantity or payment rules are invalid");
-        long gold=checked((long)offer.UnitPrice*count);
+        long gold=checked((long)unitPrice*count);
         if(gold>before.Gold)throw new InvalidDataException("Insufficient NPC purchase gold");
-        long? deadline=null;
+        long? notBefore=null,deadline=null;
         foreach(var limit in limits)
         {
             var window=Window(buyer,before,QuotaProduct(rule,limit),limit,proof.PurchasedAt);
-            IncludeDeadline(limit,window);
+            IncludeWindow(limit,window);
             if(window.Future||count>limit.Count||window.Used>limit.Count-count)
                 throw new InvalidDataException("NPC purchase limit reached");
         }
         var debits=ImmutableArray.CreateBuilder<LocalAssetDebit>();
         var allItems=LocalItemRules.All(before);
-        foreach(var payment in rule.Payments)
+        foreach(var payment in payments)
         {
             ulong left=checked((ulong)payment.Count*count);
             if(payment.Template.AccountMaterialInventory)
@@ -125,7 +142,7 @@ public static class LocalNpcPurchaseRules
             {
                 var window=Window(buyer,before,original,quota,proof.PurchasedAt);
                 if(window.Future)throw new InvalidDataException("Raid refund source has a future purchase window");
-                IncludeDeadline(quota,window);
+                IncludeWindow(quota,window);
                 // Traded or older source items can be returned without creating quota credit.
                 if(window.Used==0)continue;
                 uint remaining=window.Used-Math.Min(window.Used,count);
@@ -136,12 +153,14 @@ public static class LocalNpcPurchaseRules
                 else buyer=buyer with {Gameplay=buyer.Gameplay with {NpcPurchases=counts}};
             }
         }
-        return new(buyer,next){QuotaDeadline=deadline};
+        return new(buyer,next){QuotaNotBefore=notBefore,QuotaDeadline=deadline};
 
-        void IncludeDeadline(LocalNpcPurchaseLimit limit,LocalCashPurchaseWindow window)
+        // A refund also changes its source item's counters, which may reset on a different day.
+        void IncludeWindow(LocalNpcPurchaseLimit limit,LocalCashPurchaseWindow window)
         {
-            if(limit.Period!=LocalCashPurchasePeriod.Lifetime)
-                deadline=Math.Min(deadline??long.MaxValue,window.Reset);
+            if(limit.Period==LocalCashPurchasePeriod.Lifetime)return;
+            notBefore=Math.Max(notBefore??long.MinValue,window.CommitStart);
+            deadline=Math.Min(deadline??long.MaxValue,window.Reset);
         }
     }
 
@@ -150,8 +169,9 @@ public static class LocalNpcPurchaseRules
     {
         foreach(var row in allItems.Where(r=>r.Location==location&&r.Template.TemplateId==payment.Template.TemplateId).OrderBy(r=>r.Slot))
         {
-            if(row.Attributes.Locked||row.Attributes.ExpiresAt is {} end&&end<=purchasedAt.ToUnixTimeSeconds()
-                ||!LocalItemRules.SameBoxSourceTemplate(row.Template,payment.Template)||!LocalItemRules.OrdinaryNew(row))continue;
+            // NPC 兑换消耗已有材料。合法交易后转为账号绑定的实例仍可使用。
+            if(row.Attributes.Locked||LocalFixedExpirationPolicy.IsExpired(row,purchasedAt.ToUnixTimeSeconds())
+                ||!LocalItemRules.SameBoxSourceTemplate(row.Template,payment.Template)||!LocalItemRules.OrdinaryUsable(row))continue;
             uint take=(uint)Math.Min(left,row.Count);if(take==0)continue;
             debits.Add(new(row.InstanceId,take,row));left-=take;if(left==0)break;
         }
@@ -188,8 +208,10 @@ public static class LocalNpcPurchaseRules
             return catalog.ResolveNpc(proof.TownScene?.TownCharacter(account)??account.Selected!,request.Npc,request.Shop,request.Template);
         }
         if(proof.TownScene is not null)throw new InvalidDataException("Dungeon purchase cannot also use a town merchant");
-        var room=LocalDungeonCommerceRules.CurrentRoom(account,proof.Dungeon)
-            ??throw new InvalidDataException("NPC purchase dungeon is not cleared and ready");
+        var room=LocalDungeonCommerceRules.CurrentRoom(account,proof.Dungeon);
+        if(room is null && LocalDungeonCommerceRules.IsLostLandMaterialShop(request.Npc, request.Shop))
+            room=LocalDungeonCommerceRules.PlacedShopRoom(account, proof.Dungeon, null, request.Npc);
+        if(room is null)throw new InvalidDataException("NPC purchase dungeon is not cleared and ready");
         return catalog.ResolveDungeonNpc(account.Selected!,proof.Dungeon.Definition!,room,request.Npc,request.Shop,request.Template);
     }
 
@@ -200,6 +222,7 @@ public static class LocalNpcPurchaseRules
         {
             LocalNpcPurchaseProof purchase => Plan(account,before,purchase,catalog),
             LocalValorTraceGoldProof sale => LocalValorTraceTrade.PlanGold(account,before,sale,catalog),
+            LocalTradingSystemSaleProof sale => LocalTradingSystemTrade.PlanSale(account,before,sale,catalog),
             _ => throw new InvalidDataException("NPC trade proof is unavailable")
         };
         if(!LocalAssetsRules.SameAccountFacts(account with {Selected=expected.Character},account with {Selected=character})

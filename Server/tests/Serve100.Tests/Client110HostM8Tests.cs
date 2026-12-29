@@ -34,9 +34,9 @@ public static class Client110HostM8Tests
             InDungeonDurabilityLossC48Syncs188ByteWornN14);
         yield return ("110CN M8 P0-5 C23 8B automatic repair (trailing zero) and gold repair emit 10B ACK23 + 188B N13 + 188B N14(list=3)",
             AutomaticRepair8ByteAndGoldRepairC23Sync10ByteAck188N13N14);
-        yield return ("110CN M8 P1 C897(76B/80B) free HP/MP, C38(11B) silent observe, serialized C191(N170), Wisdom N488 and Watcher block",
+        yield return ("110CN M8 P1 C897(76B/80B) free HP/MP, C38(11B) silent observe, serialized C191(N170), Wisdom N488 and Watcher N2101",
             FreeHpMpRecoveryC897SilentC38SceneControlC191AndWatcherGuard);
-        yield return ("110CN M8 Tier1 Abaddon C1701/1702/1703 + N1722/1723(84B)/1724(12B) (no N1772) and special reward N1734/N537/N12(+4B)",
+        yield return ("110CN M8 Tier1 Abaddon C1701/1702/1703 + N1722/1772/1723(84B)/1724(12B) and special reward N1734/N537/N12(+4B)",
             AbaddonTowerAndSpecialRewardCountersFullChain);
         yield return ("110CN M8 P1 TcpServer Client110BridgeEnabled encrypted batch C43 ground pickup decodes and commits multiple items cleanly",
             TcpServerClient110EncryptedBatchC43GroundPickup);
@@ -101,9 +101,7 @@ public static class Client110HostM8Tests
         Check.True(n28Index > wornN14Index && n29Index > n28Index, "N14(list=3) must precede N28 and N29");
 
         byte[] wornN14 = enterSent[wornN14Index].Body;
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornN14.Length);
-        Check.Equal((byte)3, wornN14[0]);
-        Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(wornN14.AsSpan(1, 2)));
+        Client110M2Tests.AssertOrdinaryWornRestore(wornN14);
 
         // Slot 12 (weapon template 20, durability 45) is row 0; slot 14 (armor template 30, durability 50) is row 2.
         ReadOnlySpan<byte> slot12Row = wornN14.AsSpan(3 + 0 * 188, 188);
@@ -203,7 +201,7 @@ public static class Client110HostM8Tests
             Check.Equal((byte)0xFF, n29[37 + 16]); // 110CN 22B spawn sentinel
 
             var wornN14 = c35Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body;
-            Check.Equal(3 + 15 * 188, wornN14.Length);
+            Client110M2Tests.AssertOrdinaryWornRestore(wornN14);
             Check.Equal(20u, BinaryPrimitives.ReadUInt32LittleEndian(wornN14.AsSpan(3 + 2, 4)));
 
             var n36 = c35Sent.Single(p => p.Class == 0 && p.Opcode == 36).Body;
@@ -356,8 +354,8 @@ public static class Client110HostM8Tests
             Check.Equal(3 + 2 * 188, goldSent[1].Body.Length);
             Check.Equal(845u, BinaryPrimitives.ReadUInt32LittleEndian(goldSent[1].Body.AsSpan(3 + 6, 4)));
 
-            // N14(list=3): 15 worn slots * 188B, slot 14 restored to full durability 50
-            Check.Equal(3 + 15 * 188, goldSent[2].Body.Length);
+            // N14(list=3): 14 ordinary worn slots (account flag 32 omitted), slot 14 restored to full durability 50
+            Client110M2Tests.AssertOrdinaryWornRestore(goldSent[2].Body);
             Check.Equal((byte)3, goldSent[2].Body[0]);
             Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(goldSent[2].Body.AsSpan(3 + 2 * 188 + 11, 2)));
 
@@ -425,7 +423,7 @@ public static class Client110HostM8Tests
             Check.Equal(3 + 188, autoSent[1].Body.Length);
             Check.Equal((ushort)45, BinaryPrimitives.ReadUInt16LittleEndian(autoSent[1].Body.AsSpan(3 + 11, 2)));
             Check.Equal((byte)3, autoSent[2].Body[0]);
-            Check.Equal(3 + 15 * 188, autoSent[2].Body.Length);
+            Client110M2Tests.AssertOrdinaryWornRestore(autoSent[2].Body);
             Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(autoSent[2].Body.AsSpan(3 + 2 * 188 + 11, 2)));
             Check.Equal((byte)1, autoHost.Character.Gameplay.CharacterServices.Slot6);
 
@@ -449,23 +447,28 @@ public static class Client110HostM8Tests
         var now = DateTimeOffset.UtcNow;
         var hpCatalog = new TestCommerceCatalog(town: 38);
 
-        // Part A: Wisdom ticket-shortage N488 + Watcher blocked on Gate 182 (zero N2086/N2087/N2088).
+        // Part A: Gate 182 lists Wisdom and Watcher, syncs the Watcher gauge and reports the Wisdom ticket shortage.
         await using (var gate182Host = await HostHarness.CreateAsync(initialArea: 4, now: () => now))
         {
             var (selRes, selSent) = await gate182Host.SendAsync(15, BuildSelectorBody(0), seq: 1);
             Check.Equal("LocalDungeonSelectorOpened", selRes.Outcome);
             Check.True(selSent.All(p => p.Opcode is not (2086 or 2087 or 2088)), "Watcher N2086/N2087/N2088 must never be sent on 110CN");
 
-            // N5 permission table must exclude Watcher (100002511) while keeping Wisdom (100000151).
             var n5 = selSent.Single(p => p.Class == 0 && p.Opcode == 5).Body;
-            Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(n5.AsSpan(0, 2)));
+            Check.Equal(12, n5.Length);
+            Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(n5.AsSpan(0, 2)));
             Check.Equal(LocalWisdomRules.Dungeon, BinaryPrimitives.ReadUInt32LittleEndian(n5.AsSpan(2, 4)));
+            Check.Equal((byte)1, n5[6]);
+            Check.Equal(LocalWatcherRules.Dungeon, BinaryPrimitives.ReadUInt32LittleEndian(n5.AsSpan(7, 4)));
+            Check.Equal((byte)1, n5[11]);
+            var gauge = selSent.Single(p => p.Class == 0 && p.Opcode == LocalWatcherPackets.GaugeOpcode110);
+            Check.Bytes(new byte[4], gauge.Body);
 
             // Missing Time Guide Stones must emit N488 announcement.
             var n488 = selSent.Single(p => p.Class == 0 && p.Opcode == LocalServerNoticePackets.Opcode).Body;
             Check.Bytes(LocalDungeonFlow.WisdomTicketNotice(18), n488);
 
-            // Direct C16 entry into Watcher (100002511) must be blocked immediately with 4B ACK16 [0, 4, 0, 0].
+            // The fixture supplies no Watcher maze definition, so C16 must reject entry.
             var (watchRes, watchSent) = await gate182Host.SendAsync(16, BuildEnterBody(LocalWatcherRules.Dungeon), seq: 2);
             Check.Equal("LocalDungeonRejected", watchRes.Outcome);
             Check.Equal(1, watchSent.Count);
@@ -551,14 +554,14 @@ public static class Client110HostM8Tests
     }
 
     // -------------------------------------------------------------------------
-    // Case 6 (Tier 1 & P1-5): Abaddon Tower C1701/1702/1703 + N1722/1723/1724 & Special Rewards N1734/N537/N12(+4B)
+    // Case 6 (Tier 1 & P1-5): Abaddon Tower C1701/1702/1703 + N1722/1772/1723/1724 & Special Rewards N1734/N537/N12(+4B)
     // -------------------------------------------------------------------------
 
     private static async Task AbaddonTowerAndSpecialRewardCountersFullChain()
     {
         var clock = new FixedTimeProvider(DateTimeOffset.Parse("2026-10-16T13:00:00Z"));
 
-        // Part A: Abaddon Tower (Gate=100, dungeon 100000157) full clear + C1701/1702/1703 + N1722/1723(84B)/1724(12B), never N1772.
+        // Part A: Abaddon Tower (Gate=100, dungeon 100000157) full clear + C1701/1702/1703 + N1722/1772/1723(84B)/1724(12B).
         await using (var abaddonHost = await HostHarness.CreateAsync(
             initialArea: 3, // Gate 100
             seed: async (store, account, assets) =>
@@ -582,13 +585,13 @@ public static class Client110HostM8Tests
             var (selRes, selSent) = await abaddonHost.SendAsync(15, BuildSelectorBody(0), seq: 1);
             Check.Equal("LocalDungeonSelectorOpened", selRes.Outcome);
             Check.True(selSent.Any(p => p.Class == 0 && p.Opcode == 1722), "Abaddon selector must emit N1722");
-            Check.True(selSent.All(p => p.Opcode != 1772), "Deleted 110CN N1772 must never be emitted");
+            CheckAbaddonRank(selSent, abaddonHost.Character);
             Check.Equal(44, selSent.Single(p => p.Class == 0 && p.Opcode == 27).Body.Length);
 
             var (enterRes, enterSent) = await abaddonHost.SendAsync(16, BuildEnterBody(100000157), seq: 2);
             Check.Equal("LocalDungeonEntryStarted", enterRes.Outcome);
             Check.True(enterSent.Any(p => p.Class == 0 && p.Opcode == 1722), "Abaddon entry must emit N1722");
-            Check.True(enterSent.All(p => p.Opcode != 1772), "Deleted 110CN N1772 must never be emitted on entry");
+            CheckAbaddonRank(enterSent, abaddonHost.Character);
             Check.Equal(41, enterSent.Single(p => p.Class == 0 && p.Opcode == 28).Body.Length);
 
             Check.Equal("LocalDungeonLoaded", (await abaddonHost.SendAsync(37, new byte[8], seq: 3)).Result.Outcome);
@@ -667,6 +670,31 @@ public static class Client110HostM8Tests
             Check.Equal(0, timeoutSent.Count);
         }
 
+        static Dictionary<uint, byte> ReadSpecialRewardCounts(byte[] bytes)
+        {
+            var body = new PacketReader(bytes);
+            byte count = body.U8();
+            var counts = new Dictionary<uint, byte>(count);
+            for (int index = 0; index < count; index++)
+                counts.Add(body.U32(), body.U8());
+            body.End();
+            return counts;
+        }
+
+        static void CheckAbaddonRank(IReadOnlyList<WirePacket> packets, LocalCharacter character)
+        {
+            var progress = packets.Single(p => p.Class == 0 && p.Opcode == 1722);
+            var rank = packets.Single(p => p.Class == 0 && p.Opcode == 1772);
+            Check.Equal(progress.Sequence, rank.Sequence);
+            var body = new PacketReader(rank.Body);
+            Check.Equal((ushort)1, body.U16());
+            Check.Equal(character.StorageSlot, body.U8());
+            Check.Equal(character.Name, Encoding.ASCII.GetString(body.Block(30)));
+            Check.Equal((byte)0, body.U8());
+            Check.Equal((byte)0, body.U8());
+            body.End();
+        }
+
         // Part B: Ghent special rewards (N1734 + 110CN N12+4B) + Operation Hope N537 (6B).
         var specialCatalog = new TestGhentSpecialCatalog();
         var freeCardCatalog = new FixedCardCatalog(new LocalDungeonCardRewardPlan(
@@ -682,7 +710,9 @@ public static class Client110HostM8Tests
             var (selRes, selSent) = await specialHost.SendAsync(15, BuildSelectorBody(0), seq: 1);
             Check.Equal("LocalDungeonSelectorOpened", selRes.Outcome);
             var initialN1734 = selSent.Single(p => p.Class == 0 && p.Opcode == LocalDungeonSpecialRewardPackets.CountNotification).Body;
-            Check.Bytes(LocalDungeonSpecialRewardPackets.Remaining([(LocalDungeonSpecialRewardRules.Ghent, 6)]), initialN1734);
+            var initialCounts = ReadSpecialRewardCounts(initialN1734);
+            Check.Equal((byte)6, initialCounts[LocalDungeonSpecialRewardRules.Ghent]);
+            Check.Equal((byte)3, initialCounts[100003325u]); // Gaebolg F4 remains in the full snapshot.
 
             // Enter Ghent (100000002), clear 2 rooms, settle to free card C71 -> N1734(5) + 110CN N12(+4B) + 188B N13.
             Check.Equal("LocalDungeonEntryStarted",
@@ -711,7 +741,10 @@ public static class Client110HostM8Tests
             Check.Equal("LocalDungeonSettlementFreeCard", freeRes.Outcome);
 
             var afterN1734 = freeSent.Single(p => p.Class == 0 && p.Opcode == LocalDungeonSpecialRewardPackets.CountNotification).Body;
-            Check.Bytes(LocalDungeonSpecialRewardPackets.Remaining([(LocalDungeonSpecialRewardRules.Ghent, 5)]), afterN1734);
+            var afterCounts = ReadSpecialRewardCounts(afterN1734);
+            initialCounts[LocalDungeonSpecialRewardRules.Ghent] = 5;
+            Check.True(initialCounts.OrderBy(row => row.Key).SequenceEqual(afterCounts.OrderBy(row => row.Key)),
+                "Ghent settlement must decrement its count without dropping other dungeon rows from N1734");
 
             var n12 = freeSent.Single(p => p.Class == 0 && p.Opcode == LocalDungeonSpecialRewardPackets.MessageNotification).Body;
             byte[] expected110N12 = Client110DungeonPackets.SpecialRemainingMessageN12(LocalDungeonSpecialRewardRules.Ghent, 5);
@@ -729,7 +762,9 @@ public static class Client110HostM8Tests
         {
             var (hopeRes, hopeSent) = await hopeHost.SendAsync(15, BuildSelectorBody(0), seq: 1);
             Check.Equal("LocalDungeonSelectorOpened", hopeRes.Outcome);
-            var n537 = hopeSent.Single(p => p.Class == 0 && p.Opcode == LocalEvildomWarPackets.CountersOpcode).Body;
+            var n537 = hopeSent.Where(p => p.Class == 0 && p.Opcode == LocalEvildomWarPackets.CountersOpcode)
+                .Select(p => p.Body)
+                .Single(body => BinaryPrimitives.ReadUInt32LittleEndian(body) == LocalOperationHopeLayout.Dungeon);
             Check.Equal(6, n537.Length);
             Check.Bytes(LocalEvildomWarPackets.Counters(LocalOperationHopeLayout.Dungeon, 2, 6), n537);
         }

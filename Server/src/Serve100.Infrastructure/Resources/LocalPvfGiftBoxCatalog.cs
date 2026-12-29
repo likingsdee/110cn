@@ -97,6 +97,7 @@ public sealed class LocalPvfGiftBoxCatalog
     }
     private int PrepareCore(IEnumerable<uint> roots,uint? specialRoot=null)
     {
+        int maximumSpecialVariants=_resources.BudgetPolicy.MaxGiftSpecialVariants;
         var definitions=_definitions.ToBuilder();var templates=_templates.ToBuilder();var unavailable=_unavailable.ToBuilder();
         var attachTypes=_attachTypes.ToBuilder();
         var specialProducts=_specialProducts.ToBuilder();
@@ -109,7 +110,7 @@ public sealed class LocalPvfGiftBoxCatalog
         {
             if(prepared.Contains(id))return;
             // Ordinary and special acquisitions each have their own bounded catalog.
-            if(prepared.Count>=2*MaximumTemplates)throw new InvalidDataException("Gift dependency preparation exceeds the combined template budget");
+            if(prepared.Count>=MaximumTemplates+maximumSpecialVariants)throw new InvalidDataException("Gift dependency preparation exceeds the combined template budget");
             prepared.Add(id);active.Add(id);
             try
             {
@@ -305,7 +306,7 @@ public sealed class LocalPvfGiftBoxCatalog
             Visit(target);var key=new SpecialKey(target,model,period);
             if(specialProducts.TryGetValue(key,out var cached))
                 return new(target,count,null){SpecialProduct=cached,AttachType=cached.AttachType};
-            if(specialProducts.Count>=MaximumSpecialVariants)throw new InvalidDataException("Gift special product preparation exceeds its variant budget");
+            if(specialProducts.Count>=maximumSpecialVariants)throw new InvalidDataException("Gift special product preparation exceeds its variant budget");
             string? path=_resources.TryResolve("equipment",target)??_resources.TryResolve("stackable",target);
             if(path is null)return new(target,count,null,"Gift special reward is absent from the resource indices");
             string text=_resources.Text(path);
@@ -336,7 +337,7 @@ public sealed class LocalPvfGiftBoxCatalog
         }
         foreach(uint id in roots.Distinct())Visit(id);
         if(specialRoot is {} direct)ResolveSpecial(direct,1,0,0);
-        if(specialProducts.Count>MaximumSpecialVariants)throw new InvalidDataException("Gift special product preparation exceeds its variant budget");
+        if(specialProducts.Count>maximumSpecialVariants)throw new InvalidDataException("Gift special product preparation exceeds its variant budget");
         if(prepared.Count>MaximumTemplates)
         {
             // Runes and talismans are first probed as ordinary templates, then resolved by their special-item factory.
@@ -665,7 +666,9 @@ public sealed class LocalPvfGiftBoxCatalog
                 || t.TemplateId!=r.TemplateId || !LocalItemRules.ValidTemplate(t)))
                 throw new InvalidDataException("Lottery crystal bundle has an unavailable item");
         }
-        return new(template,-1,[]){RandomUse=true,RandomPools=pools,LotteryCrystalExtras=extra,Materials=source.Materials,UsableFrom=source.UsableFrom,Usage=source.Usage,MaximumLevel=source.MaximumLevel,
+        // The legacy ushort job mask cannot represent the archer (job 16).
+        bool archerOnly=isClient110 && template.TemplateId==490713901 && script.Section("usable job")=="`[archer]`";
+        return new(template,-1,[]){ArcherOnly=archerOnly,RandomUse=true,RandomPools=pools,LotteryCrystalExtras=extra,Materials=source.Materials,UsableFrom=source.UsableFrom,Usage=source.Usage,MaximumLevel=source.MaximumLevel,
             SetEpicExchangeInstanceType=source.EpicExchange,SetDisjointInstanceType=source.DisjointRestricted,SetBanTransportStone=source.BanTransportStone,
             OptionLevelRule=source.OptionLevelRule,Client110Verified=isClient110};
     }
@@ -870,6 +873,7 @@ public sealed class LocalPvfGiftBoxCatalog
             or "suitable job" or "action usable place" or "need material" or "usable datetime" or "usable period"
             or "cool time" or "cooltime group" or "sub type" or "usable place"
             or "purchase limit" or "daily purchase limit" or "reset daily purchase item" or "reset monthly purchase item"
+            or "purchase minimum level" or "use custom buy confirm msg"
             or "restrict buy level cashshop" or "npc buy on special weekdays" or "sell restriction servers" or "bidding start price"
             or "avatar package preview info" or "avatar booster preview" or "trade limit" or "trade limit max"=>true,
         // Pure display/UI metadata added in 110CN gift boxes (category labels, auto-select UI hints, broadcast/preview text).

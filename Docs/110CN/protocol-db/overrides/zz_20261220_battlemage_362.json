@@ -1,0 +1,110 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x1660730",
+      "name": "mage_exticion_ctor",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "旧端 398 的状态对象与 34.3.6.2 结构不相同。",
+      "key_offsets": "0x166074c 引用虚表 0x78f21e8，删除路径 0x166081f 大小为 0x268。新版 0x1e84c98 以后访问的 +0x278 等字段在旧结构以外。"
+    },
+    {
+      "rva": "0x1660ef0",
+      "name": "mage_exticion_event",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "旧端三觉的动作事件和攻击对象创建分流。",
+      "key_offsets": "0x166127a 调 0x1660cb0 将五个对象名转成 0x6803250 至 0x6803254，0x1661284 调 0x1660920。新端的复制、旋转、缩放指令不能仅靠添加动作事件启动。"
+    },
+    {
+      "rva": "0x1661470",
+      "name": "mage_exticion_exit",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "状态变化且离开 183 时申请尾段保护。",
+      "key_offsets": "0x16614a1 取静态列 0，0x16614e2 调 0x481e400。0x1661543 调 0x16622b0 恢复状态。"
+    },
+    {
+      "rva": "0x1661740",
+      "name": "mage_exticion_owner",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "区分持续攻击和普通对象。",
+      "key_offsets": "0x1661764、0x1661777 原来匹配第 4、2 个对象，362 适配改为 1、5。"
+    },
+    {
+      "rva": "0x16617c0",
+      "name": "mage_exticion_lifetime",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "三觉独立攻击对象的回收条件。",
+      "key_offsets": "0x1661806 查动作结束，另一组 0x1661887 查结束后还需 0x48e3d10。适配后后组为 1、4、5，退出单独清理的仍为 4。"
+    },
+    {
+      "rva": "0x16618c0",
+      "name": "mage_exticion_coeff",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "三觉五个对象的系数与多段间隔、次数。",
+      "key_offsets": "旧 2、4 用 0x48f6860 定时，适配后 1、5。0x1661a1b、0x1661a30 读静态列 1/2，0x1661b60、0x1661b75 读列 3/4，栈 +0x4c 是等级列索引，需同时改。对象 3 在 0x1661ab8 跳转共享参数设置。"
+    },
+    {
+      "rva": "0x1661c80",
+      "name": "mage_exticion_tick",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "三觉动画结束后进入下一个状态。",
+      "key_offsets": "0x1661d1a 查询动画是否完成。适配单段主线只在 0x1661db2 条件成立并释放临时引用后走 0x1662289 退出。"
+    },
+    {
+      "rva": "0x1662450",
+      "name": "mage_exticion_entry",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "旧端 398 入场及分段动作选择。",
+      "key_offsets": "旧 416/417 由形态决定。适配在 0x1662546 使用 0x406e4d0 判断归属，418 为本人，419 为队友。0x1662747 以期限零调 0x481e400。原 0x1660af0 在 0x1660c11 获取朝向、0x1660c1b 写入绘制对象。"
+    },
+    {
+      "rva": "0x481c440",
+      "name": "mage_chaser_mastery",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 兼容",
+      "related_opcodes": [],
+      "summary_cn": "普通炫纹的动态基础精通计算。",
+      "key_offsets": "适配 320 在 0x4f52cd8 对等级列 1 调 0x4a1ac80，按类型 8 调此例程。123 的 0x4f81910 使用另一路倍率，超过两颗部分按静态列 1 乘 1%。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_362",
+      "domain": "skill",
+      "title": "三觉单段动作、多段攻击、炫纹动态精通和煌龙护石",
+      "sequence_summary": "技能 398 同步主动作与相机 6600 毫秒，5 个对象按 5/1/1/1/15 计权。112 的 0x4fa6c55 下劈读等级列 4。旧端 0x4a20080 读取重定位的静态列 21/22/23，应用储存开关、容量和周期。",
+      "pitfalls": "对象创建与最终伤害不同步。保护到期受状态退出和附加效果条件影响。不能把晚期对象布局直接写进旧端。320 在旧表退点后切换。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x1660730",
+        "0x1660ef0",
+        "0x1661470",
+        "0x1661740",
+        "0x16617c0",
+        "0x16618c0",
+        "0x1661c80",
+        "0x1662450",
+        "0x481c440",
+        "0x4a20080",
+        "0x4a33980"
+      ],
+      "verified_source": "Stage 2f66ef2f9acbae5dbf77948c141267354aab26585835b32e90bfbd70e2f70176，基址 0x140000000。对照 34.3.6.2 490f80ea090eb5964aac4c29d531f0200e25e3db85c90a87c6e7a5bd90ff5648。Capstone 定点反汇编、Unicorn 外部接口模拟，详见 Tool/Private110/test_battle_362_*.py。未运行游戏。"
+    }
+  ]
+}

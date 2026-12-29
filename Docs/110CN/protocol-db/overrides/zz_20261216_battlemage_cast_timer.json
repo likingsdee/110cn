@@ -1,0 +1,117 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x44990f0",
+      "name": "character_get_state_41bc",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "角色候选表 0x8a14110 的 +0x218 读取 +0x41bc 的 32 位值。女法师状态更新中有与 57 比较后检查 +0x129f8 的路径。状态 57 与技能 112 及动作表索引 57 应分开理解。",
+      "related_opcodes": [],
+      "key_offsets": "0x44990f0 8b81bc410000 0x44990f6 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x147650",
+      "name": "common_empty_return",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "核对的四份文件在该地址均为 ret 0。太古化身 +0x168 入口先读一个栈参数并放入调用区，再调此函数。只适用于当前匹配的构建。",
+      "related_opcodes": [],
+      "key_offsets": "0x147650 c20000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a1c790",
+      "name": "skill_timer_remaining",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "DL 为零时使用 +0x1a70、+0x1a74、+0x1a88、+0x1b58，非零使用 +0x1a7c、+0x1a80、+0x1a8c、+0x1b5c。第一项为 -1 时返回 -1。否则用第二项减去第四项的正值或 0x4a1c820 返回值，再减第三项。结果可以为负数。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a1c7a4 8ba9701a0000 0x4a1c7ad 8b99741a0000 0x4a1c7b3 8bb1881a0000 0x4a1c7b9 84d2 0x4a1c7bd 8ba97c1a0000 0x4a1c7c3 8b99801a0000 0x4a1c7c9 8bb18c1a0000 0x4a1c7cf e84c000000 0x4a1c7d6 8b875c1b0000 0x4a1c7de e83d000000 0x4a1c7e5 8b87581b0000 0x4a1c7eb 83fdff 0x4a1c7f0 8bc5 0x4a1c7f4 85c0 0x4a1c7f8 2bd8 0x4a1c7fc 2bd9 0x4a1c7fe 2bde 0x4a1c800 8bc3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a1c820",
+      "name": "skill_timer_clock",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "按 DL 选择起点与基值 +0x1be4/+0x1be8 或 +0x1bf4/+0x1bf8。+0x1bec 为正时，将 0x5a14830 返回值与起点之差转单精度并乘该系数，加基值后向零截断。非正时返回基值。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a1c830 84d2 0x4a1c834 0f2f81ec1b0000 0x4a1c83b 8bb9f81b0000 0x4a1c84a e8e17fff00 0x4a1c84f 2b83f41b0000 0x4a1c857 0f2f81ec1b0000 0x4a1c85e 8bb9e81b0000 0x4a1c86d e8be7fff00 0x4a1c872 2b83e41b0000 0x4a1c883 f30f598bec1b0000 0x4a1c88e f30f58c8 0x4a1c892 f30f2cc1 0x4a1c8a6 8bc7",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a2c290",
+      "name": "skill_timer_pending_or_special",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "DL 决定检查哪一组。对应时长为 -1 时直接返回真，否则调用 0x4a1c790 后做有符号大于零判断。调用方 0x48be264 后有多条分支，不能直接把此返回值当作最终施放结果。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a2c294 84d2 0x4a2c298 83b97c1a0000ff 0x4a2c2a1 b901000000 0x4a2c2ae 83b9701a0000ff 0x4a2c2b5 74ea 0x4a2c2b9 e8d204ffff 0x4a2c2be 85c0 0x4a2c2c0 0f9fc1",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a321c0",
+      "name": "skill_timer_store",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "跨展开段。EDX 为时长，按 R8B 选择一组。零分支写 +0x1a70、+0x1a74 和起点字段，并可经 0x4a25910 考察其他对象。非零分支写 +0x1a7c、+0x1a80，再调 0x4a35300。两组都用时钟值加时长写第二项。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a321c9 448bf2 0x4a321cf 4584c0 0x4a321d2 0f85fc000000 0x4a321f7 4489b3701a0000 0x4a321fe e82d26fe00 0x4a32203 4103c6 0x4a3220d 8983741a0000 0x4a32213 e81826fe00 0x4a3222b 8983e81b0000 0x4a32278 8983e41b0000 0x4a32281 e83a2c0000 0x4a322a9 e86236ffff 0x4a322cf e91cffffff 0x4a322d4 4489b17c1a0000 0x4a322e2 e84925fe00 0x4a322e7 4103c6 0x4a322f1 8983801a0000 0x4a322f7 e83425fe00 0x4a32309 e8f22f0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a35300",
+      "name": "skill_timer_set_secondary_origin",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "仅核对非负 EDX 分支，将同值写入 +0x1bf4 和 +0x1bf8。负值另行处理。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a35309 85d2 0x4a3530b 7812 0x4a3530d 8991f41b0000 0x4a35313 8991f81b0000 0x4a3531e c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a33980",
+      "name": "skill_timer_scaled_store",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "跨展开段。保存第四参数浮点值。至 0x4a33a7b 所在分支，若入栈值为 -1 则使用 0x4a1c080，随后转浮点、乘所存系数并向零截断，交 0x4a321c0。其他分支亦可写入关联对象。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a33998 0f28f3 0x4a3399b 418bd8 0x4a3399e 4c8be2 0x4a33a7b 8b842490000000 0x4a33a82 83f8ff 0x4a33a99 e8e285feff 0x4a33aa2 440fb6c6 0x4a33aa6 0f5bc0 0x4a33aac f30f59c6 0x4a33ab0 f3440f2cf8 0x4a33ab8 e803e7ffff 0x4a33b8c e82fe6ffff 0x4a33c90 e82be5ffff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a1c080",
+      "name": "skill_compute_timer_input",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "0x4a33980 后段和 0x48bdb50 的上报分支均可调用，前者可据此计算计时参数，后者可取其结果低 16 位。内部可读取 +0x1148 的返回对象 +0x254 并调用 0x4a34290。尚未确定全部修正项。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a1c0c4 80b97815000000 0x4a1c116 e8e5940000 0x4a1c24f 41ff9048110000 0x4a1c256 f30f10b054020000 0x4a1c2b6 e8d57f0100 0x4a1c3b3 e8d87e0100",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x52171d0",
+      "name": "event_forward_to_manager",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "0x48f03e0 尾转至此，传递给 0x5219920。0x48bdb50 也存在直接调用该入口的分支。仅确认中间转交，未据此推断本地交付、对端接收或协议编号。",
+      "related_opcodes": [],
+      "key_offsets": "0x52171df 0fb6d1 0x52171e2 41b8ffffffff 0x52171e8 488b0df12db706 0x52171ef e82c270000 0x52171f8 c3",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_cast_timer",
+      "title": "太古化身输入检查与技能计时的关系",
+      "domain": "skill",
+      "sequence_summary": "397 构造参数时 +0xc 为零。若该值保持到 0x48bdb50，0x48bdbab 取得此项，0x48be264 可送入第一组计时检查。0x48bf5d1 的分支可准备 C38，另有 0x48bf77a 读取剩余值。0x4a33980 后段另有按倍率计时的写入路径。独立回放两组，测试时钟 1000、时长 500、倍率 1，时钟 1499 时仍有 1，1500 时为 0，1501 时为 -1。",
+      "pitfalls": "+0xc 是内部参数。检查、技能上报和计时写入属于不同观察点。回放指定时钟，略去倍率重算及关联对象。未确认 397 实际开始计时的位置、次数或最终消耗，不能用通用计时器试验代替施放验收。",
+      "related_opcodes": [],
+      "related_rvas": ["0x16844d0","0x40740d0","0x4fb0de0","0x4800d70","0x48bdb50","0x4a2c290","0x4a1c790","0x4a1c820","0x4a33980","0x4a1c080","0x4a321c0","0x4a35300"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    },
+    {
+      "flow_id": "client110_mage_precencia_input_vector",
+      "title": "连刺状态与太古化身的原生输入和事件边界",
+      "domain": "skill",
+      "sequence_summary": "0x48589d0 提供角色 +0xf8d0 给 397 输入，RBX 保留此值。角色字段 +0x41bc 可由 +0x218 取得，女法师分派中有状态 57 和 +0x129f8 阶段判断。原生 397 通过施放检查后初始化空整数序列并构造代理，向序列追加 0 后请求 182，最后分别回收存储和代理。0x1686260 是独立更新入口，0x1686897 后有条件按顺序提交 397、84，随后转至共同返回段。",
+      "pitfalls": "本条仅描述原文件。0x1686897 依赖本函数栈帧、寄存器及宿主条件。请求 182、表索引 331 和事件编号 397 含义不同。未观察到原版把变身独立于 182 处理，事件提交不等于形态生效或持续攻击。",
+      "related_opcodes": [],
+      "related_rvas": ["0x16844d0","0x48589d0","0x44990f0","0x4f7afd0","0x4fa6b60","0x40645c0","0x1686260","0x147650","0x406e4d0","0x48f03e0","0x52171d0","0x1685b30"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

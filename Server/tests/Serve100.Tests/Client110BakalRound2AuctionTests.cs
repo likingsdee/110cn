@@ -12,6 +12,14 @@ public static class Client110BakalRound2AuctionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B15 raid old Bakal slot cannot bid as another selected character", StaleBidder);
+        yield return ("110CN B15 raid Bakal bid fanout skips a peer leaving during bidder ACK", () => BidAudienceChanged(false));
+        yield return ("110CN B15 raid Bakal bid fanout skips same-character reselection during ACK", () => BidAudienceChanged(true));
+        yield return ("110CN B15 raid queued Bakal bid expires after a selection change", () => DeferredBid(true));
+        yield return ("110CN B15 raid queued Bakal bid expires when a member leaves", () => DeferredBid(false));
+        yield return ("110CN B15 raid nonzero buyout ACK and settlement keep their sequence and expire on reselection", DeferredBuyout);
+        yield return ("110CN B15 raid rejected nonzero bid ACK queue never retries without its guard", RejectedBidAck);
+        yield return ("110CN B15 raid new selection may bid when the current member still matches", CurrentBidder);
         yield return ("Bakal auction rejects bids at the exact deadline before the timer steps", BidAtDeadline);
         yield return ("Bakal sold final lot sends the native auction end phase and clears raid presentation", () => FinalLotEndsPresentation(sold: true));
         yield return ("Bakal unsold final lot sends the native auction end phase and clears raid presentation", () => FinalLotEndsPresentation(sold: false));
@@ -33,9 +41,10 @@ public static class Client110BakalRound2AuctionTests
 
     private static async Task LastStrikeCampReturnProjection()
     {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(nativeEnding: true);
         var player = fixture.Anchor;
-        var completion = fixture.SetLastStrikeCompletion();
+        fixture.Clock.AdvanceSeconds(659);
+        var completion = fixture.ClearForMovie();
         var bannerWaiting = new TaskCompletionSource<WirePacket>(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseBanner = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var batchQueued = new TaskCompletionSource<(WirePacket[] Frames, Action Written)>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -69,7 +78,8 @@ public static class Client110BakalRound2AuctionTests
         {
             var first = await Task.WhenAny(bannerWaiting.Task, returning).WaitAsync(TimeSpan.FromSeconds(5));
             Check.True(first == bannerWaiting.Task, "The in-room banner must be written before returning to camp.");
-            Check.True(individualFrames.Select(frame => frame.Opcode).SequenceEqual(new ushort[] { 588, 574 }));
+            Check.True(individualFrames.Select(frame => frame.Opcode).SequenceEqual(new ushort[]
+                { Client110BakalRaidPackets.RaidChangedNoticeOpcode, 2308, 588, 574 }));
             await Task.WhenAny(batchQueued.Task, Task.Delay(TimeSpan.FromMilliseconds(450)));
             Check.True(!batchQueued.Task.IsCompleted, "The camp return cannot overtake the banner write receipt.");
 
@@ -88,6 +98,53 @@ public static class Client110BakalRound2AuctionTests
             Check.True(completion.MovieRecipients.Contains(player.Context.Session.Id));
             Check.True(completion.MovieDueUnixSec.HasValue);
             Check.Equal(1, individualFrames.Count(frame => frame.Opcode == 588));
+
+            // The native N574(2,2) banner clears the preceding N588 result. The movie wait
+            // must not contribute to the 10:59 shown when state 4 opens the reward window.
+            var camp = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new LocalTownPoint(152, 2, 480, 240, 0))
+                { SpecialChannelId = Client110BakalRaidPackets.ChannelId };
+            await player.Context.Session.SubmitAsync(new Seed(camp));
+            completion.CampReady.Add(player.Context.Session.Id);
+            completion.CampReturned.Add(fixture.Peer.Context.Session.Id);
+            fixture.Clock.AdvanceSeconds(60);
+            await fixture.Step(player);
+            await fixture.Step(player);
+            var notices = individualFrames.Where(f => f.Class == 0).ToList();
+            int close = notices.FindIndex(f => f.Opcode == 574 && f.Body[0] == 5);
+            int restore = notices.FindLastIndex(f => f.Opcode == 588);
+            int cards = notices.FindIndex(f => f.Opcode == 587);
+            int open = notices.FindIndex(f => f.Opcode == 574 && f.Body[0] == 4);
+            Check.True(close >= 0 && restore > close && cards > restore && open > cards,
+                $"Expected close < result < cards < window, got {close}, {restore}, {cards}, {open}");
+            Check.Bytes([0, 0, 0x93, 2, 0, 0, 0, 0, 0, 0], notices.First(f => f.Opcode == 588).Body);
+            Check.Bytes([0, 2, 0x93, 2, 0, 0, 0, 0, 0, 0], notices[restore].Body);
+            Check.Equal(2, notices.Count(f => f.Opcode == 588));
+            Check.Equal(2, notices.Count(f => f.Opcode == 587));
+            Check.Equal(1, notices.Count(f => f.Opcode == 574 && f.Body[0] == 4));
+
+            // A member arriving after the movie has no cached result. Retry a failed
+            // result send before opening the panel, without replaying the movie.
+            var late = new List<WirePacket>();
+            bool rejectOnce = true;
+            fixture.Peer.OnSend = frame =>
+            {
+                if (frame.Opcode == 588 && rejectOnce)
+                {
+                    rejectOnce = false;
+                    throw new IOException("Result send failed");
+                }
+                late.Add(frame);
+                return ValueTask.CompletedTask;
+            };
+            await fixture.Peer.Context.Session.SubmitAsync(new Seed(camp));
+            completion.CampReady.Add(fixture.Peer.Context.Session.Id);
+            await fixture.Step(player);
+            Check.True(!rejectOnce && !late.Any(f => f.Opcode is 587 or 574));
+            await fixture.Step(player);
+            Check.Bytes(notices[restore].Body, late.Single(f => f.Opcode == 588).Body);
+            Check.Equal(2, late.Count(f => f.Opcode == 587));
+            Check.Equal((byte)4, late.Single(f => f.Opcode == 574).Body[0]);
+            Check.Equal(2, individualFrames.Count(f => f.Opcode == 588));
         }
         finally
         {
@@ -221,6 +278,132 @@ public static class Client110BakalRound2AuctionTests
         Check.True(!await fixture.Step(fixture.Anchor));
 
         Check.Equal(100_000_000u - (sold ? price : 0), fixture.Anchor.Store.Data.CurrentAssets.Gold);
+    }
+
+    private static async Task Reselect(Player player)
+    {
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true) { SelectionGeneration = 2 };
+        await player.Context.Session.SubmitAsync(new Seed(channel));
+    }
+
+    private static async Task StaleBidder()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var auction = fixture.Clear();
+        var lot = auction.CurrentLot!;
+        var session = fixture.Anchor.Context.Session;
+        var account = session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var other = account.Selected! with { Id = 2001 };
+        await session.SubmitAsync(new Seed(account with { Selected = other, Characters = [other] }));
+        Check.Equal("Client110BakalBidRejected", (await fixture.Bid(fixture.Anchor, 1, lot.StartPrice * 3)).Outcome);
+        Check.Equal((ushort)0, lot.HighestBidderUid);
+        Check.True(!lot.Settling && !lot.Settled && auction.CurrentLotIndex == 0);
+        Check.Equal(0, fixture.Anchor.Store.PrepareAttempts);
+    }
+
+    private static async Task CurrentBidder()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var lot = fixture.Clear().CurrentLot!;
+        await Reselect(fixture.Anchor);
+        Check.Equal("Client110BakalBidAccepted", (await fixture.Bid(fixture.Anchor, 0, lot.StartPrice)).Outcome);
+        Check.Equal((ushort)1001, lot.HighestBidderUid);
+    }
+
+    private static async Task BidAudienceChanged(bool reselect)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var lot = fixture.Clear().CurrentLot!;
+        int sent = 0;
+        bool changed = false;
+        fixture.Anchor.OnSend = async frame =>
+        {
+            if (frame.Opcode != Client110BakalRaidPackets.BiddingBidOpcode || changed)
+                return;
+            changed = true;
+            if (reselect)
+                await Reselect(fixture.Peer);
+            else
+                await fixture.Coordinator.ClosedAsync(fixture.Peer.Context.Session, [fixture.Anchor.Context], default);
+        };
+        fixture.Peer.OnSend = frame =>
+        {
+            if (frame.Opcode == Client110BakalRaidPackets.BiddingBidOpcode)
+                sent++;
+            return ValueTask.CompletedTask;
+        };
+        Check.Equal("Client110BakalBidAccepted", (await fixture.Bid(fixture.Anchor, 0, lot.StartPrice)).Outcome);
+        Check.True(changed);
+        Check.Equal(0, sent);
+        Check.Equal((ushort)1001, lot.HighestBidderUid);
+    }
+
+    private static async Task DeferredBid(bool reselect)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var lot = fixture.Clear().CurrentLot!;
+        var pending = new List<Func<bool>>();
+        var peer = fixture.Peer.Context with { TrySendBatch = (_, guard) => { pending.Add(guard); return true; } };
+        fixture.Anchor.Context = fixture.Anchor.Context with { FindOnlinePeer = id => id == peer.Session.Id ? peer : null };
+        Check.Equal("Client110BakalBidAccepted", (await fixture.Bid(fixture.Anchor, 0, lot.StartPrice)).Outcome);
+        var valid = pending.Single();
+        Check.True(valid());
+        if (reselect)
+            await Reselect(fixture.Peer);
+        else
+            await fixture.Coordinator.ClosedAsync(peer.Session, [fixture.Anchor.Context], default);
+        Check.True(!valid(), "The old auction projection cannot follow a new selection or a former member");
+    }
+
+    private static async Task DeferredBuyout()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var auction = fixture.Clear();
+        auction.UsesEndingPresentation = true;
+        auction.CurrentLotIndex = auction.Lots.Count - 1;
+        uint price = auction.CurrentLot!.StartPrice * 3;
+        var pending = new List<(WirePacket Packet, Func<bool> Current)>();
+        fixture.Anchor.Context = fixture.Anchor.Context with
+        {
+            TrySendBatch = (frames, guard) =>
+            {
+                foreach (var raw in frames)
+                    pending.Add((PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient), guard));
+                return true;
+            }
+        };
+        Check.Equal("Client110BakalBidAccepted", (await fixture.Bid(fixture.Anchor, 1, price)).Outcome);
+        Check.True(auction.Closed);
+        Check.Equal(100_000_000u - price, fixture.Anchor.Store.Data.CurrentAssets.Gold);
+        var sent = pending.Where(item => item.Packet.Opcode is 1901 or 13 or 2067 or 574).ToArray();
+        Check.True(sent.Select(item => item.Packet.Opcode).SequenceEqual(new ushort[] { 1901, 13, 1901, 2067, 574, 574 }));
+        Check.True(sent.All(item => item.Packet.Sequence == 7 && item.Current()));
+        Check.True(sent.Where(item => item.Packet.Opcode == 1901).All(item => item.Packet.Class == 1));
+        await Reselect(fixture.Anchor);
+        Check.True(sent.All(item => !item.Current()));
+    }
+
+    private static async Task RejectedBidAck()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var lot = fixture.Clear().CurrentLot!;
+        int attempts = 0, direct = 0, peerUpdates = 0;
+        fixture.Anchor.Context = fixture.Anchor.Context with
+        {
+            TrySendBatch = (_, _) => { attempts++; return false; }
+        };
+        fixture.Anchor.OnSend = _ => { direct++; return ValueTask.CompletedTask; };
+        fixture.Peer.OnSend = packet =>
+        {
+            if (packet.Opcode == Client110BakalRaidPackets.BiddingBidOpcode && packet.Sequence == 0)
+                peerUpdates++;
+            return ValueTask.CompletedTask;
+        };
+        Check.Equal("Client110BakalBidAccepted", (await fixture.Bid(fixture.Anchor, 0, lot.StartPrice)).Outcome);
+        Check.Equal(1, attempts);
+        Check.Equal(0, direct);
+        Check.Equal(1, peerUpdates);
+        Check.Equal((ushort)1001, lot.HighestBidderUid);
     }
 
     private static async Task BidAtDeadline()
@@ -589,10 +772,10 @@ public static class Client110BakalRound2AuctionTests
         public List<Client110LegionRewardGrant> Delivered { get; } = [];
         public Func<Task>? BeforeRewardDelivery { get; set; }
 
-        public static async Task<Fixture> CreateAsync(bool enableTimer = false, uint breakSeconds = 0, bool weekly = false)
+        public static async Task<Fixture> CreateAsync(bool enableTimer = false, uint breakSeconds = 0, bool weekly = false, bool nativeEnding = false)
         {
             var fixture = new Fixture();
-            fixture.Coordinator = new(new(Clock: fixture.Clock, EnableInvaderWaveTimer: false, EnableWeeklyLimits: weekly,
+            fixture.Coordinator = new(new(Clock: fixture.Clock, EnableInvaderWaveTimer: false, EnableWeeklyLimits: weekly, EventDrivenEndingEnabled: nativeEnding,
                     EnableAuctionTimer: enableTimer, AuctionBidSeconds: 10, AuctionBreakSeconds: breakSeconds, ReconnectHoldSeconds: HoldSeconds),
                 rewardGranter: async (_, grant, _) =>
                 {
@@ -663,6 +846,13 @@ public static class Client110BakalRound2AuctionTests
                 .Invoke(Coordinator, [Raid, new List<(ushort, byte[])>(), false]);
             Raid.Auction!.LotDueUnixSec = Clock.GetUtcNow().ToUnixTimeSeconds() + 10;
             return Raid.Auction;
+        }
+
+        public Coord.BakalCardCompletion ClearForMovie()
+        {
+            typeof(Coord).GetMethod("CompleteRaidAndOpenAuctionLocked", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(Coordinator, [Raid, new List<(ushort, byte[])>(), true]);
+            return Raid.CardCompletion!;
         }
 
         public Coord.BakalCardCompletion SetLastStrikeCompletion()

@@ -77,16 +77,56 @@ def build(a):
     return changes, models
 
 
+def delist(a):
+    # Keep the item template for outstanding tickets. Only remove the NPC shop row.
+    paths = w.files(a, {'list', 'stackable', 'equipment', 'itemshop', 'etc'})
+    items = w.id_map(a, paths[w.LIST])
+    equipment = w.id_map(a, paths['list/equipment.lst'])
+    w.require(w.field(w.values(a, paths[items[TICKET]]), 'name') == NAME, '补孔券编号不匹配')
+    shop = w.values(a, paths[SHOP])
+    w.require(shop.count(TICKET) == shop.count(7421) == 1 and shop.index(TICKET) == shop.index(7421) + 1,
+              '补孔券所在货架已变化')
+    pos = shop.index(TICKET) * 5
+    raw = a.raw(paths[SHOP])
+    w.require(raw[pos:pos+5] == struct.pack('<Bi', 0, TICKET), '补孔券格式不匹配')
+    gift = w.values(a, paths[items[GIFT]])
+    w.require(GIFT in w.values(a, paths[items[STARTER]]) and gift.count('[avatar]') == 17, '透明龙袍礼盒已变化')
+    models = {}
+    slots = ('hat', 'hair', 'face', 'coat', 'pants', 'shoes', 'breast', 'waist')
+    for start in (i for i, v in enumerate(gift) if v == '[avatar]'):
+        w.require(gift.index('[/avatar]', start+1) == start+33, '套装数量不匹配')
+        used = set()
+        for i in range(start+1, start+33, 4):
+            item = gift[i]
+            idx = paths[equipment[item]]
+            resource = w.values(a, idx)
+            part = slots.index(w.field(resource, 'equipment type')[1:-8])
+            data = w.block(resource, 'avatar type select')
+            n = 3 if part in (3, 4) else 2
+            w.require(gift[i+1:i+4] == [1,4,0] and w.field(resource, 'grade') == 4
+                      and w.field(resource, 'rarity') == 3 and len(data) == 28+n
+                      and data[27] == n and data[20:22] == [0,0], item)
+            labels = {'[A socket]':1, '[B socket]':2, '[C socket]':4, '[D socket]':8, '[S socket]':16}
+            layout = b''.join(struct.pack('<Hi', labels[x], -1) for x in data[28:]).ljust(30, b'\0')
+            models[item] = dict(slot=part, resource=hashlib.sha256(a.raw(idx)).hexdigest().upper(),
+                                sockets=list(layout))
+            used.add(part)
+        w.require(len(used) == 8, '套装部位重复')
+    w.require(len(models) == 120, '装扮模板数量已变化')
+    return {paths[SHOP]:raw[:pos] + raw[pos+5:]}, models
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('source','key','profile','out'):
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--delist', action='store_true', help='仅从货架移除补孔券，保留券定义和带孔礼盒')
     args = parser.parse_args()
     w.require(not args.out.exists(), '输出目录已存在')
     data = args.source.read_bytes()
     env = restore.pvf.Client100Envelope(args.key.read_bytes(), args.profile)
     a = restore.pvf.Archive(data, env)
-    changes, models = build(a)
+    changes, models = delist(a) if args.delist else build(a)
     names = restore.encoded_names(a)
     image = restore.assemble(a, changes, env, names)
     other = restore.pvf.Archive(image, env)
@@ -96,7 +136,12 @@ def main():
     v = w.values(other, paths[items[TICKET]])
     shop = w.values(other, paths[SHOP])
     gift = w.values(other, paths[items[GIFT]])
-    w.require(shop.count(TICKET) == 1 and shop[shop.index(TICKET)-1] == 7421 and w.field(v,'name') == NAME
+    if args.delist:
+        original = w.values(a, w.files(a, {'itemshop', 'etc'})[SHOP])
+        w.require(shop == [x for x in original if x != TICKET], '下架回读失败')
+    else:
+        w.require(shop.count(TICKET) == 1 and shop[shop.index(TICKET)-1] == 7421, '上架回读失败')
+    w.require(w.field(v,'name') == NAME
               and w.field(v,'price') == 1 and w.field(v,'value') == 0 and w.field(v,'stackable type') == '[waste]'
               and sum(k in models for k in gift) == 136
               and all(gift[i+1:i+4] == [1,4,0] for i,k in enumerate(gift) if k in models), '候选回读失败')

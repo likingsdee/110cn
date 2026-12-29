@@ -11,6 +11,8 @@ public static class Client110HostM2Tests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN C7 roster return ignores late C120 and C143 without changing selection or blocking re-entry",
+            LateSyncAfterRosterReturn);
         yield return ("110CN C36 Seon warp gate accepts only the qualified native sentinel and replays without saving again",
             SeonWarpGateC36);
         yield return ("110CN Host M2 initial town entry projects 1028B N376, N19 skills and 188B N13/N14 bag, cargo and worn",
@@ -22,6 +24,7 @@ public static class Client110HostM2Tests
         yield return ("110CN Host M2 C19 equip/unequip reasserts only affected 188B bag slots before worn restore and rejects invalid moves",
             MoveEquipmentC19Refreshes188BagWornAndRejectsInvalid);
         yield return ("110CN Host M2 equipped lock follows weapon after C19", LockedWeaponSwap);
+        yield return ("110CN C19 right-click necklace swap keeps sort and safety locks on their own instances", NecklaceLockSwap);
         yield return ("110CN Host M2 C19 0->3 Count=1 DestinationTemplate=0 swaps equipped weapon and keeps strict source validation",
             MoveEquipmentC19SwapsEquippedWhenDestinationTemplateZero);
         yield return ("110CN Host M2 C18 discard (action=1) and skill clear cube consume (action=2) emit protobuf ACK18 and 188B N13",
@@ -34,14 +37,58 @@ public static class Client110HostM2Tests
             OpenMailboxC96AndClaimMailC95AndChangeStateC134);
         yield return ("110CN Host M2 C324 recipient lookup 4B tail (no charId) and C94 player mail send with 188B N14 delta",
             RecipientLookupC324AndSendPlayerMailC94);
+        yield return ("110CN B82 mail C94 refuses a stack in the first unopened material slot", () => MailSourceSlot(94,153,false));
+        yield return ("110CN B82 mail C315 cannot debit crystals and postage for a closed second source", () => MailSourceSlot(315,176,false));
+        yield return ("110CN B82 mail cross-account planning cannot use an unopened source", () => MailPlanSlot(true));
+        yield return ("110CN B82 mail prepared append rechecks the attachment source against capacity", () => MailPlanSlot(false));
+        yield return ("110CN B82 mail C94 permits the last open material slot", () => MailSourceSlot(94,152,true));
+        yield return ("110CN B82 mail C315 permits a quick slot and a fixed shared crystal slot together", () => MailSourceSlot(315,8,true));
+        yield return ("110CN B70 mail C94 same recipient case change cannot charge twice", () => RecipientCaseRetry(94, false, false));
+        yield return ("110CN B70 mail C315 same recipient case change preserves escrow and quota", () => RecipientCaseRetry(315, false, false));
+        yield return ("110CN B70 mail different recipient with the same sequence still gets a letter", () => RecipientCaseRetry(94, false, false, changeRecipient: true));
+        yield return ("110CN B70 mail changed message remains a new send with the same sequence", () => RecipientCaseRetry(94, true, false));
+        yield return ("110CN B70 mail same message with a new sequence remains a new send", () => RecipientCaseRetry(315, false, true));
+        yield return ("110CN B55 mail C94 replay restores the remaining shared crystals", () => ReplaySharedCrystalMail(94, 4));
+        yield return ("110CN B55 mail C94 replay clears the depleted shared slot", () => ReplaySharedCrystalMail(94, 20));
+        yield return ("110CN B55 mail C315 replay restores ordinary and shared source slots together", () => ReplaySharedCrystalMail(315, 20));
+        yield return ("110CN B55 mail Space 36 cannot alias ordinary materials or double debit a shared slot", RejectCrystalMailAliases);
         yield return ("110CN Host M2 mailbox regressions: entry unread N97+N99, tab=1 N2345/C2086, common45/pet7/medal38 claims, C134/C95 errors and Epic110 sealed/long-body mail",
             MailboxRegressions110);
         yield return ("110CN Host M2 C19 bag<->cargo/extended-cargo/intra-bag skips full N13 and uses 188B N14 on replay",
             OrdinaryBagCargoMoveSkipsFullN13AndReplaysWithN14);
+        yield return ("110CN C19 account cargo material drag preserves hover and merges existing stacks across replay", AccountCargoMaterialDrag);
         yield return ("110CN Host M2 C1421 reuses cached assets and C19 only emits N1360 when registered buff slots change",
             BuffRegistrationCacheAndSelectiveN1360);
         yield return ("110CN Host M2 N19 orders single-key commands before hold-key '&' commands and preserves 1024B N376 tail",
             SkillCommandRegistrationOrderAnd1024Locks);
+    }
+
+    private static async Task LateSyncAfterRosterReturn()
+    {
+        await using var h = new HostHarness();
+        h.SeedCharacter(id: 1, name: "RosterHero", job: 0, level: 10, growType: 0, initialized: true);
+        await h.EnterTownReadyAsync();
+        await h.DispatchAsync(7, []);
+        await h.DispatchAsync(7, []);
+        var roster = h.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        Check.Equal(LocalEntryPhase.CharacterList, roster.Phase);
+        Check.True(roster.Selected is null);
+        var persisted = h.Store.Account;
+        h.Sent.Clear();
+
+        await h.DispatchAsync(120, []);
+        await h.DispatchAsync(143, [0, 31, 0, 0, 0, 1]);
+        await Check.ThrowsAsync<ProtocolException>(async () => { await h.DispatchAsync(120, [1]); });
+        Check.Equal(0, h.Sent.Count);
+        Check.True(ReferenceEquals(roster, h.Session.Snapshot.Get<LocalAccountSnapshot>()));
+        Check.True(ReferenceEquals(persisted, h.Store.Account));
+
+        await h.DispatchAsync(8, [255, 255, 2]);
+        await h.DispatchAsync(4, [0, 0]);
+        await h.DispatchAsync(120, []);
+        await h.DispatchAsync(120, []);
+        Check.Equal(LocalEntryPhase.TownReady, h.Session.Snapshot.Get<LocalAccountSnapshot>()!.Phase);
+        Check.True(h.Sent.Any(p => p.Class == 0 && p.Opcode == 2));
     }
 
     private static async Task SeonWarpGateC36()
@@ -185,11 +232,9 @@ public static class Client110HostM2Tests
         Check.Equal(4000u, BinaryPrimitives.ReadUInt32LittleEndian(cargo12.Body.AsSpan(3)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(cargo12.Body.AsSpan(7)));
 
-        // Verify N14 worn delta (list=3, 15 native slots * 188B + 3B header)
+        // N14 must leave the account flag installed by Mode1/N1331 in place.
         var worn14 = h.Sent.Single(p => p.Class == 0 && p.Opcode == 14);
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, worn14.Body.Length);
-        Check.Equal((byte)3, worn14.Body[0]);
-        Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(worn14.Body.AsSpan(1)));
+        Client110M2Tests.AssertOrdinaryWornRestore(worn14.Body);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(worn14.Body.AsSpan(3)));
         Check.Equal(100200u, BinaryPrimitives.ReadUInt32LittleEndian(worn14.Body.AsSpan(3 + 2)));
         Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(worn14.Body.AsSpan(3 + 188 + 2)));
@@ -280,7 +325,7 @@ public static class Client110HostM2Tests
         Check.Bytes(LocalAssetsPackets.MoveAccepted(0, 9, 1, 3, 12), ackEquip.Body);
 
         var wornAfterEquip = CheckWeaponMove(h, 9, uint.MaxValue);
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornAfterEquip.Body.Length);
+        Client110M2Tests.AssertOrdinaryWornRestore(wornAfterEquip.Body);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(wornAfterEquip.Body.AsSpan(3)));
         Check.Equal(WeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(wornAfterEquip.Body.AsSpan(3 + 2)));
 
@@ -301,7 +346,7 @@ public static class Client110HostM2Tests
         Check.Bytes(LocalAssetsPackets.MoveAccepted(0, 9, 1, 3, 12), ackUnequip.Body);
 
         var wornAfterUnequip = CheckWeaponMove(h, 9, WeaponTemplate.TemplateId);
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornAfterUnequip.Body.Length);
+        Client110M2Tests.AssertOrdinaryWornRestore(wornAfterUnequip.Body);
         Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(wornAfterUnequip.Body.AsSpan(3 + 2)));
 
         // Invalid C19 (mismatched source template) -> MoveRejected + 188B slot reassertion (no 153B frame)
@@ -361,9 +406,79 @@ public static class Client110HostM2Tests
             Check.Equal(newBag, rows.Single(w => w.Attributes!.Locked).Location);
             Check.Equal(WornWeaponTemplate.TemplateId, rows.Single(w => w.Attributes!.Locked).Weapon.TemplateId);
             var locks = h.Sent.Where(p => p.Class == 0 && p.Opcode is 251 or 252).ToArray();
-            Check.Equal(2, locks.Length);
+            Check.Equal(3, locks.Length);
+            Check.True(h.Sent.IndexOf(locks[0]) < h.Sent.FindIndex(p => p.Opcode == 19));
             Check.Bytes(Client110ItemLockPackets.ItemUnlockNotice(oldBag, oldSlot), locks[0].Body);
-            Check.Bytes(Client110ItemLockPackets.ItemLockListNotice([new(newBag, newSlot, 1, 0)]), locks[1].Body);
+            Check.Bytes(locks[0].Body, locks[1].Body);
+            Check.Bytes(Client110ItemLockPackets.ItemLockListNotice([new(newBag, newSlot, 1, 0)]), locks[2].Body);
+        }
+    }
+
+    private static async Task NecklaceLockSwap()
+    {
+        const int sortOffset = LocalInventorySortRules.Client110BagSortLockOffset;
+        static LocalItemAsset Necklace(uint id, byte list, ushort slot, int flags)
+        {
+            var template = new LocalItemTemplate(id, LocalItemKind.Equipment, 9, 64, 19, 1, 35, 1, 0xFFFF, ResourceHashA)
+                { WornSlotIsNative = true };
+            var raw = new byte[119];
+            raw[sortOffset] = (byte)(flags & 1);
+            return new(Guid.NewGuid(), template, 1, list, slot,
+                new LocalItemAttributes(12345, 35) { Locked = (flags & 2) != 0 }, raw.ToImmutableArray(), []);
+        }
+
+        // Bit 0 is the bag sort flag, bit 1 is the independent item safety lock.
+        foreach (var (incoming, outgoing) in new[] { (1, 0), (2, 0), (3, 0), (1, 2), (3, 3), (0, 0) })
+        {
+            await using var h = new HostHarness();
+            var bag = Necklace(100401, 0, 58, incoming);
+            var equipped = Necklace(100402, 3, 19, outgoing);
+            h.SeedCharacter(1, "Amulet", 0, 10, 0, true, items: [bag, equipped], bagExpansion: 24);
+            await h.EnterTownReadyAsync();
+            foreach (var (wear, takeOff) in new[] { (bag, equipped), (equipped, bag) })
+            {
+                h.Sent.Clear();
+                var request = MoveBody(0, 58, wear.Template.TemplateId, 1, 3, 19, 0, 0);
+                ushort sequence = await h.DispatchAsync(19, request);
+                Check.Bytes(LocalAssetsPackets.MoveAccepted(0, 58, 1, 3, 19), h.Sent.Single(p => p.Opcode == 19).Body);
+                var assets = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+                foreach (var item in new[] { wear, takeOff })
+                {
+                    var current = assets.Items.Single(i => i.InstanceId == item.InstanceId);
+                    Check.Equal(item == wear ? (3, 19) : (0, 58), ((int)current.Location, (int)current.Slot));
+                    Check.Equal(item.Attributes.Locked, current.Attributes.Locked);
+                    Check.Equal(item.Raw119[sortOffset], current.Raw119[sortOffset]);
+                }
+                var bagRow = h.Sent.Last(p => p.Opcode == 14 && p.Body[0] == 0);
+                Check.Equal(takeOff.Raw119[sortOffset], bagRow.Body[3 + sortOffset]);
+                void CheckSort()
+                {
+                    var updates = h.Sent.Where(p => p.Opcode is 705 or 706).ToArray();
+                    if (((incoming | outgoing) & 1) == 0) { Check.Equal(0, updates.Length); return; }
+                    var update = updates.Single();
+                    Check.Equal((ushort)(takeOff.Raw119[sortOffset] == 1 ? 705 : 706), update.Opcode);
+                    Check.Equal((byte)1, update.Class);
+                    Check.Bytes(Client110AssetsPackets.BagSortLockReply(0, 58, true), update.Body);
+                    Check.True(h.Sent.IndexOf(update) > h.Sent.FindLastIndex(p => p.Opcode == 14));
+                }
+                CheckSort();
+                if (wear.Attributes.Locked != takeOff.Attributes.Locked)
+                {
+                    var old = wear.Attributes.Locked ? ((byte)0, (ushort)58) : ((byte)3, (ushort)19);
+                    Check.Bytes(Client110ItemLockPackets.ItemUnlockNotice(old.Item1, old.Item2),
+                        h.Sent.TakeWhile(p => p.Opcode != 19).Single(p => p.Opcode == 252).Body);
+                    Check.Bytes(Client110ItemLockPackets.ItemUnlockNotice(old.Item1, old.Item2),
+                        h.Sent.Last(p => p.Opcode == 252).Body);
+                }
+                Check.Equal(((incoming | outgoing) & 2) == 0 ? 0 : 1, h.Sent.Count(p => p.Opcode == 251));
+                h.Sent.Clear();
+                await h.DispatchWithSeqAsync(19, request, sequence);
+                CheckSort();
+                Check.Equal(assets.Revision, h.Session.Snapshot.Get<LocalAssetsSnapshot>()!.Revision);
+            }
+            h.Sent.Clear();
+            await h.DispatchAsync(19, MoveBody(0, 58, 999999, 1, 3, 19, 0, 0));
+            Check.True(!h.Sent.Any(p => p.Opcode is 705 or 706 or 251 or 252));
         }
     }
 
@@ -384,16 +499,17 @@ public static class Client110HostM2Tests
         var ackSwap = h.Sent.Single(p => p.Class == 1 && p.Opcode == 19);
         Check.Bytes(LocalAssetsPackets.MoveAccepted(0, 9, 1, 3, 12), ackSwap.Body);
 
-        // The old weapon replaces the bag item. Clear the stale slot before its absolute update.
-        var wornAfterSwap = CheckWeaponMove(h, 9, uint.MaxValue, WornWeaponTemplate.TemplateId);
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornAfterSwap.Body.Length);
+        // On 0 <-> 3 equipment swaps, ACK19 already swapped the slot on the client;
+        // send the replacement N14 directly without a preceding delete N14 so the client does not pop an acquire toast.
+        var wornAfterSwap = CheckWeaponMove(h, 9, WornWeaponTemplate.TemplateId);
+        Client110M2Tests.AssertOrdinaryWornRestore(wornAfterSwap.Body);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(wornAfterSwap.Body.AsSpan(3)));
         Check.Equal(WeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(wornAfterSwap.Body.AsSpan(3 + 2)));
 
         long revision = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!.Revision;
         h.Sent.Clear();
         await h.DispatchWithSeqAsync(19, swap, sequence);
-        Check.Bytes(wornAfterSwap.Body, CheckWeaponMove(h, 9, uint.MaxValue, WornWeaponTemplate.TemplateId).Body);
+        Check.Bytes(wornAfterSwap.Body, CheckWeaponMove(h, 9, WornWeaponTemplate.TemplateId).Body);
         Check.Equal(revision, h.Session.Snapshot.Get<LocalAssetsSnapshot>()!.Revision);
 
         // Strict source template validation must remain enforced (wrong SourceTemplate is still rejected).
@@ -714,7 +830,7 @@ public static class Client110HostM2Tests
         await h.EnterTownReadyAsync();
         h.Sent.Clear();
 
-        // 1. C439 1028B command lock save -> stores first 512B, replies 1028B N376 + ACK439 [1]
+        // 1. C439 stores all 1024 bytes and replies with N376 + ACK439 [1].
         byte[] flags1024 = new byte[1024];
         Array.Fill(flags1024, (byte)0xFF);
         flags1024[186] = 0;
@@ -736,6 +852,19 @@ public static class Client110HostM2Tests
         Check.True(savedLocks.HasValue, "C439 must persist full 1024B command lock snapshot");
         Check.Equal(Client110SkillsMailPackets.CommandLockBytes, savedLocks!.Value.Length);
         Check.Bytes(flags1024, savedLocks.Value.ToArray());
+        foreach (byte choice in new byte[] { 1, 2, 0 })
+        {
+            h.Sent.Clear();
+            flags1024[0] = choice;
+            flags1024[1] = flags1024[3] = 0;
+            flags1024[2] = 2;
+            var request = Client110SkillsMailPackets.CommandLockNotice(flags1024);
+            await h.DispatchAsync(439, request);
+            Check.Bytes(request, h.Sent.Single(p => p.Class == 0 && p.Opcode == 376).Body);
+            var view = LocalEntryModule.View(h.Store.Account.Selected!);
+            Check.Bytes([choice, 2], LocalActorProjection.Mode1(h.Context, view, true).AsSpan(5 + 0x13, 2).ToArray());
+            Check.Bytes([choice, 2], LocalActorProjection.Mode3(h.Context, view).AsSpan(5 + 0x0b, 2).ToArray());
+        }
 
         // 2. C331 valid manual command save -> strict 1B ACK331 [1] (not 100-cap normalized list!)
         h.Sent.Clear();
@@ -940,6 +1069,182 @@ public static class Client110HostM2Tests
         Check.Equal(4u, delivered.Attachments.Single().Asset.Count);
     }
 
+    private static async Task MailSourceSlot(ushort opcode, ushort slot, bool open)
+    {
+        await using var h = new HostHarness();
+        var material = MakeStackAsset(MaterialTemplate, 0, slot, 10);
+        var crystal = MakeStackAsset(ClearCubeTemplate, 0, 367, 20);
+        h.SeedCharacter(1, "Sender110", 0, 110, 0, true, gold: 100000, items: [material, crystal]);
+        h.SeedCharacter(2, "Recv110", 2, 85, 3, true);
+        await h.EnterTownReadyAsync();
+        h.Sent.Clear();
+        var before = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var quota = h.Store.Account.Selected!.Gameplay.MailSendQuota;
+        var request = new PacketWriter(64).Block("Recv110"u8).U32(1000);
+        if (opcode == 315) request.U8(2).U8(36).U16(367).U32(ClearCubeTemplate.TemplateId).U32(2);
+        request.U8(0).U16(slot).U32(MaterialTemplate.TemplateId).U32(4);
+        ushort seq = await h.DispatchAsync(opcode, request.Block("parcel"u8).U32(0).U8(1).Bytes());
+        var ack = h.Sent.Single(p => p.Class == 1 && p.Opcode == opcode && p.Sequence == seq);
+        var after = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var mailbox = h.Store.Account.Characters.Single(c => c.Id == 2).Gameplay.Mailbox;
+        if (!open)
+        {
+            Check.True(ack.Body is [0, _, _]);
+            Check.Equal(1, h.Sent.Count);
+            Check.True(LocalItemRules.SameAssets(before, after));
+            Check.True(mailbox.Mails.IsEmpty && h.Session.Snapshot.Get<LocalPlayerMailReplay>() is null);
+            Check.Equal(quota, h.Store.Account.Selected!.Gameplay.MailSendQuota);
+            return;
+        }
+        Check.Bytes([1], ack.Body);
+        Check.Equal(opcode == 315 ? 96950L : 97950L, after.Gold);
+        Check.Equal(6u, after.Items.Single(r => r.InstanceId == material.InstanceId).Count);
+        Check.Equal(opcode == 315 ? 18u : 20u, after.Items.Single(r => r.InstanceId == crystal.InstanceId).Count);
+        Check.Equal(opcode == 315 ? 2 : 1, mailbox.Mails.Single().Attachments.Length);
+    }
+
+    private static async Task MailPlanSlot(bool crossAccount)
+    {
+        await using var h = new HostHarness();
+        h.SeedCharacter(1, "Sender110", 0, 110, 0, true, gold: 100000,
+            items: [MakeStackAsset(MaterialTemplate, 0, 153, 10)]);
+        h.SeedCharacter(2, "Recv110", 2, 85, 3, true);
+        await h.EnterTownReadyAsync();
+        var account = h.Store.Account;
+        var assets = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var command = new LocalPlayerMailSendCommand(33, "Recv110", 0, [new(0,153,MaterialTemplate.TemplateId,4)], "parcel");
+        var policy = new TestPlayerMailPolicy();
+        var opened = assets with { BagExpansion = 8 };
+        var id = Guid.NewGuid();
+        if (crossAccount)
+        {
+            var other = new LocalAccountSnapshot("cloud:92", Guid.NewGuid(), 1, LocalEntryPhase.CharacterList,
+                [account.Characters.Single(c => c.Id == 2)], null);
+            LocalPlayerMailPlan Plan(LocalAssetsSnapshot source) =>
+                LocalPlayerMailRules.PlanToRecipient(account, source, other, 2, command, policy, 1770000000, id);
+            Check.Equal(6u, Plan(opened).Assets.Items.Single().Count);
+            Check.Throws<LocalPlayerMailRejectedException>(() => Plan(assets));
+            return;
+        }
+        var plan = LocalPlayerMailRules.Plan(account, opened, command, policy, 1770000000, id);
+        LocalPlayerMailValidation.ValidatePlan(account, opened, plan);
+        // Keep the proposed capacity equal to the actual one so only source eligibility differs.
+        var closed = plan with { Assets = plan.Assets with { BagExpansion = assets.BagExpansion } };
+        Check.Throws<InvalidDataException>(() => LocalPlayerMailValidation.ValidatePlan(account, assets, closed));
+    }
+
+    private static async Task RecipientCaseRetry(ushort opcode, bool changeBody, bool changeSequence, bool changeRecipient = false)
+    {
+        await using var h = new HostHarness();
+        h.SeedCharacter(1, "Sender110", 0, 110, 0, true, gold: 100000,
+            items: [MakeStackAsset(MaterialTemplate, 0, 121, 10)]);
+        h.SeedCharacter(2, "Recv110", 2, 85, 3, true);
+        if (changeRecipient) h.SeedCharacter(3, "Recv111", 2, 85, 3, true);
+        await h.EnterTownReadyAsync();
+        h.Sent.Clear();
+        byte[] Body(string name, string text)
+        {
+            var builder = new PacketWriter(64).Block(Encoding.ASCII.GetBytes(name)).U32(1000);
+            if (opcode == 315) builder.U8(1);
+            return builder.U8(0).U16(121).U32(MaterialTemplate.TemplateId).U32(4)
+                .Block(Encoding.ASCII.GetBytes(text)).U32(0).U8(1).Bytes();
+        }
+        ushort seq = await h.DispatchAsync(opcode, Body("Recv110", "hello"));
+        Check.Bytes([1], h.Sent.Single(p => p.Class == 1 && p.Opcode == opcode).Body);
+        var before = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var first = h.Store.Account.Characters.Single(c => c.Id == 2).Gameplay.Mailbox.Mails.Single();
+        h.Sent.Clear();
+        ushort second = changeSequence ? (ushort)(seq + 1) : seq;
+        var result = await h.DispatchWithSeqAsync(opcode, Body(changeRecipient ? "Recv111" : "rECV110", changeBody ? "Hello" : "hello"), second);
+        bool replay = !changeSequence && !changeBody && !changeRecipient;
+        Check.Equal(replay ? "Client110PlayerMailReplayed" : "Client110PlayerMailSent", result.Outcome);
+        var assets = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var letters = h.Store.Account.Characters.Single(c => c.Id == 2).Gameplay.Mailbox.Mails;
+        Check.Equal(replay || changeRecipient ? 1 : 2, letters.Length);
+        if (changeRecipient)
+            Check.Equal(4u, h.Store.Account.Characters.Single(c => c.Id == 3).Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset.Count);
+        Check.Equal(first.Attachments.Single().Asset.InstanceId,
+            letters.Single(m => m.MailId == first.MailId).Attachments.Single().Asset.InstanceId);
+        Check.Equal(replay ? 97950L : 95900L, assets.Gold);
+        Check.Equal(replay ? 6u : 2u, assets.Items.Single(row => row.Slot == 121).Count);
+        Check.Equal(replay, LocalItemRules.SameAssets(before, assets));
+        Check.Equal(replay ? 1000L : 2000L, (long)h.Store.Account.Selected!.Gameplay.MailSendQuota.SentGold);
+        Check.Bytes([1], h.Sent.Single(p => p.Class == 1 && p.Opcode == opcode && p.Sequence == second).Body);
+        Check.Equal(1, h.Sent.Count(p => p.Class == 0 && p.Opcode == 14));
+    }
+
+    private static async Task ReplaySharedCrystalMail(ushort opcode, uint sent)
+    {
+        await using var h = new HostHarness();
+        var crystal = MakeStackAsset(ClearCubeTemplate, 0, 367, 20);
+        var material = MakeStackAsset(MaterialTemplate, 0, 121, 10);
+        h.SeedCharacter(1, "Sender110", 0, 110, 0, true, gold: 100000, items: [crystal, material]);
+        h.SeedCharacter(2, "Recv110", 2, 85, 3, true);
+        await h.EnterTownReadyAsync();
+        h.Sent.Clear();
+        bool batch = opcode == 315;
+        var request = new PacketWriter(64).Block("Recv110"u8).U32(0);
+        if (batch) request.U8(2);
+        request.U8(36).U16(367).U32(ClearCubeTemplate.TemplateId).U32(sent);
+        if (batch) request.U8(0).U16(121).U32(MaterialTemplate.TemplateId).U32(3);
+        byte[] body = request.Block("crystals"u8).U32(0).U8(1).Bytes();
+
+        ushort sequence = await h.DispatchAsync(opcode, body);
+        var first = h.Sent.Single(p => p.Class == 0 && p.Opcode == 14).Body;
+        int rows = batch ? 3 : 2;
+        Check.Equal(3 + rows * Client110AssetsPackets.ItemRowBytes, first.Length);
+        Check.Equal(batch ? 98000u : 99000u, BinaryPrimitives.ReadUInt32LittleEndian(first.AsSpan(9)));
+        int crystalRow = 3 + (rows - 1) * Client110AssetsPackets.ItemRowBytes;
+        Check.Equal((ushort)367, BinaryPrimitives.ReadUInt16LittleEndian(first.AsSpan(crystalRow)));
+        Check.Equal(sent == 20 ? uint.MaxValue : ClearCubeTemplate.TemplateId,
+            BinaryPrimitives.ReadUInt32LittleEndian(first.AsSpan(crystalRow + 2)));
+        Check.Equal(20u - sent, BinaryPrimitives.ReadUInt32LittleEndian(first.AsSpan(crystalRow + 6)));
+        if (batch)
+        {
+            int materialRow = 3 + Client110AssetsPackets.ItemRowBytes;
+            Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(first.AsSpan(materialRow)));
+            Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(first.AsSpan(materialRow + 6)));
+        }
+
+        // Drop the first response and retry the exact command through the same session owner.
+        var committed = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        var receipt = h.Session.Snapshot.Get<LocalPlayerMailReplay>()!;
+        h.Sent.Clear();
+        var result = await h.DispatchWithSeqAsync(opcode, body, sequence);
+        Check.Equal("Client110PlayerMailReplayed", result.Outcome);
+        Check.Equal(2, h.Sent.Count);
+        Check.True(h.Sent[0].Class == 1 && h.Sent[0].Opcode == opcode && h.Sent[0].Sequence == sequence);
+        Check.Bytes([1], h.Sent[0].Body);
+        Check.True(h.Sent[1] is { Class: 0, Opcode: 14 });
+        Check.Bytes(first, h.Sent[1].Body);
+        Check.True(LocalItemRules.SameAssets(committed, h.Session.Snapshot.Get<LocalAssetsSnapshot>()!));
+        var mail = h.Store.Account.Characters.Single(c => c.Id == 2).Gameplay.Mailbox.Mails.Single();
+        Check.Equal(receipt.Result.MailId, mail.MailId);
+        Check.Equal(sent, mail.Attachments.Single(a => a.Asset.Slot == 367).Asset.Count);
+    }
+
+    private static async Task RejectCrystalMailAliases()
+    {
+        await using var h = new HostHarness();
+        h.SeedCharacter(1, "Sender110", 0, 110, 0, true, gold: 100000,
+            items: [MakeStackAsset(ClearCubeTemplate, 0, 367, 20), MakeStackAsset(MaterialTemplate, 0, 121, 10)]);
+        h.SeedCharacter(2, "Recv110", 2, 85, 3, true);
+        await h.EnterTownReadyAsync();
+        var before = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        foreach (bool duplicate in new[] { false, true })
+        {
+            h.Sent.Clear();
+            var request = new PacketWriter(64).Block("Recv110"u8).U32(0).U8(2)
+                .U8(36).U16(367).U32(ClearCubeTemplate.TemplateId).U32(1);
+            if (duplicate) request.U8(0).U16(367).U32(ClearCubeTemplate.TemplateId).U32(1);
+            else request.U8(36).U16(121).U32(MaterialTemplate.TemplateId).U32(1);
+            await h.DispatchAsync(315, request.Block("invalid"u8).U32(0).U8(1).Bytes());
+            Check.True(h.Sent.Single() is { Class: 1, Opcode: 315, Body: [0, _, _] });
+            Check.True(LocalItemRules.SameAssets(before, h.Session.Snapshot.Get<LocalAssetsSnapshot>()!));
+            Check.True(h.Store.Account.Characters.Single(c => c.Id == 2).Gameplay.Mailbox.Mails.IsEmpty);
+        }
+    }
+
     private static async Task MailboxRegressions110()
     {
         // 1. M2 进城未读红点 (N97+N99) + M3 tab=1 快递邮包发 N2345 不清 N97 + C2086 安全拒绝 + M1/M4 共用库存45/宠物7/勋章38 领取刷新 + M6 C134/C95 错误码
@@ -1101,6 +1406,78 @@ public static class Client110HostM2Tests
             Check.Bytes(LocalServerNoticePackets.Announcement("对方邮箱已满，无法发送邮件。"),
                 h.Sent.Single(p => p.Class == 0 && p.Opcode == LocalServerNoticePackets.Opcode).Body);
         }
+    }
+
+    private static async Task AccountCargoMaterialDrag()
+    {
+        var stone = MaterialTemplate with { TemplateId = 10327285, StackLimit = uint.MaxValue };
+        var other = MaterialTemplate with { TemplateId = 3167, StackLimit = uint.MaxValue };
+        foreach (var (from, count) in new (byte, uint)[] { (12, 0), (12, 30), (0, 0) })
+        {
+            await using var h = new HostHarness();
+            var bag = MakeStackAsset(stone, 0, 131, 352);
+            var occupant = MakeStackAsset(other, 0, 158, 158);
+            bool withdraw = from == 12;
+            var source = MakeStackAsset(stone, from, (ushort)(withdraw ? 3 : 158), 30);
+            h.SeedCharacter(1, "VaultDrag", 0, 110, 0, true, accountCargoCap: 16, bagExpansion: 24,
+                items: withdraw ? [source, bag, occupant] : [source, bag]);
+            await h.EnterTownReadyAsync();
+            h.Sent.Clear();
+            var hovered = withdraw ? occupant : bag;
+            var command = MoveBody(from, source.Slot, stone.TemplateId, count, 0, hovered.Slot,
+                hovered.Template.TemplateId, hovered.Count);
+            var seq = await h.DispatchAsync(19, command);
+            var ack = h.Sent.Single(p => p.Class == 1 && p.Opcode == 19);
+            Check.Bytes(new PacketWriter(11).U8(1).U8(from).U16(source.Slot).U32(30).U8(0).U16(131).Bytes(), ack.Body);
+            var snapshot = h.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+            Check.Equal(382u, snapshot.Items.Single(r => r.Template.TemplateId == stone.TemplateId).Count);
+            Check.Equal(bag.InstanceId, snapshot.Items.Single(r => r.Location == 0 && r.Slot == 131).InstanceId);
+            if (withdraw) Check.Equal(occupant, snapshot.Items.Single(r => r.Slot == 158));
+            void CheckSlots()
+            {
+                Check.False(h.Sent.Any(p => p.Class == 0 && p.Opcode == 13));
+                var rows = h.Sent.Where(p => p.Class == 0 && p.Opcode == 14)
+                    .SelectMany(p => Enumerable.Range(0, BinaryPrimitives.ReadUInt16LittleEndian(p.Body.AsSpan(1)))
+                        .Select(i => (list: p.Body[0], row: p.Body.AsSpan(3 + 188 * i, 188).ToArray())))
+                    .ToDictionary(r => (r.list, BinaryPrimitives.ReadUInt16LittleEndian(r.row)), r => r.row);
+                Check.Equal(withdraw ? 3 : 2, rows.Count);
+                Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(rows[(from, source.Slot)].AsSpan(2)));
+                Check.Equal(382u, BinaryPrimitives.ReadUInt32LittleEndian(rows[(0, 131)].AsSpan(6)));
+                if (withdraw)
+                {
+                    Check.Equal(other.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(rows[(0, 158)].AsSpan(2)));
+                    Check.Equal(158u, BinaryPrimitives.ReadUInt32LittleEndian(rows[(0, 158)].AsSpan(6)));
+                }
+            }
+            CheckSlots();
+            h.Sent.Clear();
+            await h.DispatchWithSeqAsync(19, command, seq);
+            CheckSlots();
+            Check.Equal(snapshot.Revision, h.Session.Snapshot.Get<LocalAssetsSnapshot>()!.Revision);
+        }
+        // Even if a compatible stack has some room, the operation must be atomic
+        // when its remainder cannot fit. A stale target count is never a redirect hint.
+        await using var full = new HostHarness();
+        var incoming = MakeStackAsset(MaterialTemplate, 12, 3, 30);
+        var occupied = Enumerable.Range(121, 32)
+            .Select(i => MakeStackAsset(other, 0, (ushort)i, 158)).ToArray();
+        occupied[2] = MakeStackAsset(MaterialTemplate, 0, 123, 990);
+        full.SeedCharacter(1, "VaultFull", 0, 110, 0, true, accountCargoCap: 16, items: [incoming, .. occupied]);
+        await full.EnterTownReadyAsync();
+        var original = full.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        foreach (var (take, expected) in new (uint, uint)[] { (0, 158), (5, 157), (31, 158) })
+        {
+            full.Sent.Clear();
+            await full.DispatchAsync(19, MoveBody(12, 3, MaterialTemplate.TemplateId, take, 0, 121, other.TemplateId, expected));
+            Check.Equal((byte)0, full.Sent.Single(p => p.Class == 1 && p.Opcode == 19).Body[0]);
+            Check.True(LocalItemRules.SameAssets(original, full.Session.Snapshot.Get<LocalAssetsSnapshot>()!));
+        }
+        full.Sent.Clear();
+        await full.DispatchAsync(19, MoveBody(12, 3, MaterialTemplate.TemplateId, 5, 0, 121, other.TemplateId, 158));
+        var partial = full.Session.Snapshot.Get<LocalAssetsSnapshot>()!;
+        Check.Equal(25u, partial.Items.Single(r => r.Location == 12 && r.Slot == 3).Count);
+        Check.Equal(995u, partial.Items.Single(r => r.Location == 0 && r.Slot == 123).Count);
+        Check.Equal(occupied[0], partial.Items.Single(r => r.Location == 0 && r.Slot == 121));
     }
 
     private static async Task OrdinaryBagCargoMoveSkipsFullN13AndReplaysWithN14()
@@ -1284,7 +1661,7 @@ public static class Client110HostM2Tests
         public void SeedCharacter(
             ushort id, string name, byte job, byte level, byte growType, bool initialized,
             long gold = 0, long coin = 0, ushort personalCargoCap = 16, ushort accountCargoCap = 8, long accountCargoGold = 0,
-            LocalWeaponAsset[]? weapons = null, LocalItemAsset[]? items = null, LocalMailboxState? mailbox = null)
+            LocalWeaponAsset[]? weapons = null, LocalItemAsset[]? items = null, LocalMailboxState? mailbox = null, byte bagExpansion = 0)
         {
             var stats = new LocalEntryTests.SyntheticTemplates().Get(0)!.Stats;
             var values = stats.Values.SetItem("inventory_limit", 50000);
@@ -1300,7 +1677,7 @@ public static class Client110HostM2Tests
                 PersonalCargoCapacity = personalCargoCap,
                 AccountCargoCapacity = accountCargoCap,
                 AccountCargoGold = accountCargoGold,
-                BagExpansion = 0
+                BagExpansion = bagExpansion
             };
 
             var gameplay = LocalGameplayProfile.Empty with
@@ -1348,11 +1725,11 @@ public static class Client110HostM2Tests
             return seq;
         }
 
-        public async Task DispatchWithSeqAsync(ushort opcode, byte[] body, ushort seq)
+        public async Task<RouteResult> DispatchWithSeqAsync(ushort opcode, byte[] body, ushort seq)
         {
             var key = new RouteKey(TransportKind.Game, PacketDirection.ClientToServer, 1, opcode);
             Check.True(_registry.TryGet(key, out var handler), $"Route op={opcode} must be registered");
-            await handler.HandleAsync(MakeC2SPacket(opcode, body, seq), Context, CancellationToken.None);
+            return await handler.HandleAsync(MakeC2SPacket(opcode, body, seq), Context, CancellationToken.None);
         }
 
         public async ValueTask DisposeAsync()
@@ -1603,6 +1980,7 @@ public static class Client110HostM2Tests
         public long ItemWeight(uint templateId) => 1;
         public LocalPlayerMailAttachmentPolicy? Attachment(uint templateId) => templateId switch
         {
+            3037 => new LocalPlayerMailAttachmentPolicy(3037, ResourceHashA, LocalMailAttachmentRule.Free),
             2600001 => new LocalPlayerMailAttachmentPolicy(2600001, ResourceHashA, LocalMailAttachmentRule.Free),
             100100 => new LocalPlayerMailAttachmentPolicy(100100, ResourceHashA, LocalMailAttachmentRule.Free),
             10040099 => new LocalPlayerMailAttachmentPolicy(10040099, ResourceHashA, LocalMailAttachmentRule.Sealed),

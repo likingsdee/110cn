@@ -28,7 +28,8 @@ internal static partial class DanjinAssistant
                 row.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment)) continue;
             uint id=row.Template.TemplateId;
             var info=catalog.Equipment(id);
-            var reason=LocalSalvageSelection.ProtectionReason(character,row,info?.Rarity);
+            var reason=LocalItemQuickSlots.OpenInventory(row,assets)
+                ?LocalSalvageSelection.ProtectionReason(character,row,info?.Rarity):"背包格未开放";
             if(reason!=null && action.Action!="salvageList")continue;
             if(info==null) reason??="缺少可用的分解配方";
             bool hidden=row.Attributes.HasUnidentifiedAmplification;

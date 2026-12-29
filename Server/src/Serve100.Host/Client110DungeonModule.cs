@@ -57,7 +57,8 @@ public static partial class Client110DungeonModule
 
     internal static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> CommandRoutes(
         ILocalQuestCatalog? quests = null,
-        Serve100.Infrastructure.Resources.Client110MonsterCollectionResourceLoader? monsterCollection = null)
+        Serve100.Infrastructure.Resources.Client110MonsterCollectionResourceLoader? monsterCollection = null,
+        ILocalTownRoutes? towns = null)
     {
         IFrameHandler flow = LocalSessionProjectionGate.Serialize(new DungeonFlowHandler(quests));
         foreach (ushort op in new ushort[] { 15, 16, 37, 45, LocalDungeonPackets.OperationHopeSelectOpcode })
@@ -66,7 +67,7 @@ public static partial class Client110DungeonModule
         yield return Route(39, LocalSessionProjectionGate.Serialize(new CombatHandler(quests, monsterCollection)));
         yield return Route(43, LocalSessionProjectionGate.Serialize(new PickupHandler()));
 
-        IFrameHandler revival = LocalSessionProjectionGate.Serialize(new RevivalHandler());
+        IFrameHandler revival = LocalSessionProjectionGate.Serialize(new RevivalHandler(towns));
         foreach (ushort op in new ushort[] { 40, 41, 42, 132 })
             yield return Route(op, revival);
 
@@ -86,7 +87,8 @@ public static partial class Client110DungeonModule
 
     public static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> Routes(
         IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> entryRoutes,
-        ILocalQuestCatalog? quests = null)
+        ILocalQuestCatalog? quests = null,
+        ILocalTownRoutes? towns = null)
     {
         ArgumentNullException.ThrowIfNull(entryRoutes);
 
@@ -116,7 +118,7 @@ public static partial class Client110DungeonModule
             yield return route;
         }
 
-        foreach (var route in CommandRoutes(quests))
+        foreach (var route in CommandRoutes(quests, towns: towns))
             yield return route;
     }
 
@@ -154,7 +156,17 @@ public static partial class Client110DungeonModule
             LocalDungeonCombatRules.GrandineRoomItems(run, room)
                 .Select(p => new LocalDungeonWirePassiveItem(p.Association, p.Slot, p.Item)).ToArray();
 
-    private static LocalDungeonWireRun BuildEntryWireRun(LocalDungeonState run, LocalCharacter? selected = null)
+    private static LocalDungeonWireMonster[] RoomMonsters110(LocalDungeonRoom room)
+        => room.Monsters.Where(m => !m.WatcherIntruder)
+            .Select(m => new LocalDungeonWireMonster(m.Code, m.Level, m.Type)
+            {
+                AiScriptIndex = m.AiScriptIndex,
+                NativeSpawnIndex = m.NativeSpawnIndex,
+                SpecialPassiveObjectIndex = m.SpecialPassiveObjectIndex,
+                HellPhase = m.HellPhase, ClassicHellApc = m.ClassicHellApc
+            }).ToArray();
+
+    internal static LocalDungeonWireRun BuildEntryWireRun(LocalDungeonState run, LocalCharacter? selected = null)
     {
         var definition = run.Definition ?? throw new ProtocolException("110CN dungeon entry lacks a committed definition");
         var room = run.Room ?? definition.Start;
@@ -168,26 +180,26 @@ public static partial class Client110DungeonModule
             room.Y,
             room.MapId,
             run.Seed,
-            room.Monsters
-                .Where(m => !m.WatcherIntruder)
-                .Select(m => new LocalDungeonWireMonster(m.Code, m.Level, m.Type)
-                {
-                    AiScriptIndex = m.AiScriptIndex,
-                    NativeSpawnIndex = m.NativeSpawnIndex,
-                    HellPhase = m.HellPhase
-                })
-                .ToArray(),
+            RoomMonsters110(room),
             LocalDungeonNavigation.ActorBase(run),
             CreateRoom: true)
         {
             PassiveItems = PassiveRoomItems(run, room, true),
+            ExtraItems = LostLandExtraItems(run, room.X, room.Y),
             Companions = room.Companions.Select(c => new LocalDungeonWireCompanion(c.Code, c.Level, c.Type, c.ScriptIndex)).ToArray(),
             Difficulty = definition.Difficulty,
             ChallengeStage = definition.ChallengeStage,
             Wisdom = definition.Id == LocalWisdomRules.Dungeon,
-            HellType = definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId
-                ? ArbitratorHellGrade(run.Seed, arbitratorPity)
-                : WisdomHellType(definition)
+            HellX = definition.HellRoomX ?? (byte)0xFF,
+            HellY = definition.HellRoomY ?? (byte)0xFF,
+            ClassicHellX = definition.ClassicHell?.X,
+            ClassicHellY = definition.ClassicHell?.Y,
+            HellType = definition.HellRoomType != 0
+                ? definition.HellRoomType
+                : definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId
+                    ? ArbitratorHellGrade(run.Seed, arbitratorPity)
+                    : definition.ClassicHell?.HellType ?? WisdomHellType(definition),
+            HellPartyFlag = definition.ActiveHarlemHellMode != LocalHarlemHellRules.ModeNone
         };
     }
 
@@ -195,6 +207,7 @@ public static partial class Client110DungeonModule
     {
         var definition = run.Definition ?? throw new ProtocolException("110CN room transition lacks a committed definition");
         var next = run.Scene ?? throw new ProtocolException("110CN room transition lacks a committed scene");
+        bool createRoom = createRoomOverride ?? run.CreateCurrentRoom;
         return new LocalDungeonWireRun(
             definition.Id,
             definition.MazeIndex,
@@ -204,23 +217,34 @@ public static partial class Client110DungeonModule
             next.Y,
             next.MapId,
             run.Seed,
-            next.Monsters
-                .Where(m => !m.WatcherIntruder)
-                .Select(m => new LocalDungeonWireMonster(m.Code, m.Level, m.Type)
-                {
-                    AiScriptIndex = m.AiScriptIndex,
-                    NativeSpawnIndex = m.NativeSpawnIndex,
-                    HellPhase = m.HellPhase
-                })
-                .ToArray(),
+            RoomMonsters110(next),
             LocalDungeonNavigation.SceneActorBase(run),
-            createRoomOverride ?? run.CreateCurrentRoom)
+            createRoom)
         {
             PassiveItems = PassiveRoomItems(run, next, createRoomOverride ?? run.CreateCurrentRoom),
+            ExtraItems = createRoom ? LostLandExtraItems(run, next.X, next.Y) : [],
             Companions = next.Companions.Select(c => new LocalDungeonWireCompanion(c.Code, c.Level, c.Type, c.ScriptIndex)).ToArray(),
-            TransitionMode = run.TransitionMode
+            TransitionMode = run.TransitionMode,
+            ClassicHellX = definition.ClassicHell?.X,
+            ClassicHellY = definition.ClassicHell?.Y,
+            HellType = definition.ClassicHell?.HellType ?? 0,
+            HellPartyFlag = definition.ActiveHarlemHellMode != LocalHarlemHellRules.ModeNone
         };
     }
+
+    private static LocalDungeonWireExtraItem[] LostLandExtraItems(LocalDungeonState run, byte x, byte y)
+        => run.GroundDrops.Values
+            .Where(drop => drop.RoomX == x && drop.RoomY == y && LocalLostLandObjectDrops.IsBoxDrop(drop) && drop.Reward.Template is not null)
+            .OrderBy(drop => drop.DeathKey, StringComparer.Ordinal)
+            .ThenBy(drop => drop.SceneSlot)
+            .Select(drop => new LocalDungeonWireExtraItem(
+                LocalLostLandObjectDrops.ObjectIndex(drop),
+                // 90CN 把这条附加行的 GlobalSequence 写成客户端会原样带回 C43 的小号。
+                // 110CN FindObjectByKey 要求该字段高 16 位为 0，与 N38 一样用本局场景槽。
+                drop.SceneSlot,
+                drop.Reward.Template!.TemplateId,
+                drop.Reward.StackCount))
+            .ToArray();
 
     private static LocalAssetsSnapshot? ResolveEntryAssets(LocalDungeonOutcome outcome, RouteContext context)
     {

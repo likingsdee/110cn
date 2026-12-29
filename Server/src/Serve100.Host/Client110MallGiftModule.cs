@@ -35,6 +35,7 @@ public static partial class Client110MallGiftModule
         public ushort ServiceCharacter;
         public byte[]? LastServiceBody;
         public CrystalStamp? LastCrystal;
+        public CrystalStamp? LastBlackDiamond;
         public Guid SkillOwner;
         public long SkillEpoch;
         public ushort SkillCharacter;
@@ -107,7 +108,7 @@ public static partial class Client110MallGiftModule
         => new()
         {
             [Client110MallGiftPackets.CashBuyOpcode] = new CashBuyHandler(commerce, battlePass, clock, entryStates, quests, unlockSpecialChannelQuests),
-            [Client110MallGiftPackets.ShopPurchaseCountOpcode] = new ShopPurchaseCountHandler(),
+            [Client110MallGiftPackets.ShopPurchaseCountOpcode] = new ShopPurchaseCountHandler(commerce),
             [Client110MallGiftPackets.GiftBoxUseOpcode] = new GiftBoxHandler(fate, fateRewards, clock),
             [Client110MallGiftPackets.CashPackageOpenOpcode] = new CashPackageHandler(clock),
             [Client110MallGiftPackets.LotteryOpcode] = new LotteryHandler(),
@@ -119,6 +120,7 @@ public static partial class Client110MallGiftModule
             [Client110MallGiftPackets.AccountCargoWithdrawOpcode] = new AccountCargoGoldHandler(Client110MallGiftPackets.AccountCargoWithdrawOpcode),
             [217] = new PacketErrorReportHandler(),
             [393] = new MagicSealHandler(),
+            [429] = new MagicSealChangeHandler(),
             [Client110MallGiftPackets.ContainerCargoCouponOpcode] = new ContainerCouponHandler(cargo: true),
             [Client110MallGiftPackets.ContainerBagCouponOpcode] = new ContainerCouponHandler(cargo: false),
             [Client110MallGiftPackets.CrystalContractOpcode] = new CrystalContractHandler(),

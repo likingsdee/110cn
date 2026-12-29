@@ -1,0 +1,162 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f7afd0",
+      "name": "mage_skill_input_dispatch",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "女法师技能更新与输入分派。320 传给虚表 +0x1e00，结果大于零后有条件进入炫纹生成路径。39、112、123、127 直接进入 CheckSkillInput。另有包含 40 的四项输入表。该函数的 31 处直接 CheckSkillInput 调用中，已核对的常量与表初值含 39、40，未见 320。范围限于该函数的这些调用。",
+      "related_opcodes": [],
+      "key_offsets": "320 0x4f7b23f ba40010000 0x4f7b249 ff90001e0000 0x4f7b251 0f8e97020000，条件调用 0x4f7b35a e84172fdff。四项表 0x8a203d0 为 2、29、30、40，0x4f7be46 660f6f058245aa03 0x4f7be60 418b3e 0x4f7be86 e865ecabff 0x4f7c20a 83fe04。112 0x4f7d434 418d5170 0x4f7d438 e8b3d6abff 0x4f7d599 e852d5abff，123 0x4f81850 418d517b 0x4f81854 e89792abff，127 0x4f81b4d 418d517f 0x4f81b51 e89a8fabff。39 检查 0x4f805b1 ba27000000 0x4f805c4 4183bfe0300100ff 0x4f805ce 4983bfd830010000 0x4f805e4 413b87e0300100，输入 0x4f80759 4533c9 0x4f80763 418d5127 0x4f80767 e884a3abff。两支按 +0x13174 分流，分别写入 39 并校验 0x4f8077a 4180bf7431010000 0x4f80790 c7851804000027000000 0x4f807b5 ff9010200000 和 0x4f807fe 4180bf7431010001 0x4f80814 c785a803000027000000 0x4f80839 ff9010200000。前支 0x4f807cc 498b97d8300100 0x4f807d6 e8d5c1fcff 0x4f807db 41c787e0300100ffffffff 0x4f807e6 49899fd8300100，后支 0x4f80852 498b97d8300100 0x4f8085c e84fc1fcff 0x4f80861 41c787e0300100ffffffff 0x4f8086c 4188b774310100 0x4f80873 4989b7d8300100。另有 0x4f83387 e8f4a70000 调用 0x4f8db80。 其余两处循环输入表初值来自 0xb002d48（10 项，0x4f7fc16 4c8d352b310806 0x4f7fc1d 48c745a00a000000 0x4f7fc62 e889aeabff）和 0x8a11ae0（23 项，0x4f808a7 488d3d3212a903 0x4f808b1 41be17000000 0x4f808e6 e805a2abff）。 虚表候选 0x8a14110 的 +0x698 指向本函数，+0x2698 指向 0x448fa10。技能 112、123、125、127 的动作请求路径按指令顺序见 0x4f7d42e 4533c9 0x4f7d434 418d5170 0x4f7d438 e8b3d6abff 0x4f7d43d 83f8ff 0x4f7d440 0f84cd000000 0x4f7d470 c7852001000070000000 0x4f7d47d 488d9520010000 0x4f7d487 ff9010200000 0x4f7d48d 84c0 0x4f7d48f 0f847e000000 0x4f7d4f8 ba39000000 0x4f7d500 ff9098260000 0x4f7d513 41837d0039 0x4f7d719 ba39000000 0x4f7d721 ff9098260000 0x4f81846 4533c9 0x4f81850 418d517b 0x4f81854 e89792abff 0x4f81859 83f8ff 0x4f8185c 0f84ff000000 0x4f81896 ba7b000000 0x4f818a2 e8e921f2ff 0x4f818b4 ff9010200000 0x4f818ba 84c0 0x4f818bc 0f849a000000 0x4f818dc 4533c0 0x4f818df 418d503c 0x4f818e6 ff9098260000 0x4f8199b 4533c9 0x4f819a1 418d517d 0x4f819a5 e84691abff 0x4f819aa 83f8ff 0x4f819ad 0f8486000000 0x4f819b3 ba7d000000 0x4f819bf e8cc20f2ff 0x4f819d1 ff9010200000 0x4f819d7 84c0 0x4f819d9 745e 0x4f81a1e ba3d000000 0x4f81a26 ff9098260000 0x4f81a39 41837d003d 0x4f81b47 4533c9 0x4f81b4d 418d517f 0x4f81b51 e89a8fabff 0x4f81b56 83f8ff 0x4f81b59 745e 0x4f81b5b ba7f000000 0x4f81b79 ff9010200000 0x4f81b7f 84c0 0x4f81b81 7436 0x4f81b9d 4533c0 0x4f81ba0 418d503e 0x4f81ba7 ff9098260000 0x4f81c90 41837d003e。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f91260",
+      "name": "mage_chaser_set_target_window",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "保存传入指针到 +0x130d8。查 39 的参数键 0，与以 this+0xf0 调用 0x5a14830 的返回值相加，写入 +0x130e0 供发射分支比较。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f9126a 488991d8300100 0x4f91277 ba27000000 0x4f9127f ff90c01e0000 0x4f91288 33d2 0x4f9128d e8eeeda8ff 0x4f9129b e89035a800 0x4f912a0 03d8 0x4f912a2 899fe0300100。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f904b0",
+      "name": "mage_chaser_refresh_window",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "用技能 39 的参数键 0 和计时值刷新 +0x130e0。此函数内未写入 +0x130d8。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f904c0 ba27000000 0x4f904c8 ff90c01e0000 0x4f904d1 33d2 0x4f904d6 e8a5fba8ff 0x4f904e4 e84743a800 0x4f904e9 03d8 0x4f904eb 899fe0300100。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f4c9b0",
+      "name": "mage_chaser_launch_path",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "发射分支的共同调用目标。一条路径对非空临时指针序列计算 (end-start)>>3，写入 +0x13170。另一处读取技能 39 的参数键 5。尚未证实最终消耗量或命中。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f4cc10 483bc1 0x4f4cc13 0f8489040000 0x4f4cc19 482bc8 0x4f4cc1c 48c1f903 0x4f4cc20 41898c2470310100。0x4f4cf60 ba27000000 0x4f4cf68 ff90c01e0000 0x4f4cf74 ba05000000 0x4f4cf79 e80231adff 0x4f4cf7e 410fafc7。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f525a0",
+      "name": "mage_chaser_generation_check",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "炫纹生成检查的一个入口。含 320 和 40 的取值分支，使用 40 的返回值参与比较，将结果作为参数交给 0x4f520f0。该段跨相邻的多个异常展开记录。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f5260a ba40010000 0x4f52624 ff90c01e0000 0x4f5262d ba40010000 0x4f52638 41ff90001e0000。0x4f52790 ba28000000 0x4f527a3 ff90001e0000 0x4f527af ba28000000 0x4f527b9 41ff91c01e0000 0x4f527f5 e886f0acff 0x4f52808 0f2fc6 0x4f52816 0f97c3 0x4f5283a 440fb6c3 0x4f5284d e89ef8ffff。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f520f0",
+      "name": "mage_chaser_generation_dispatch",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "炫纹生成路径中有技能 320 的查询。两处调用对象选择函数 0x4f52870。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f52141 ba40010000 0x4f523e9 ba40010000 0x4f5240f ba40010000 0x4f52425 e856dcacff 0x4f5244b e820040000 0x4f524f7 e874030000。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f52870",
+      "name": "mage_chaser_select_object",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "按表选择炫纹对象。0x8a11c20 起五个 uint32 依次为 23003、23004、23005、23006、23002。存在 23037、25223、109072274 的覆盖分支。对象号写入参数块 +0x10 传给 0x45b3870，返回后自增 +0x13170。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f529bd 488d0d5cf2ab03 0x4f529c4 448b2ca9。覆盖 0x4f529e9 41bdfd590000 0x4f52a12 41bd87620000 0x4f52a60 41bd924f8006。参数块 0x4f52db5 44896c2460 0x4f52e0d 488d4c2450 0x4f52e12 e8590a66ff 0x4f52e17 ff8770310100。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f644b0",
+      "name": "mage_select_128_or_320",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "依次检查 +0x12790、+0x12c90 指针及对应虚表 +0x178 的结果。前者存在且返回真、后者为空或返回假时返回 128，其余返回 320。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f644b9 488b8990270100 0x4f644c8 ff9078010000 0x4f644d2 488b8b902c0100 0x4f644e1 ff9078010000 0x4f644eb b880000000 0x4f644f6 b840010000。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f8db80",
+      "name": "mage_fusion_chaser_update",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "函数内有技能 123 参数键 13 的读取。满蓄力炫纹融合对象路径将 23077 写入参数块 +0x10 后调用 0x45b3870。两项观察来自不同位置，不能推断每次按键都生成该对象。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f8ddd2 ba7b000000 0x4f8ddda ff90c01e0000 0x4f8dde6 ba0d000000 0x4f8ddeb e89022a9ff。0x4f8efa1 c745b0255a0000 0x4f8eff5 488d4da0 0x4f8eff9 e8724862ff。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f71b30",
+      "name": "mage_timer_bomb_object_path",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "含技能 127 查询。炫纹爆弹对象路径将 23075 写入参数块 +0x10 后调用 0x45b3870。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f71cf3 ba7f000000 0x4f71cfb ff90c01e0000 0x4f71d07 ba7f000000 0x4f71d0f 41ff90001e0000。0x4f71e43 c74590235a0000 0x4f71e81 488d4d80 0x4f71e85 e8e61964ff。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f71370",
+      "name": "mage_skill_112_parameter",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "技能 112 传入虚表 +0x1ec0，返回指针传给 0x4a20080，整数键 18。返回值转为浮点参与乘法。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f71536 ba70000000 0x4f7153e ff90c01e0000 0x4f7154a ba12000000 0x4f7154f e82cebaaff 0x4f71558 0f5bf6 0x4f7155b f30f59351d806a03。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f92db0",
+      "name": "mage_skill_pair_setup",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "女法师登记表。109 组查询与登记参数按相同顺序传递，第二列的 109 个不同编号均命中技能表。三组 (112,55)、(123,311)、(127,313) 的构造分别传入 55、311、313。首列同号不能据此认定为战法技能 112、123、127。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f934d7 ba70000000 0x4f934dc 448d42c7 0x4f934e3 e8f8f58cff 0x4f9350b e8f050aafd。0x4f939c4 ba7b000000 0x4f939c9 41b837010000 0x4f939d2 e809f18cff 0x4f939fa e81117aafd。0x4f93b1c ba7f000000 0x4f93b21 41b839010000 0x4f93b2a e8b1ef8cff 0x4f93b52 e8e90caafd。 虚表候选 0x8a14110，+0x2308 指向本函数。另见 0x4f92dd1 ff9060110000 0x4f92dd7 83f80a 0x4f92dda 0f8471240000 0x4f93418 41b975000000 0x4f9341e 458d41f4 0x4f93428 e8b3a58cff 0x4f93e53 41b941010000 0x4f93e59 41b88c000000 0x4f93e65 e8769b8cff。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a20080",
+      "name": "skill_parameter_key_lookup",
+      "class_or_module": "技能参数",
+      "summary_cn": "技能参数查询的一段查找逻辑。将 EDX 保存到 EDI，与节点 +0x1c 的有符号键比较并分支遍历。不能仅凭该参数推导 PVF 数组下标或越界。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a200b3 8bfa 0x4a200e4 80781900 0x4a200f0 39781c 0x4a200f3 7d06 0x4a200f5 488b4010 0x4a200fe 488b00 0x4a20111 3b791c。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f86cb0",
+      "name": "mage_object_23030_path",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "女法师对象参数中写入 23030，调用 0x45b3870。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f87046 c745b0f6590000 0x4f870a8 e8c3c762ff。",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f87490",
+      "name": "mage_object_23078_path",
+      "class_or_module": "女法师 / 战斗法师",
+      "summary_cn": "女法师对象参数中写入 23078，调用 0x45b3870。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f876ef c7442450265a0000 0x4f8776a e801c162ff。",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_chaser_generation_launch",
+      "domain": "skill",
+      "title": "战斗法师的炫纹生成、目标与发射判断",
+      "sequence_summary": "0x4f7afd0 内有 320 的条件分支，可达 0x4f525a0 → 0x4f520f0 → 0x4f52870。生成过程中还查 40，按表选择的 23003 在本版对应 ChaserFire。0x4f91260 写入目标和期限，0x4f904b0 可单独刷新期限。输入分派检查 39 和 +0x130d8、+0x130e0。两处发射分支均用 39 调用虚表 +0x2010，通过后将 +0x130d8 交给 0x4f4c9b0，随后将期限设为 -1、目标清零。第二支另清 +0x13174。",
+      "pitfalls": "39 的 CheckSkillInput 返回 -1 后仍有替代条件。320 参与生成不能证明它支持主动发射。+0x13170 存在自增与按序列长度回写，不能直接解释为每次发射消耗量。技能 ID、输入键、对象 ID 应分别核对。仅覆盖本版已定位分支。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4f91260","0x4f904b0","0x4f4c9b0","0x4f525a0","0x4f520f0","0x4f52870","0x4f644b0","0x4a3aaf0","0x4a20080"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    },
+    {
+      "flow_id": "client110_battlemage_skill_object_dependencies",
+      "domain": "skill",
+      "title": "战斗法师 112、123、127 的参数与被动对象依赖",
+      "sequence_summary": "0x4f7afd0 中技能 112、123、127 分别可请求动作 57、60、62。112 有键 18 的查询，123 有键 13 的查询。0x4f8db80 与 0x4f71b30 有分别提交 23077、23075 的代码，本版对象表对应 FusionChaserFullCharge 和 TimerBomb。另可见 23030、23078 传入同一调用目标。",
+      "pitfalls": "0x4f92db0 三组首列同号的登记指向其他技能，详见女法师登记序号与技能编号的区分。保持技能编号无法保证对象和参数兼容。参数键参与查找，单凭 PVF 某段的数字个数无法证明越界。参数块写入和函数调用只能证明静态依赖，无法证明命中、伤害或组队表现。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f8db80","0x4f71b30","0x4f71370","0x4f92db0","0x4a20080","0x4f86cb0","0x4f87490","0x4f7afd0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    }
+  ]
+}

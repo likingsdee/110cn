@@ -4,7 +4,7 @@ import struct
 import tempfile
 import unittest
 
-from creation_names import restore_creation_names
+from creation_names import convert_table, restore_creation_names
 from restore import catalog_names, link_previews, translate_table
 
 
@@ -82,6 +82,20 @@ class TextRestoreTests(unittest.TestCase):
             for bad in [raw[:55], raw[:31] + struct.pack('<i', 3) + raw[35:]]:
                 with self.assertRaises(ValueError):
                     link_previews(Paths, bad, videos)
+
+    def test_creation_export_preserves_input_and_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'input.txt'
+            output = Path(folder) / 'output.txt'
+            original = '101031185>光职者\r\n'.encode()
+            source.write_bytes(original)
+            self.assertEqual(convert_table(source, output), [101031185])
+            self.assertEqual(output.read_bytes(), '101031185>圣职者\r\n'.encode())
+            with self.assertRaises(FileExistsError):
+                convert_table(source, output)
+            with self.assertRaises(FileExistsError):
+                convert_table(source, source)
+            self.assertEqual(source.read_bytes(), original)
 
     def test_gender_by_key_or_label(self):
         text = 'growtype_name_115>驱魔师\r\ngrowtype_name_253>驱魔师\r\n' \

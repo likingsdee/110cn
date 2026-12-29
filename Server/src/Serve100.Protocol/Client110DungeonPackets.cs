@@ -36,7 +36,8 @@ public static class Client110DungeonPackets
     public const int RoomExtensionBytes = 18;               // Native 0x12 room extension in N29 (+13..+30) and C45 (+100..+117)
     public const int RoomCachedBytes = 34;                  // Native N29 (0x3fbf740) CreateRoom == 0
     public const int RoomCreateBaseBytes = 41;              // Native N29 (0x3fbf740) CreateRoom == 1 with 0 spawns
-    public const int RoomSpawnEntryBytes = 22;              // Native N29 spawn row (explicit U8(0xFF) at +16)
+    public const int RoomSpawnEntryBytes = 22;              // Native N29 spawn row (+16 special object index, -1 if absent)
+    public const ushort VillageElevatorNoticeOpcode = 254;
     public const int RoomPassiveItemBytes = 21;             // Native N29 0x3fc023a..0x3fc0292
     public const int GroundPickupRequestBytes = 20;         // Native C43 (0x4695c57)
     public const int ReviveRequestBytes = 2;                // Native C41 (U16 targetActor)
@@ -204,6 +205,56 @@ public static class Client110DungeonPackets
 
     public const ushort DefaultConsumableUseLimit = 12;     // Native N28 +14(+0x7f8) / +16(+0x800) / +31(+0x808) 药品可用次数上限
     public const ushort ConsumableUseLimitNoticeOpcode = 1584; // Native N1584 (0x630 -> 0x143fbde30 -> 0x144a4dc90): 4B U32(maxUseCount)
+    public const ushort SuddenDungeonMissionAppearOpcode = 2174; // Native N2174 (0x87e -> 0x14149c950): 16B = 4xI32(missionIndex, 0, portalX, portalY)
+    public const ushort SuddenDungeonMissionResultOpcode = 2175; // Native N2175 (0x87f -> 0x14149c9c0): 6B header + [if success: I32(count) + count*188B ItemCore]
+
+    // Native N2174 (0x14149c950 -> 0x14149db20): 16 bytes -> triggers SuddenDungeonMissionManager (id 0xa12)
+    // to display minimap icon at (portalX, portalY) and spawn crackgate portal (490019075) once that room clears.
+    public static byte[] SuddenDungeonMissionAppearN2174(int missionIndex, byte portalX, byte portalY)
+        => new PacketWriter(16)
+            .I32(missionIndex)  // +0..+3: 0..5 index into suddendungeonmissionsystem.etc [dungeon mission]
+            .I32(0)             // +4..+7: reserved
+            .I32(portalX)       // +8..+11: portal room X
+            .I32(portalY)       // +12..+15: portal room Y
+            .Bytes();
+
+    // Native N2175 (0x14149c9c0 -> UI_OnN2175 0x141955030):
+    // +0 u8 isSuccess (1=success, 0=fail)
+    // +1..+4 i32 reserved (-1)
+    // +5 u8 deliveredToInventory (1="任务奖励已发放至背包。", 0="任务奖励已发放至邮箱。")
+    // if isSuccess == 1: +6..+9 i32 count (1..3) + count * 188B (0xBC) ItemCore
+    public static byte[] SuddenDungeonMissionResultN2175(
+        bool isSuccess,
+        bool deliveredToInventory,
+        IReadOnlyList<(uint ItemId, uint Count)>? items = null)
+    {
+        if (!isSuccess)
+        {
+            return new PacketWriter(6)
+                .U8(0)
+                .I32(-1)
+                .U8(0)
+                .Bytes();
+        }
+
+        int count = items is null ? 0 : Math.Min(items.Count, 3);
+        var writer = new PacketWriter(10 + count * ItemCoreBytes)
+            .U8(1)
+            .I32(-1)
+            .U8(deliveredToInventory ? (byte)1 : (byte)0)
+            .I32(count);
+
+        for (int i = 0; i < count; i++)
+        {
+            var item = items![i];
+            var row = new byte[ItemCoreBytes];
+            BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(2, 4), item.ItemId);
+            BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(6, 4), item.Count);
+            writer.Raw(row);
+        }
+
+        return writer.Bytes();
+    }
 
     // Native N1584 (0x143fbde30): 4B U32(maxUseCount) -> resets [user+0xce4]=0 (usedCount) and sets [user+0xce8]=maxUseCount.
     // Consumed by 110CN legion/raid recovery potion quickslot display (0x143cff5ce) and gate (0x1447d4087..0x1447d41c7).
@@ -217,7 +268,17 @@ public static class Client110DungeonPackets
     public static byte[] DungeonStateN28(LocalDungeonWireRun run, ushort consumableLimit = DefaultConsumableUseLimit)
     {
         ArgumentNullException.ThrowIfNull(run);
-        bool hellDungeon = run.Wisdom || run.Dungeon == 100003305u;
+        bool classicHell=run.ClassicHellX.HasValue||run.ClassicHellY.HasValue;
+        if(classicHell&&(run.ClassicHellX is null or 255||run.ClassicHellY is null or 255||run.HellType==0))
+            throw new ProtocolException("Classic hell N28 requires verified nonzero type and both room coordinates");
+        bool legacyHellDungeon = run.Wisdom || run.Dungeon == 100003305u;
+        bool explicitHell = run.HellX != 0xFF && run.HellY != 0xFF;
+        byte hellX = classicHell ? run.ClassicHellX!.Value : explicitHell ? run.HellX : (legacyHellDungeon ? run.BossX : (byte)0xFF);
+        byte hellY = classicHell ? run.ClassicHellY!.Value : explicitHell ? run.HellY : (legacyHellDungeon ? run.BossY : (byte)0xFF);
+        // 110CN DNF.exe N28 +12 写入 [Stage+0x690]：1 表示练习模式 (<练习>)，会导致客户端跳过通关结算(ResultUI)与 C69 翻牌。
+        byte rawHellType = classicHell || explicitHell || legacyHellDungeon ? run.HellType : (byte)0;
+        byte hellType = rawHellType == 1 ? (byte)0 : rawHellType;
+        byte mode = run.Difficulty < 5 ? run.Difficulty : (byte)0;
         return DungeonStateN28(
             run.Dungeon,
             run.Difficulty,
@@ -225,9 +286,10 @@ public static class Client110DungeonPackets
             run.Maze,
             run.BossX,
             run.BossY,
-            hellDungeon ? run.BossX : (byte)0xFF,
-            hellDungeon ? run.BossY : (byte)0xFF,
-            hellDungeon ? run.HellType : (byte)0,
+            hellX,
+            hellY,
+            hellType,
+            mode: mode,
             consumableLimit: consumableLimit, rule12Limit: consumableLimit);
     }
 
@@ -313,12 +375,16 @@ public static class Client110DungeonPackets
         {
             if (monster is null
                 || monster.HellPhase != 0 && (!(run.Dungeon == 100000151 && monster.HellPhase is 1 or 2 or 3 or 8
-                    || run.Dungeon == 100003305u && monster.HellPhase is 1 or 2)
+                    || run.Dungeon == 100003305u && monster.HellPhase is 1 or 2
+                    || run.Dungeon is 7191u or 291100268u or 291100293u or 291100308u or 291100309u or 291100317u or 291100319u && monster.HellPhase is 1 or 2
+                    || run.ClassicHellX == run.X && run.ClassicHellY == run.Y)
                     || monster.AiScriptIndex is not null || monster.NativeSpawnIndex is not null)
                 || (monster.AiScriptIndex is { } index
                     ? index >= 64 || monster.Code == 0 || monster.Level == 0 || monster.Type is not (0 or 3)
                     : monster.Type > 3)
                 || monster.NativeSpawnIndex is { } source && (source < 10000 || source >= 20000 || monster.Code == 0 || monster.Level == 0)
+                || monster.SpecialPassiveObjectIndex is { } slot && (slot > 127 || monster.HellPhase != 0
+                    || monster.NativeSpawnIndex is not null || monster.AiScriptIndex is not null || monster.Code == 0 || monster.Level == 0)
                 || monster.AiScriptIndex is not null && monster.NativeSpawnIndex is not null)
             {
                 throw new ProtocolException("Dungeon actor lacks a supported native category or AIC script index");
@@ -338,11 +404,14 @@ public static class Client110DungeonPackets
         int count = (int)total;
         if (count > 0 && (run.ActorBase < 402 || (uint)run.ActorBase + (uint)count > ushort.MaxValue))
             throw new ProtocolException("Dungeon actors exceed their reserved native identity range");
+        var extras = run.ExtraItems ?? [];
+        if (extras.Count > byte.MaxValue)
+            throw new ProtocolException("Dungeon extra object count exceeds the native byte width");
 
         var passiveItems = run.PassiveItems;
-        if (passiveItems.Count > byte.MaxValue)
+        if (passiveItems.Count > byte.MaxValue - extras.Count)
             throw new ProtocolException("Too many room passive items");
-        var writer = new PacketWriter(RoomCreateBaseBytes + count * RoomSpawnEntryBytes + passiveItems.Count * RoomPassiveItemBytes)
+        var writer = new PacketWriter(RoomCreateBaseBytes + count * RoomSpawnEntryBytes + (extras.Count + passiveItems.Count) * RoomPassiveItemBytes)
             .U8(run.X).U8(run.Y).U8(run.TransitionMode).U32(run.Seed)
             .U8(2).U8(0).U32(1)
             .Raw(ext)
@@ -364,10 +433,11 @@ public static class Client110DungeonPackets
             }
             uint spawnIndex = m.AiScriptIndex is { } script ? script : m.NativeSpawnIndex ?? (uint)i;
             byte category = m.HellPhase != 0
-                ? (byte)0
+                ? m.ClassicHellApc ? (byte)5 : (byte)0
                 : m.AiScriptIndex is null ? m.Type : m.Type == 3 ? (byte)8 : (byte)5;
-            byte hellFlag = m.HellPhase != 0 ? (byte)1 : (byte)0;
-            uint team = m.HellPhase != 0 || m.NativeSpawnIndex is not null ? 100U : 0U;
+            // 0x46c2ac7..0x46c2b4f binds a deferred monster to its map object by signed index.
+            bool deferred = m.HellPhase != 0 || m.SpecialPassiveObjectIndex is not null;
+            uint team = deferred || m.NativeSpawnIndex is not null ? 100U : 0U;
 
             writer
                 .U16(m.HellPhase)                              // +0..+1
@@ -377,8 +447,8 @@ public static class Client110DungeonPackets
                 .U8(m.Level)                                   // +12
                 .U8(category)                                  // +13
                 .U8(0)                                         // +14 reserved
-                .U8(hellFlag)                                  // +15
-                .U8(0xFF)                                      // +16 explicit absent sentinel required by native 110CN
+                .U8(deferred ? (byte)1 : (byte)0)              // +15
+                .U8(m.SpecialPassiveObjectIndex ?? 0xFF)       // +16
                 .U32(team)                                     // +17..+20
                 .U8(0);                                        // +21 tail
         }
@@ -403,7 +473,7 @@ public static class Client110DungeonPackets
                 .U8(0);                                                       // +21
         }
 
-        writer.U8((byte)passiveItems.Count);
+        writer.U8((byte)(passiveItems.Count + extras.Count));
         if (passiveItems.Count > 0)
         {
             var slots = new HashSet<ushort>();
@@ -418,8 +488,18 @@ public static class Client110DungeonPackets
                     .U16(0).U8(0).U16(0).U16(0).U8(0);
             }
         }
+        foreach (var extra in extras)
+            writer.U8(extra.ObjectIndex).U32(extra.ObjectKey).U32(extra.ItemId).U32(extra.StackCount)
+                .U16(0).U8(0).U16(0).U16(0).U8(0);
+        // N29 reads this byte into the client's dungeon-wide hell-party state
+        // (0x3fc0333 -> global 0xb4992e4), not a room-local spawn marker.
+        // The minimap checks that state AND the N28 hell-room coordinates
+        // (0x5668131..0x5668145); HellPhase rows remain restricted above.
+        // Cached N29 does not carry this byte and preserves the last full N29 state.
+        bool classicHellActive = run.ClassicHellX is not null and not 255
+            && run.ClassicHellY is not null and not 255 && run.HellType == 2;
         return writer
-            .U8(0)                  // specialFlag
+            .U8((run.HellPartyFlag || classicHellActive) ? (byte)1 : (byte)0) // specialFlag (DNF.exe 0x3fc032c -> 0x14b4992e4 isHellParty & 0x14bd79660 HellGate activation)
             .U8(0)                  // groupCount
             .U8(recipientSlot)      // recipientSlot (0xFF solo, 0..3 shared)
             .Bytes();
@@ -428,6 +508,13 @@ public static class Client110DungeonPackets
     // -------------------------------------------------------------------------
     // Room Movement, Combat, Player Death, Revival and Settlement C2S / ACK / NOTI
     // -------------------------------------------------------------------------
+
+    // 0x3fb6f70 reads effect stage, then the landing branch on controller 1113.
+    public static byte[] VillageElevatorN254(byte landing) => landing is 1 or 2
+        ? [0, landing] : throw new ProtocolException("Invalid village elevator landing");
+
+    // Stage 3 starts the alarm, then the native countdown three seconds later.
+    public static byte[] VillageElevatorWarningN254() => [3, 0];
 
     // Native C45 (0x39f1935..0x39f1dda): fixed 118 bytes (100B stats + 18B RoomExtension at +100..+117).
     public static Client110MoveRoomRequest ReadMoveRoom(ReadOnlySpan<byte> body)
@@ -643,7 +730,12 @@ public static class Client110DungeonPackets
         if (remaining > 32)
             throw new ProtocolException("Special reward message exceeds its supported count");
 
-        byte[] text = NoticeTextEncoding.GetBytes(name + "地下城奖励还剩" + remaining.ToString(CultureInfo.InvariantCulture) + "次。");
+        return SystemMessageN12(name + "地下城奖励还剩" + remaining.ToString(CultureInfo.InvariantCulture) + "次。");
+    }
+
+    public static byte[] SystemMessageN12(string message)
+    {
+        byte[] text = NoticeTextEncoding.GetBytes(message);
         return new PacketWriter(4 + 4 + text.Length + 8)
             .U8(0).U16(0).U8(0)
             .Block(text)
@@ -781,7 +873,8 @@ public static class Client110DungeonPackets
         IReadOnlyList<LocalDungeonNamedExperienceView>? namedExperience = null,
         byte member = 0,
         IReadOnlyList<LocalDungeonCardRewardView>? kind1Items = null,
-        uint blackDiamondExperience = 0)
+        uint blackDiamondExperience = 0,
+        bool blackDiamondCard = false)
         => BuildSettlementN35(
             includeFreeCard: true,
             normal,
@@ -797,7 +890,8 @@ public static class Client110DungeonPackets
             member,
             kind1Items,
             blackDiamondExperience,
-            partySeats);
+            partySeats,
+            blackDiamondCard);
 
     public static byte[] CardLayoutMultiSeat110(ReadOnlySpan<(byte Slot, ushort RemainingFatigue)> seats)
     {
@@ -895,7 +989,8 @@ public static class Client110DungeonPackets
         IReadOnlyList<LocalDungeonNamedExperienceView>? namedExperience = null,
         byte member = 0,
         IReadOnlyList<LocalDungeonCardRewardView>? kind1Items = null,
-        uint blackDiamondExperience = 0)
+        uint blackDiamondExperience = 0,
+        bool blackDiamondCard = false)
         => BuildSettlementN35(
             includeFreeCard: true,
             normal,
@@ -910,7 +1005,9 @@ public static class Client110DungeonPackets
             namedExperience,
             member,
             kind1Items,
-            blackDiamondExperience);
+            blackDiamondExperience,
+            partySeats: null,
+            blackDiamondCard);
 
     private static byte[] BuildSettlementN35(
         bool includeFreeCard,
@@ -927,7 +1024,8 @@ public static class Client110DungeonPackets
         byte member = 0,
         IReadOnlyList<LocalDungeonCardRewardView>? kind1Items = null,
         uint blackDiamondExperience = 0,
-        IReadOnlyList<Client110PartyFreeCardSeat>? partySeats = null)
+        IReadOnlyList<Client110PartyFreeCardSeat>? partySeats = null,
+        bool blackDiamondCard = false)
     {
         freeItems ??= [];
         namedExperience ??= [];
@@ -1074,9 +1172,12 @@ public static class Client110DungeonPackets
         writer.Raw(new byte[8]); // Kind 2 (8 empty members)
 
         // Section 6 (34B): trailing scalars (26B) + 8 member flags (8B)
+        // Native 0x3fb0e2f -> 0x3fb0f30 sets ResultUI+0x153c (0x5661a70) from the first U8 when the
+        // dungeon does not declare [disable black diamond card reward] (CDungeon+0x6e0).
         writer
             .U32(0).U32(0)
-            .U8(1).U8(0)
+            // +0x153c=黑钻金牌标志，+0x153d=网吧（PC房）卡背标志，本服默认开启网吧特权。
+            .U8(blackDiamondCard ? (byte)1 : (byte)0).U8(1)
             .U32(monsterTotal)
             .U32(0).U32(0).U32(0)
             .Raw(new byte[8]);

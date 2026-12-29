@@ -172,11 +172,12 @@ public sealed partial class LocalCommerceCatalog
             }
             EnsureRepairRatesPrepared();
             if(_repairRate is not {} preparedRate)return null;
+            var history=isClient110 && text.Contains("[buff option]",StringComparison.Ordinal)
+                ? _resources.PreviousSoloWeaponHashes(path) : default;
             var definition=new LocalEquipmentRepairDefinition(id,facts?.Hash??_resources.Hash(path),grade,price,durability,preparedRate)
             {
                 SupportsCrafted=_craftedRepair,
-                PreviousWeaponResourceHash=isClient110 && path.Contains("/weapon/",StringComparison.OrdinalIgnoreCase)
-                    && text.Contains("[buff option]",StringComparison.Ordinal) ? _resources.PreviousSoloWeaponHash(path) : null
+                PreviousWeaponResourceHash=history.Original,FirstSoloWeaponResourceHash=history.FirstSolo
             };
             _=LocalEquipmentRepairRules.Cost(definition,0);
             return definition;

@@ -35,6 +35,8 @@ internal static class Client110AccountFlagModule
         ulong charge = publicView ? 0ul : state.CapsuleCharge;
         uint preview = publicView ? 0u : (account.AdventureEconomy?.CapsulePreview(state.CapsuleCharge) ?? 0u);
         var flagView = ResolveView(state, catalog);
+        ushort characterCount = (ushort)Math.Min(account.Characters.Count(), ushort.MaxValue);
+        uint loginStreak = state.ConsecutiveLoginDays;
         return LocalAdventurePackets.Profile110(
             actor,
             state.Name,
@@ -47,17 +49,20 @@ internal static class Client110AccountFlagModule
             ack: ack,
             charge: charge,
             preview: preview,
-            mode: mode);
+            mode: mode,
+            characterCount: characterCount,
+            loginStreak: loginStreak);
     }
 
     public static byte[] BuildCollection110(
         LocalAccountSnapshot account,
         LocalAdventureDirectory directory,
-        bool ack = false)
+        bool ack = false,
+        ReadOnlySpan<byte> trailingData = default)
     {
         ushort actor = account.Selected?.Id ?? 0;
         var (members, groups) = LocalAdventureModule.CollectMembersAndGroups(account, directory);
-        return LocalAdventurePackets.ProfileCollection110(actor, LocalAdventureRules.CandidateGroup, members, groups, ack: ack);
+        return LocalAdventurePackets.ProfileCollection110(actor, LocalAdventureRules.CandidateGroup, members, groups, ack: ack, trailingData: trailingData);
     }
 
     public static async ValueTask SynchronizeTown110Async(
@@ -91,6 +96,19 @@ internal static class Client110AccountFlagModule
                 token);
         }
         await LocalAdventureEconomyModule.SendProgressAsync(context, account, sequence, token);
+        if (directory is not null && account.Adventure.Name is not null && account.Phase == LocalEntryPhase.TownReady && !directory.Challenges.IsEmpty)
+            await LocalAdventureModule.SendChallengeList(context, account, directory, sequence, token);
+        if (account.Adventure.WeeklyDungeonConfig is { IsDefault: false, Length: Client110WeeklyDungeonPackets.ColumnCount } weeklyCfg)
+        {
+            await context.SendAsync(
+                PacketCodec.EncodeGame(
+                    PacketDirection.ServerToClient,
+                    0,
+                    Client110WeeklyDungeonPackets.ConfigNoticeOpcode,
+                    sequence,
+                    Client110WeeklyDungeonPackets.ConfigNotice(weeklyCfg.AsSpan())),
+                token);
+        }
     }
 
     public static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> Routes(Client110AccountFlagCatalog? catalog = null)
@@ -159,6 +177,20 @@ internal static class Client110AccountFlagModule
 
             // 3. 再发 ACK2101 (U8(1) + 13B) 触发客户端 0x1407fe440 播放升级/强化结果动画与 UI 刷新
             await SendAckAsync(context, packet.Sequence, 0, req.opType, req.slot, outcome.UpgradeSucceeded, token);
+
+            // 4. 勋章/守护珠升级或强化会改变冒险家名望，推送 N2265 刷新总名望
+            if (outcome.Account.Selected is { } flagOwner)
+            {
+                uint flagFame = LocalActorProjection.ResolveClient110Fame(outcome.Account, flagOwner, afterAssets);
+                await context.SendAsync(
+                    PacketCodec.EncodeGame(
+                        PacketDirection.ServerToClient,
+                        0,
+                        Client110EntryPackets.FameUpdateNoticeOpcode,
+                        packet.Sequence,
+                        Client110EntryPackets.FameUpdate(flagOwner.Id, flagFame)),
+                    token);
+            }
             return new(
                 "Client110AccountFlag" + outcome.Status,
                 $"op={req.opType}; slot={req.slot}; ok={outcome.UpgradeSucceeded}");

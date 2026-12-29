@@ -421,9 +421,16 @@ public sealed class StageRuntimeKernel
         };
         private long NextSequence()
         {try{return sequence=checked(sequence+1);}catch(OverflowException){throw Fail("ScheduleOverflow","Schedule sequence exhausted.");}}
-        private long Due(Func<long> convert)
+        private long Due(StageAction action,Func<long> convert)
         {
-            try{long delay=convert();if(delay<0)throw Fail("InvalidDelay","Unit adapter returned a negative delay.");return checked(input.ClockTick+delay);}
+            try
+            {
+                long delay=convert();
+                if(delay<0)throw Fail("InvalidDelay","Unit adapter returned a negative delay.");
+                delay=deps.Domain?.ScheduleDelayTicks(action,delay)??delay;
+                if(delay<0)throw Fail("InvalidDelay","Domain returned a negative delay.");
+                return checked(input.ClockTick+delay);
+            }
             catch(OverflowException){throw Fail("TimeOverflow","Converted deadline exceeds the explicit clock range.");}
         }
         private void Execute(StageAction action)
@@ -446,11 +453,11 @@ public sealed class StageRuntimeKernel
                         StateChanged(a.Dungeon,a.State);break;
                     case StageReserveDungeonState a:
                         if(deferred.Count>=limits.MaximumDeferredStates)throw Fail("DeferredLimit","Deferred state capacity exceeded.");
-                        var reservation=new StagePendingDungeonState(a.Dungeon,a.State,a.DelayRaw,Due(()=>deps.ClockUnits!.DungeonStateDelayTicks(a.Dungeon,a.DelayRaw)),NextSequence());
+                        var reservation=new StagePendingDungeonState(a.Dungeon,a.State,a.DelayRaw,Due(a,()=>deps.ClockUnits!.DungeonStateDelayTicks(a.Dungeon,a.DelayRaw)),NextSequence());
                         deferred.Add(reservation);Request(new StageDungeonStateReservedRequest(reservation));break;
                     case StageSetTimer a:
                         if(!timers.ContainsKey(a.Key)&&timers.Count>=limits.MaximumTimers)throw Fail("TimerLimit","Timer capacity exceeded.");
-                        var timer=new StagePendingTimer(a.Key,a.DurationRaw,Due(()=>deps.ClockUnits!.TimerDelayTicks(a.Key,a.DurationRaw)),NextSequence());
+                        var timer=new StagePendingTimer(a.Key,a.DurationRaw,Due(a,()=>deps.ClockUnits!.TimerDelayTicks(a.Key,a.DurationRaw)),NextSequence());
                         timers[a.Key]=timer;Request(new StageTimerScheduledRequest(timer));break;
                     case StageResetTimer a:timers.Remove(a.Key);Request(new StageTimerResetRequest(a.Key));break;
                     // A validated Ozma Guide source rule may reset timers after

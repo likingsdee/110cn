@@ -34,8 +34,9 @@ public static class Client110AssetsPackets
             ? new PacketWriter(4).U8(1).U8(list).U16(slot).Bytes()
             : new PacketWriter(4).U8(0).U16(1).U8(list).Bytes();
 
-    private static readonly ushort[] OrdinaryWearSlots = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 32];
-    private static readonly ushort[] CompactWearSlots = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 32];
+    public const ushort AccountFlagSlot = 32;
+    private static readonly ushort[] OrdinaryWearSlots = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, AccountFlagSlot];
+    private static readonly ushort[] CompactWearSlots = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, AccountFlagSlot];
 
     // Expands a verified 100-cap 153-byte ItemRow to the 110CN 188-byte (0xBC) layout by zero-filling bytes [153..188),
     // and optionally writing the 110CN 35-byte extension and MistGear flag.
@@ -49,7 +50,10 @@ public static class Client110AssetsPackets
         {
             if (ext.IsMistGear)
                 row188[119] |= 0x40; // CD+0x99 bit6 (0x14447adc0)
-            row188[153] = ext.UsedCount;
+            // 0x1444794dd: ItemRow+0x5d -> CreateData+0xdf -> equipment+0x880.
+            // 0x140deb340 subtracts this byte from the material option change limit.
+            if (ext.UsedCount != 0)
+                row188[0x5d] = ext.UsedCount;
             BinaryPrimitives.WriteUInt16LittleEndian(row188.AsSpan(154, 2), ext.Option0);
             BinaryPrimitives.WriteUInt16LittleEndian(row188.AsSpan(156, 2), ext.Option1);
             BinaryPrimitives.WriteUInt16LittleEndian(row188.AsSpan(158, 2), ext.Option2);
@@ -134,6 +138,11 @@ public static class Client110AssetsPackets
         return writer.Bytes();
     }
 
+    // 110CN etc/accountcargo.etc 最高阶段为 240 格（金币上限 800,000,000），无 256 阶段；
+    // 客户端点击账号仓库“存入”按钮时在 0x55fef8d 调用 0x15b9800 精确查找容量，返回 NULL 后
+    // 在 0x55fef92 直接解引用 [rax+4] 导致闪退。对存量 >240 的账号下发时钳制到 240。
+    public const ushort MaxAccountCargoCapacity = 240;
+
     // Native N13 cargo containers (0x143fdda00):
     // - list=2 (personal): U8(2) + U16(cap) + U16(cnt) + cnt*188B + U8(0) [0x143fde556 -> 0x1443013d0]
     // - list=0x31 (extended personal): U8(0x31) + U16(cap) + U16(cnt) + cnt*188B
@@ -151,7 +160,12 @@ public static class Client110AssetsPackets
             || items.Select(x => x.Slot).Distinct().Count() != items.Count)
             throw new ProtocolException("110CN cargo capacity or slot mismatch");
 
-        var writer = new PacketWriter(9 + items.Count * ItemRowBytes).U8(list).U16(capacity);
+        ushort wireCapacity = list == 12 && capacity > MaxAccountCargoCapacity
+            && items.All(x => x.Slot < MaxAccountCargoCapacity)
+            ? MaxAccountCargoCapacity
+            : capacity;
+
+        var writer = new PacketWriter(9 + items.Count * ItemRowBytes).U8(list).U16(wireCapacity);
         if (list == 12) writer.U32(gold);
         writer.U16(checked((ushort)items.Count));
         foreach (var item in items.OrderBy(x => x.Slot))
@@ -230,17 +244,21 @@ public static class Client110AssetsPackets
         return writer.Bytes();
     }
 
-    // Native N14 list=3 full ordinary worn equipment projection (15 slots, or 14 compact slots without medal slot 24).
+    // Compact mode omits an empty offhand (24). Mode1 and N1331 equip the virtual account flag
+    // at 32 (0x1df429). A synthetic delete there would also remove its four gems.
     public static byte[] OrdinaryWornDelta(IReadOnlyList<LocalBagItemView> worn, bool compactMedal = false)
     {
         ArgumentNullException.ThrowIfNull(worn);
-        ushort[] slots = compactMedal && worn.All(row => row is not null && row.Slot != 24)
+        ReadOnlySpan<ushort> slots = compactMedal && worn.All(row => row is not null && row.Slot != 24)
             ? CompactWearSlots
             : OrdinaryWearSlots;
 
-        if (worn.Count > slots.Length || worn.Any(row => row is null || !row.Equipment || !slots.Contains(row.Slot))
+        if (worn.Count > slots.Length || worn.Any(row => row is null || !row.Equipment || !OrdinaryWearSlots.Contains(row.Slot))
             || worn.Select(row => row.Slot).Distinct().Count() != worn.Count)
             throw new ProtocolException("110CN ordinary worn projection requires distinct native equipment slots");
+
+        if (!worn.Any(row => row.Slot == AccountFlagSlot))
+            slots = slots[..^1];
 
         var writer = new PacketWriter(3 + slots.Length * ItemRowBytes)
             .U8(3).U16(checked((ushort)slots.Length));
@@ -279,20 +297,7 @@ public static class Client110AssetsPackets
                 .Bytes();
         }
 
-        LocalEquipmentPackets.Validate(item);
-        var writer = new PacketWriter(80)
-            .U8(item.Slot)
-            .U32(item.TemplateId)
-            .Block(item.AvatarColors)
-            .U8(Client110EntryPackets.EncodeMode0ReinforcementFlags(item))
-            .U8(0)                      // 110CN extra1 (0x144301804)
-            .U8(0)                      // 110CN extra2 (0x144301810)
-            .Raw(new byte[10])          // 110CN visualExtra10 (0x144301896 x10)
-            .U32(item.LinkedTemplateId)
-            .U32(0);                    // 110CN linkedTemplateId2 (0x144301908)
-        if (item.LinkedTemplateId > 0 && item.Slot == 9)
-            writer.Block(item.LinkedRaw);
-        return writer.U32(0).U8(0).Bytes();
+        return Client110EntryPackets.EquipmentSummary35(item);
     }
 
     // Native N13 list=38 medal & guardian-gem inventory (188B item rows).
@@ -366,12 +371,19 @@ public static class Client110AssetsPackets
         return logicalLength <= body.Length ? logicalLength : null;
     }
 
-    public static byte[] SortAccepted(uint list)
+    public static byte[] SortAccepted(uint list) => SortReply(list, true);
+    public static byte[] SortRejected(uint list) => SortReply(list, false);
+
+    private static byte[] SortReply(uint list, bool accepted)
     {
         if (list > byte.MaxValue || !IsSupportedSortList((byte)list))
             throw new ProtocolException("Unsupported 110CN sort inventory");
         byte[] payload = new LocalGameplayProto().UInt(1, list).UInt(2, 0).Bytes();
-        return new PacketWriter(5 + payload.Length).U8(1).U32((uint)payload.Length).Raw(payload).Bytes();
+        // The failure branch still needs the native list id to clear the pending C20.
+        var writer = new PacketWriter(7 + payload.Length);
+        if (accepted) writer.U8(1);
+        else writer.U8(0).U16(0);
+        return writer.U32((uint)payload.Length).Raw(payload).Bytes();
     }
 
     private static bool IsSupportedSortList(byte list)

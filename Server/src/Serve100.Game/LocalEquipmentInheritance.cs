@@ -107,9 +107,7 @@ public static partial class LocalEquipmentCraftRules
             throw new InvalidDataException("Inheritance needs complete permanent unsealed unlocked equipment");
         LocalItemRules.Validate(row,assets);
         var d=catalog.FindEquipment(t.TemplateId)??throw new InvalidDataException("Inheritance equipment resource is unavailable");
-        bool sameResource=d.ResourceHash==t.ResourceHash || (t.Kind==LocalItemKind.Weapon && t.WornSlot==12
-            && d.PreviousWeaponResourceHash is {Length:64} && d.PreviousWeaponResourceHash==t.ResourceHash);
-        if(d.TemplateId!=t.TemplateId||!sameResource||d.MinimumLevel!=t.MinimumLevel||d.TargetEquipmentSlot!=t.WornSlot)
+        if(!d.MatchesResource(t)||d.MinimumLevel!=t.MinimumLevel||d.TargetEquipmentSlot!=t.WornSlot)
             throw new InvalidDataException("Inheritance equipment resource differs from its saved template");
         return d;
     }

@@ -196,8 +196,8 @@ public sealed class LocalQualityBoxCatalog:ILocalQualityBoxCatalog
         {owner._targets=_targets.ToImmutable();owner._facts=_facts.ToImmutable();return owner._targets.Count;}
     }
     private LocalQualityBoxTargetFacts WithWeaponHistory(LocalQualityBoxTargetFacts facts,LocalItemTemplate template,string path)
-        =>template.Kind==LocalItemKind.Weapon && _resources.PreviousSoloWeaponHash(path) is {} prior
-            ? facts with {PreviousWeaponResourceHash=prior} : facts;
+        =>template.Kind==LocalItemKind.Weapon && _resources.PreviousSoloWeaponHashes(path) is {Original:not null} history
+            ? facts with {PreviousWeaponResourceHash=history.Original,FirstSoloWeaponResourceHash=history.FirstSolo} : facts;
     public static LocalQualityBoxTargetFacts ParseTargetFacts(string text,string hash)
         =>ParseTargetFacts(new GiftResourceScript(text),hash);
     private static LocalQualityBoxTargetFacts ParseTargetFacts(GiftResourceScript script,string hash)

@@ -45,6 +45,13 @@ public sealed record LocalEquipmentCraftEquipmentDefinition(uint TemplateId,stri
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PreviousWeaponResourceHash {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? FirstSoloWeaponResourceHash {get;init;}
+    // 两次奶职单刷改动只影响武器的条件增益。沿用原实例与凭据，不改写存档摘要。
+    internal bool MatchesResource(LocalItemTemplate saved)
+        =>TemplateId==saved.TemplateId && (ResourceHash==saved.ResourceHash
+            || TargetEquipmentSlot==12 && saved.WornSlot==12 && MinimumLevel==saved.MinimumLevel
+            && saved.MatchesPreviousWeapon(PreviousWeaponResourceHash,FirstSoloWeaponResourceHash));
     public int? ArmorMaterial {get;init;}
     public string? InheritanceCategory {get;init;}
     public bool SupportsSirocoScent {get;init;}
@@ -141,6 +148,8 @@ public sealed record LocalEquipmentCraftCommand(ushort Sequence,LocalEquipmentCr
     public ImmutableArray<uint> RequestedMaterialIds {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? CostOptionId {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowClient110ForgeModes {get;init;}
 }
 public sealed record LocalEquipmentCraftInput(LocalEquipmentCraftCommand Command,Guid InstanceId,int Draw,
     LocalEquipmentCraftQuote Quote,string SourceHash,string EnchantHash)
@@ -216,6 +225,20 @@ public static partial class LocalEquipmentCraftRules
     public static bool Remodelable(LocalItemAsset row)
         =>(row.Detail.IsDefault || row.Detail.Length is 0 or 5)
             &&Ordinary(row with {Detail=ImmutableArray<byte>.Empty});
+    private static bool CraftTarget(LocalItemAsset source,LocalEquipmentCraftMethod method,ILocalItemTemplates templates,bool allowUnpurified)
+    {
+        if(method==LocalEquipmentCraftMethod.Remodel)return Remodelable(source);
+        // 穿戴绑定装备仍可在原实例上打造。先核对原始状态和该版本的穿戴规则，
+        // 仅对核心校验副本移除交易标记，结算与收据复核继续使用原实例。
+        if(source.Attributes.TradeState is {BoundByWear:true})
+        {
+            if(method is not (LocalEquipmentCraftMethod.Reinforce or LocalEquipmentCraftMethod.Amplify
+                or LocalEquipmentCraftMethod.Forge or LocalEquipmentCraftMethod.Enchant or LocalEquipmentCraftMethod.Ticket)
+                ||!LocalItemTradeRules.IsValidState(source)||!templates.BindsOnWear(source.Template))return false;
+            source=source with {Attributes=source.Attributes with {TradeState=null}};
+        }
+        return Ordinary(source,allowMythology:true,allowUnpurified:allowUnpurified);
+    }
     public static LocalItemAsset WithAttributes(LocalItemAsset item,LocalItemAttributes attributes)
     {
         var raw=item.Raw119.ToArray();raw[10]=attributes.Reinforcement;raw[0x57]=attributes.Forge;
@@ -246,15 +269,19 @@ public static partial class LocalEquipmentCraftRules
             ?LocalItemRules.All(before).SingleOrDefault(row=>row.Location==0&&row.Slot==command.MaterialSlot):null;
         var portable=portableSource is null?null:catalog.FindPortableDevice(portableSource.Template.TemplateId);
         if(!ticket && portable is null)catalog.RequireAccess(TownCharacter(account,townScene),command);
-        bool forgeTicket=ticket&&command.Method==LocalEquipmentCraftMethod.Forge&&(command.Mode==1 || command.Mode==2 && ticketDef is {RandomValues.IsDefaultOrEmpty:false});
-        bool forgePortableMode2=!ticket&&portable is {Method:LocalEquipmentCraftMethod.Forge}&&command.Mode==2;
+        bool forgeTicket=ticket&&command.Method==LocalEquipmentCraftMethod.Forge
+            &&(command.Mode==1
+                || command.Mode==2 && (command.AllowClient110ForgeModes || ticketDef is {RandomValues.IsDefaultOrEmpty:false})
+                || command.Mode==0 && command.AllowClient110ForgeModes);
+        bool forgePortableMode=!ticket&&portable is {Method:LocalEquipmentCraftMethod.Forge}
+            &&(command.Mode==2 || command.AllowClient110ForgeModes && command.Mode==1);
         bool safeUpgrade=!ticket&&portable is null&&command.SafeUpgrade;
         if(safeUpgrade && command.Method is not (LocalEquipmentCraftMethod.Reinforce or LocalEquipmentCraftMethod.Amplify))
             throw new InvalidDataException("Safe equipment upgrade only supports reinforce or amplify");
         bool allowProtection=!ticket&&!safeUpgrade&&command.Method is LocalEquipmentCraftMethod.Reinforce or LocalEquipmentCraftMethod.Amplify;
         bool client110Upgrade=allowProtection&&catalog.IsClient110;
         if(command.List is not (0 or 3) || !ticket && ((!allowProtection && command.ProtectionSlot!=-1) || command.NpcMaterialSlot!=-1)
-            || command.Mode!=0&&!forgeTicket&&!forgePortableMode2
+            || command.Mode!=0&&!forgeTicket&&!forgePortableMode
             || !ticket && command.Selection is not (-1 or 0) || ticket && command.Selection is < -1 or > 6
             || !Enum.IsDefined(command.Method) || command.DisplayName is null || command.DisplayName.Length>256
             || command.MaterialSlot< -1 || command.ProtectionSlot< -1 || ticket && command.MaterialSlot<0)throw new InvalidDataException("Unsupported equipment crafting mode, ticket or context");
@@ -262,13 +289,13 @@ public static partial class LocalEquipmentCraftRules
             ??throw new InvalidDataException("Crafting equipment slot is empty");
         // Mythic equipment keeps its five-byte variant tail through ordinary crafting;
         // the supported-new proof below validates both the core and that tail.
-        if(!(command.Method==LocalEquipmentCraftMethod.Remodel?Remodelable(source):Ordinary(source,allowMythology:true,allowUnpurified:allowUnpurified))
+        if(!CraftTarget(source,command.Method,templates,allowUnpurified)
             || source.Location==0 && source.Slot>LocalItemRules.BagLastSlot(source,before)
             || command.TemplateId!=0 && command.TemplateId!=source.Template.TemplateId
             || !UpgradeTicket(command,ticket) && !allowUnpurified && !LocalItemRules.DurabilityFreeEquipment(source.Template)&&source.Attributes.Durability==0&&source.Template.MaximumDurability>0)
             throw new InvalidDataException("Crafting equipment is locked, broken, expired, unsupported or changed");
         var definition=catalog.FindEquipment(source.Template.TemplateId)??throw new InvalidDataException("Equipment crafting resource is unavailable");
-        if(definition.TemplateId!=source.Template.TemplateId || definition.ResourceHash!=source.Template.ResourceHash)
+        if(!definition.MatchesResource(source.Template))
             throw new InvalidDataException("Crafting equipment resource differs from the saved instance");
         if(ticket)return PlanTicket(account,before,command,source,definition,catalog,draw,rewardSeed);
         if(portable is not null)
@@ -304,7 +331,7 @@ public static partial class LocalEquipmentCraftRules
             enchant=catalog.FindEnchant(bead.Template.TemplateId)??throw new InvalidDataException("Enchanting bead resource is unavailable");
             LocalItemTradeRules.ValidateState(bead);
             if(bead.Raw119.Length!=119 || bead.Detail.IsDefault || bead.Count==0 || bead.Template.Kind!=LocalItemKind.Stackable || bead.Attributes.Locked
-                || LocalFixedExpirationPolicy.IsExpired(bead,DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                || !LocalItemQuickSlots.OpenInventory(bead,before) || LocalFixedExpirationPolicy.IsExpired(bead,DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 || enchant.BeadTemplateId!=bead.Template.TemplateId || bead.Template.ResourceHash!=enchant.ResourceHash || !bead.Detail.IsEmpty
                 || bead.Attributes.EnchantUpgradeCount!=bead.Raw119[18]
                 || !LocalItemRules.OrdinaryCore(bead with {Attributes=bead.Attributes with {EnchantUpgradeCount=0},Raw119=bead.Raw119.SetItem(18,0)})
@@ -316,7 +343,7 @@ public static partial class LocalEquipmentCraftRules
                 throw new InvalidDataException("Bead identity, upgrade or target equipment is not eligible");
             if(enchant.RandomTitle is {} title)
             {
-                if(enchant.CardTemplateId!=0 || !LocalItemQuickSlots.OpenInventory(bead,before)
+                if(enchant.CardTemplateId!=0
                     || source.Template is not {Kind:LocalItemKind.Equipment,WornSlotIsNative:true,WornSlot:13}
                     || definition.TargetEquipmentSlot!=13 || definition.EquipmentType!="[title name]")
                     throw new InvalidDataException("Random title enchanting requires a title and an open bead slot");
@@ -413,7 +440,10 @@ public static partial class LocalEquipmentCraftRules
             uint secondaryId=safeUpgrade && quote.ReplaceMaterialId!=0 ? (primaryId==quote.ReplaceMaterialId ? quote.MaterialId : quote.ReplaceMaterialId) : 0u;
             var materials=LocalItemRules.All(before).Where(row=>row.Location==0 && row.Template.Kind==LocalItemKind.Stackable
                 && (row.Template.TemplateId==primaryId || secondaryId!=0 && row.Template.TemplateId==secondaryId)
-                && !row.Attributes.Locked && LocalFixedExpirationPolicy.EffectiveExpiry(row) is null)
+                && row.InstanceId!=Guid.Empty && row.Count>0 && LocalFixedExpirationPolicy.EffectiveExpiry(row) is null
+                && !row.Raw119.IsDefault && !row.Detail.IsDefault
+                && (LocalSharedMaterialRules.IsShared(row) ? LocalSharedMaterialRules.Plain(row)
+                    : LocalItemQuickSlots.OpenInventory(row,before) && LocalItemRules.OrdinaryUsable(row)))
                 .OrderBy(row=>row.Slot==command.MaterialSlot?0:1)
                 .ThenBy(row=>row.Template.TemplateId==primaryId?0:1)
                 .ThenBy(row=>row.Slot).ToArray();
@@ -437,19 +467,30 @@ public static partial class LocalEquipmentCraftRules
                 return prot is not null && prot.TemplateId==row.Template.TemplateId && prot.ResourceHash==row.Template.ResourceHash
                     && prot.Method==command.Method && old>=prot.MinimumUpgradeLevel && old<=prot.MaximumUpgradeLevel?prot:null;
             }
+            bool UsableProtection(LocalItemAsset row)=>row.InstanceId!=Guid.Empty && !row.Raw119.IsDefault && !row.Detail.IsDefault
+                && LocalItemQuickSlots.OpenInventory(row,before) && LocalItemRules.OrdinaryUsable(row);
             (LocalItemAsset Row,LocalEquipmentProtectionDefinition Def)? BestProtection(bool preserveOnly)
-                =>LocalItemRules.All(before)
+            {
+                var best=LocalItemRules.All(before)
                     .Select(row=>(Row:row,Def:ResolveProtection(row)))
                     .Where(item=>item.Def is not null && (!preserveOnly || item.Def.PreserveLevelOnFailure))
-                    .OrderBy(item=>!client110Upgrade&&item.Def!.PreserveLevelOnFailure?0:1)
+                    .Select(item=>(item.Row,item.Def,Usable:UsableProtection(item.Row)))
+                    .OrderByDescending(item=>item.Usable)
+                    .ThenByDescending(item=>!client110Upgrade&&item.Def!.PreserveLevelOnFailure)
                     .ThenBy(item=>LocalFixedExpirationPolicy.EffectiveExpiry(item.Row) ?? long.MaxValue)
                     .ThenBy(item=>item.Row.Slot)
-                    .Select(item=>((LocalItemAsset Row,LocalEquipmentProtectionDefinition Def)?)(item.Row,item.Def!))
                     .FirstOrDefault();
+                if(best.Def is null)return null;
+                if(best.Usable)return (best.Row,best.Def);
+                // A valid explicit ticket can stand on its own. Never turn a formerly protected
+                // attempt into an unprotected destruction because the only match cannot be spent.
+                if(preserveOnly)return null;
+                throw new InvalidDataException("No matching equipment protection ticket has an open slot and a valid core");
+            }
             if(command.ProtectionSlot>=0)
             {
                 var candidate=LocalItemRules.All(before).SingleOrDefault(row=>row.Location==0 && row.Slot==command.ProtectionSlot);
-                if(candidate is null || ResolveProtection(candidate) is not {} candidateDef)
+                if(candidate is null || ResolveProtection(candidate) is not {} candidateDef || !UsableProtection(candidate))
                     throw new InvalidDataException("Equipment protection ticket is unavailable or invalid");
                 if(!client110Upgrade && quote.PenaltyType==3 && !candidateDef.PreserveLevelOnFailure && BestProtection(preserveOnly:true) is {} preferred)
                 {protectionRow=preferred.Row;protectionDef=preferred.Def;}
@@ -529,7 +570,7 @@ public static partial class LocalEquipmentCraftRules
         var material=debits[0].Expected!;short materialSlot=checked((short)material.Slot);
         uint remaining=LocalItemRules.All(next).SingleOrDefault(row=>row.InstanceId==material.InstanceId)?.Count??0;
         var result=new LocalEquipmentCraftResult(success,old,command.Method==LocalEquipmentCraftMethod.Enchant?old:level,
-            command.Method==LocalEquipmentCraftMethod.Enchant?(success?(byte)0:(byte)1):code,materialSlot,remaining,quote.MaterialId,
+            command.Method==LocalEquipmentCraftMethod.Enchant?(success?(byte)0:(byte)1):code,materialSlot,remaining,material.Template.TemplateId,
             enchant?.CardTemplateId??0,titleEnchant is null?bead?.Raw119[18]??0:(byte)0){TitleEnchant=titleEnchant,ConsumedProtectionSlot=consumedProtectionSlot};
         string key=Key(before);var input=new LocalEquipmentCraftInput(command,source.InstanceId,draw,quote,source.Template.ResourceHash,
             enchant?.RandomTitle?.TableHash??enchant?.CardResourceHash??""){RewardSeed=rewardSeed};
@@ -568,12 +609,11 @@ public static partial class LocalEquipmentCraftRules
         var ticketRow=LocalItemRules.All(before).SingleOrDefault(row=>row.Location==0 && row.Slot==command.MaterialSlot)
             ??throw new InvalidDataException("Equipment ticket slot is empty");
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if(ticketRow.Count==0 || ticketRow.Template.Kind!=LocalItemKind.Stackable || ticketRow.Raw119.Length!=119
-            || !ticketRow.Detail.IsEmpty || ticketRow.Attributes.Locked
-            || LocalFixedExpirationPolicy.IsExpired(ticketRow,now)
-            || ticketRow.InstanceId==source.InstanceId || ticketRow.Raw119[10]!=ticketRow.Attributes.Reinforcement
-            || ticketRow.Raw119[19]!=ticketRow.Attributes.AmplificationType
-            || BinaryPrimitives.ReadUInt16LittleEndian(ticketRow.Raw119.AsSpan(20,2))!=ticketRow.Attributes.AmplificationValue)
+        // A stored slot may be closed. A valid ticket may already have exhausted its trade count.
+        if(ticketRow.InstanceId==Guid.Empty || ticketRow.InstanceId==source.InstanceId || ticketRow.Count==0
+            || ticketRow.Template.Kind!=LocalItemKind.Stackable || ticketRow.Raw119.IsDefault || ticketRow.Detail.IsDefault
+            || !LocalItemQuickSlots.OpenInventory(ticketRow,before) || LocalFixedExpirationPolicy.IsExpired(ticketRow,now)
+            || !LocalItemRules.OrdinaryUsable(ticketRow))
             throw new InvalidDataException("Equipment ticket instance is locked, expired or unsupported");
         var ticket=catalog.FindEquipmentTicket(ticketRow.Template.TemplateId)
             ??throw new InvalidDataException("Equipment ticket resource is unavailable");
@@ -590,14 +630,15 @@ public static partial class LocalEquipmentCraftRules
         if(ticket.TemplateId!=ticketRow.Template.TemplateId || ticket.ResourceHash!=ticketRow.Template.ResourceHash&&!oldStack)
             throw new InvalidDataException("Equipment ticket resource differs from the saved instance");
         bool isRandomTicket=!ticket.RandomValues.IsDefaultOrEmpty;
+        bool validForgeMode=command.AllowClient110ForgeModes
+            ? command.Mode is 0 or 1 or 2
+            : (isRandomTicket?command.Mode is 1 or 2:command.Mode==1);
         if(ticket.Kind==LocalEquipmentTicketKind.Forge
-            ?command.Method!=LocalEquipmentCraftMethod.Forge||(isRandomTicket?command.Mode is not (1 or 2):command.Mode!=1)
+            ?command.Method!=LocalEquipmentCraftMethod.Forge||!validForgeMode
                 ||(isRandomTicket?ticket.RandomValues.Any(v=>v.Value is <1 or >8):ticket.Level is <1 or >8)
                 ||ticket.ChancePercent is <1 or >100
                 ||command.ProtectionSlot!=-1||command.NpcMaterialSlot!=-1||command.BookAction!=-1||command.Selection!=-1
                 ||(!isRandomTicket && (ticketRow.Template.FirstBagSlot!=65||ticketRow.Template.LastBagSlot!=120))
-                ||!LocalItemQuickSlots.OpenInventory(ticketRow,before)
-                ||!LocalItemRules.OrdinaryNew(ticketRow)
                 ||account.Selected!.Level<ticketRow.Template.MinimumLevel||(account.Selected.Job<=15?(ticketRow.Template.UsableJobs&(1<<account.Selected.Job))==0:account.Selected.Job!=16||ticketRow.Template.UsableJobs!=ushort.MaxValue)
             :command.Method==LocalEquipmentCraftMethod.Forge)
             throw new InvalidDataException("Forge ticket requires its exact native430 mode and complete source");

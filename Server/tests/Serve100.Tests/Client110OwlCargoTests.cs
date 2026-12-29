@@ -435,8 +435,8 @@ internal static class Client110OwlCargoTests
         var executor = new LocalCommerceExecutor(store, catalog, templates, new SeedableExecutor(), clock: () => FixedNow);
         await using var session = new GameSession(16, executor);
 
-        var account = MakeAccount(session.Id, LocalEntryPhase.TownReady, cera: 10000);
-        var assets = MakeAssets(session.Id, account.Selected!.Id, [], cera: 10000);
+        var account = MakeAccount(session.Id, LocalEntryPhase.TownReady, cera: 10000) with { Mileage = new(0, 20000, 3) };
+        var assets = MakeAssets(session.Id, account.Selected!.Id, [], cera: 10000) with { Mileage = account.Mileage };
         store.Seed(assets);
         await session.SubmitAsync(new SeedStatesCommand(account, assets));
 
@@ -448,7 +448,8 @@ internal static class Client110OwlCargoTests
         Check.True(bought.PremiumChanged, "Cash buy with mileage must auto-activate contract and raise PremiumChanged");
         Check.Equal(expectedFirstDeadline, bought.Account.Premium.ConquerorExpiresAt);
         Check.Equal(9000L, bought.Assets!.Cera);
-        Check.Equal(10, bought.Assets.Mileage.Balance);
+        Check.Equal(new LocalMileageWallet(10, 20010, 3), bought.Assets.Mileage);
+        Check.Equal(bought.Assets.Mileage, bought.Account.Mileage);
         Check.True(!bought.Assets.Items.Any(r => r.Template.TemplateId == ContractTestTemplateId),
             "Activated contract item must be removed from bag");
 
@@ -561,7 +562,7 @@ internal static class Client110OwlCargoTests
 
     private sealed class SimpleCommerceCatalog(LocalCashOffer? cashOffer = null, uint mileagePerPurchase = 0) : ILocalCommerceCatalog
     {
-        public uint MileagePurchaseLimit => 20000;
+        public uint? MileagePurchaseLimit => null;
         public uint PurchaseMileage(uint commodity, uint cera)
             => cashOffer is not null && commodity == cashOffer.Commodity ? mileagePerPurchase : 0u;
         public LocalAccountCargoDefinition? AccountCargo { get; } = new(60,

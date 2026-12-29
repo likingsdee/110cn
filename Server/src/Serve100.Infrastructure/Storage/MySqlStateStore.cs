@@ -6,7 +6,7 @@ using Serve100.Game;
 namespace Serve100.Infrastructure.Storage;
 
 internal sealed partial class MySqlStateStore(MySqlWriteLease lease,TimeProvider? clock=null,bool fastRuntimePath=false,bool complimentary110Benefits=false,
-    bool client110ExtendedCargo=false) : IStateStore
+    bool client110ExtendedCargo=false,bool allowRepeatRaidEntry=false) : IStateStore
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly MySqlConnectionFactory _factory = lease.Factory;
@@ -15,6 +15,7 @@ internal sealed partial class MySqlStateStore(MySqlWriteLease lease,TimeProvider
     private readonly bool _fastRuntimePath = fastRuntimePath;
     private readonly bool _complimentary110Benefits = complimentary110Benefits;
     private readonly bool _client110ExtendedCargo = client110ExtendedCargo;
+    private readonly bool _allowRepeatRaidEntry = allowRepeatRaidEntry;
 
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {

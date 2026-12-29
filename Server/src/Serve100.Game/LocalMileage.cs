@@ -25,13 +25,15 @@ public static class LocalMileageRules
         if(amount<=0||wallet.Balance>int.MaxValue-amount)throw new InvalidDataException("Mileage item credit exceeds the wallet range");
         return wallet with {Balance=wallet.Balance+amount};
     }
-    public static LocalMileageWallet AddPurchase(LocalMileageWallet wallet,uint award,uint limit)
+    public static LocalMileageWallet AddPurchase(LocalMileageWallet wallet,uint award,uint? limit)
     {
         Validate(wallet);
         if(limit is 0 or >int.MaxValue)throw new InvalidDataException("Mileage purchase-source cap is invalid");
-        long credit=Math.Min(award,Math.Max(0,(long)limit-wallet.ByCashshop));
+        long credit=limit is uint cap?Math.Min(award,Math.Max(0L,(long)cap-wallet.ByCashshop)):award;
         if(credit>int.MaxValue-wallet.Balance)throw new InvalidDataException("Purchase mileage credit exceeds the wallet range");
-        return wallet with {Balance=wallet.Balance+(int)credit,ByCashshop=wallet.ByCashshop+(int)credit};
+        // 累计来源仅做统计。到达存档和协议的整数上限后仍按实际金额增加可用余额。
+        int total=(int)Math.Min(int.MaxValue,wallet.ByCashshop+credit);
+        return wallet with {Balance=wallet.Balance+(int)credit,ByCashshop=total};
     }
     public static LocalMileageWallet Spend(LocalMileageWallet wallet,uint amount)
     {

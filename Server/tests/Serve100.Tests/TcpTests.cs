@@ -28,6 +28,7 @@ internal static class TcpTests
         yield return ("Received frame batch preserved while dispatch queue is backpressured",BatchClose);
         yield return ("Real TCP compressed frame diagnostics retain complete independent plaintext and decode errors",CompressedDiagnostics);
         yield return ("Real TCP channel diagnostics use handshake owner and preserve unavailable state",ChannelDiagnostics);
+        yield return ("Aborted channel accept keeps the listener accepting the next client",AcceptResetKeepsListener);
     }
     private static ServerOptions Options()=>new(){ChannelPort=0,GamePort=0,ReceiveQueueCapacity=1,SendQueueCapacity=1,SessionQueueCapacity=1};
     private static TcpServer Server(IDiagnosticSink sink,RouteRegistry? routes=null,Func<GameSession>? factory=null)=>
@@ -79,6 +80,19 @@ internal static class TcpTests
         Check.True(party.Players[1].Session.Snapshot.Active);
         await Write(client,PacketCodec.EncodeGame(PacketDirection.ClientToServer,1,key.Opcode,3,[1]));
         await Check.Eventually(()=>sink.Count("RejectedProtocol")==1&&sink.Count("Disconnected")==1);
+    }
+    private static async Task AcceptResetKeepsListener()
+    {
+        var sink=new MemorySink();await using var server=Server(sink);await server.StartAsync();
+        for(int i=0;i<32;i++)
+        {
+            using var probe=new Socket(AddressFamily.InterNetwork,SocketType.Stream,ProtocolType.Tcp);
+            probe.LingerState=new LingerOption(true,0);
+            await probe.ConnectAsync(IPAddress.Loopback,server.ChannelPort);
+        }
+        using var channel=await Client(server.ChannelPort);
+        await Write(channel,PacketCodec.EncodeChannel(PacketDirection.ClientToServer,9,[]));
+        await Check.Eventually(()=>sink.Count("PENDING")>=1);
     }
     private static async Task Replay()
     {
@@ -154,15 +168,19 @@ internal static class TcpTests
             try {await monitor;}catch(OperationCanceledException) when(timeout.IsCancellationRequested) { }
         }
     }
-    private static async Task ConcurrentTraffic()
+    private static Task ConcurrentTraffic()=>MeasureTraffic(4,192,TimeSpan.FromSeconds(10));
+
+    internal static async Task MeasureTraffic(int peerCount,int requestsPerPeer,TimeSpan limit)
     {
-        const int peerCount=4,requestsPerPeer=192;
         byte[] request=ProtocolTests.Sample("retry_pcap0854_C2S_op37.bin"),reply=ProtocolTests.Sample("retry_pcap0856_S2C_op37.bin");
         byte[] requests=Enumerable.Range(0,requestsPerPeer).SelectMany(_=>request).ToArray();
         byte[] expected=Enumerable.Range(0,requestsPerPeer).SelectMany(_=>reply).ToArray();
         var key=new RouteKey(TransportKind.Game,PacketDirection.ClientToServer,1,37);var sink=new MemorySink();
-        await using var server=Server(sink,new RouteRegistry([new(key,new SyntheticReplyHandler())]));await server.StartAsync();
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));var clients=new List<Socket>();
+        var options=Options();
+        options.MaximumConnections=Math.Max(options.MaximumConnections,peerCount);
+        await using var server=new TcpServer(options,new RouteRegistry([new(key,new SyntheticReplyHandler())]),sink,NullLogger.Instance);
+        await server.StartAsync();
+        using var timeout=new CancellationTokenSource(limit);var clients=new List<Socket>();
         try
         {
             for(int index=0;index<peerCount;index++)clients.Add(await Client(server.GamePort,timeout.Token));

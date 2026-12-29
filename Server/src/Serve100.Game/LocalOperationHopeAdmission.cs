@@ -36,7 +36,8 @@ public static class LocalOperationHopeAdmission
 
     internal static bool OrdinaryPartyDefinition(LocalDungeonDefinition definition,int members)
         =>members>=2&&members<=LocalPartyDungeonEntryRules.MaximumMembers(definition)&&definition.MaximumPartyMembers>=members
-        &&OrdinaryDungeonDefinition(definition,allowHellCapable:OrdinaryRouteWithHellFlag(definition));
+        &&(definition is {IsTrainingRoom:true,HellDungeon:false}
+            ||OrdinaryDungeonDefinition(definition,allowHellCapable:OrdinaryRouteWithHellFlag(definition)));
 
     // [hell dungeon] also marks whole DGN files that have ordinary routes.
     // Only admit verified routes, never a new abyss mode based on its party size alone.
@@ -49,7 +50,13 @@ public static class LocalOperationHopeAdmission
             or 291100268 or 291100293 or 291100308 or 291100309 or 291100317 or 291100319 // 哈林
             or >=100003295 and <=100003297                          // 风暴逆鳞（普通）三个难度
             or >=100003306 and <=100003311                          // 神界普通地下城
-            ||LocalFarmingDungeonRules.OrdinaryIds.Contains(definition.Id));
+            ||LocalFarmingDungeonRules.OrdinaryIds.Contains(definition.Id)
+            // 均衡仲裁者只接入完整的两阶段天平路线，剧情迷宫和缺少掉落柱的资源不走普通组队。
+            ||definition is {Id:LocalDungeonCombatRules.ArbitratorDungeonId,MaterialEntryCost:not null}
+                &&!definition.Rooms.IsDefaultOrEmpty&&definition.Rooms.Any(room=>
+                    room.X==definition.BossX&&room.Y==definition.BossY
+                    &&room.Monsters.Any(m=>m is {HellPhase:1,BlocksRoom:true,Dummy:false})
+                    &&room.Monsters.Any(m=>m.BlocksRoom&&LocalDungeonCombatRules.IsArbitratorDropDummy(definition,m))));
 
     internal static bool OrdinaryDungeonDefinition(LocalDungeonDefinition definition,bool allowHellCapable=false)
         =>definition.UsesOrdinaryRewards

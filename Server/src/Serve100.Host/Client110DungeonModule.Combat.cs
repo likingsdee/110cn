@@ -212,6 +212,16 @@ public static partial class Client110DungeonModule
             or LocalDungeonCombatRules.GaeBolgF4DungeonId
             or Client110AdvancedClearCards.MeisterPhase1DungeonId;
 
+    private static bool ClearedQuestElevator(LocalDungeonState run, ushort actor)
+    {
+        if (run.Definition?.Id != 53 || run.Scene is not { MapId: 76384 } room)
+            return false;
+        int index = actor - LocalDungeonNavigation.SceneActorBase(run);
+        return (uint)index < (uint)room.Monsters.Length
+            && room.Monsters[index] is { Code: 56716, SpecialPassiveObjectIndex: 0 }
+            && run.DeadActors.Contains(actor) && LocalDungeonCombatRules.RoomCleared(run, room);
+    }
+
     // Projection only. C39 and the later C117 have different route contexts,
     // but share one ordered session. Never carry a send across a reconnect.
     private sealed record CombatClearNotice(Guid RunId, long Epoch, ushort Character, uint? Dungeon);
@@ -264,6 +274,8 @@ public static partial class Client110DungeonModule
         if (outcome.Result == LocalDungeonCombatStatus.Accepted)
         {
             var character = outcome.Account.Selected!;
+            if (ClearedQuestElevator(outcome.Run, outcome.Actor))
+                notices.Add((Client110DungeonPackets.VillageElevatorNoticeOpcode, Client110DungeonPackets.VillageElevatorN254(1)));
             if (!suppressWatcherNotice && outcome.Run.Definition?.Watcher is not null)
                 notices.Add((LocalWatcherPackets.SyncGaugeOpcode110, LocalWatcherPackets.SyncGauge([new(character.Id, LocalWatcherGaugeRules.Read(character.Gameplay))])));
             bool sendGrowth = !suppressGrowthNotice && (outcome.LeveledUp || outcome.ExperienceAward > 0);
@@ -302,6 +314,17 @@ public static partial class Client110DungeonModule
                         Client110AdvancedDungeonPackets.N2441ArbitratorGauge(
                             checked((uint)LocalArbitratorGaugeRules.Read(character.Gameplay)))));
                 }
+                if (outcome.Run.Definition is { MistAnomalyActive: false } mistClearDef
+                    && LocalMistHellpartyRules.IsMistDungeon(mistClearDef.Id)
+                    && !string.IsNullOrWhiteSpace(outcome.Account.Account))
+                {
+                    int partySize = Math.Max(1, outcome.Run.PartyCombatMembers.Length);
+                    var afterMist = await LocalMistHellpartyRules.AdvanceAccountOnClearAsync(
+                        AdvancedDungeonStore, outcome.Account.Account, DateTimeOffset.UtcNow, partySize, token);
+                    notices.Add((Client110AdvancedDungeonPackets.MistHellpartyValueNoticeOpcode,
+                        Client110AdvancedDungeonPackets.N2427MistHellpartyValue(
+                            checked((uint)afterMist.Gauge), afterMist.UsedRewards)));
+                }
             }
         }
 
@@ -311,6 +334,17 @@ public static partial class Client110DungeonModule
             if (outcome.Result == LocalDungeonCombatStatus.Replay && quests is not null)
                 notices.Add((Client110QuestPackets.ActiveQuestsOpcode,
                     BuildActiveQuestsN561(outcome.Account.Selected!, itemAssets, quests, inDungeon: true)));
+        }
+
+        if (outcome.Result == LocalDungeonCombatStatus.Accepted && outcome.SuddenMissionReward is { } suddenReward)
+        {
+            if (suddenReward.DeliveredToInventory && !outcome.QuestItemsChanged && outcome.Assets is { } smAssets)
+                notices.Add((13, BuildBagN13(smAssets)));
+            notices.Add((Client110DungeonPackets.SuddenDungeonMissionResultOpcode,
+                Client110DungeonPackets.SuddenDungeonMissionResultN2175(
+                    isSuccess: true,
+                    deliveredToInventory: suddenReward.DeliveredToInventory,
+                    suddenReward.Items.Select(r => (r.ItemId, r.Count)).ToArray())));
         }
 
         var frames = notices
@@ -323,6 +357,12 @@ public static partial class Client110DungeonModule
                 CombatClearNotices.AddOrUpdate(context.Session, new(outcome.Run.RunId, outcome.Run.Epoch,
                     outcome.Run.CharacterId, outcome.Run.Definition?.Id));
         }
+
+        if (outcome.Run.Definition?.Id == 53 && outcome.Run.Scene is { MapId: 16408 or 76384 } elevator)
+            await context.RecordResultAsync("Client110VillageElevatorCombat", JsonSerializer.Serialize(new
+            {
+                elevator.MapId, outcome.Actor, outcome.Result, outcome.Run.VillageElevator
+            }));
 
         // The last break may unlock earlier reservations without adding any new drop.
         if (outcome.Result == LocalDungeonCombatStatus.Accepted
@@ -382,6 +422,25 @@ public static partial class Client110DungeonModule
             await ProjectAbaddonMail110Async(outcome.Account, abaddonMailId, context, sequence, token);
             if (outcome.Assets is { } abaddonFloorAssets)
                 await SendNoticeAsync(context, 13, sequence, BuildBagN13(abaddonFloorAssets), token);
+        }
+
+        if (outcome.Result == LocalDungeonCombatStatus.Accepted
+            && outcome.SuddenMissionReward is { DeliveredToInventory: false, MailId: not 0 })
+        {
+            try
+            {
+                var alarmEffect = await context.Session.SubmitAsync(new LocalMailAlarmCommand(), token);
+                if (alarmEffect.Outcome is LocalMailAlarmOutcome { Plan: { } plan })
+                {
+                    if (plan.Count is { } count)
+                        await SendNoticeAsync(context, 99, sequence, LocalMailPackets.AlarmCount(count), token);
+                    await context.Session.SubmitAsync(new LocalMailAlarmSentCommand(plan), token);
+                }
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal test harness without LocalMailboxPresentationExecutor.
+            }
         }
 
         if (drainPending && context.Session.Snapshot.Get<LocalDungeonState>() is { } queued && queued.RunId == outcome.Run.RunId)
@@ -490,7 +549,9 @@ public static partial class Client110DungeonModule
         if (run is null || room is null || account?.Selected is not { } character
             || snapshot.Get<LocalDungeonPendingConfirmationState>()?.Current(account, run) == true
             || quests is not null && LocalQuestsRules.HasPendingRoomObjective(character, quests, run, room)
-            || LocalDungeonSettlementRules.ScriptedSettlementActor(run) is not { } target)
+            || LocalDungeonSettlementRules.ScriptedSettlementActor(run) is not { } target
+            || LocalDungeonCombatRules.MixedStoryTerminalActor(run,room)==target
+                && snapshot.Get<LocalAssetsSnapshot>()?.Receipts.ContainsKey(LocalDungeonSettlementRules.EntryKey(run))==true)
         {
             return;
         }
@@ -861,9 +922,16 @@ public static partial class Client110DungeonModule
                 pickerSlot)));
         }
 
+        // Wisdom weekly stones share inventory 45 with Weiyang fragments. Replay
+        // must also refresh an empty inventory after the original grant was spent.
+        if (drop.Reward.Template is { AccountCommonInventory: true })
+        {
+            outbound.Add((0, 13, Client110FestivalItemsModule.CommonInventoryPacket188(assets)));
+            return outbound;
+        }
+
         bool isWeiyangDrop = drop.Reward.Weiyang is not null
-            || drop.Reward.Template is { Kind: LocalItemKind.WeiyangOdd or LocalItemKind.WeiyangCompass }
-            || (drop.Reward.Template is { } maybeFragment && LocalWeiyangGroundRewards.IsFragment(maybeFragment));
+            || drop.Reward.Template is { Kind: LocalItemKind.WeiyangOdd or LocalItemKind.WeiyangCompass };
 
         if (ordinaryDelta)
         {
@@ -916,16 +984,6 @@ public static partial class Client110DungeonModule
             }
         }
 
-        if (drop.Reward.Template is { } fragment && LocalWeiyangGroundRewards.IsFragment(fragment))
-        {
-            var commonViews = LocalItemRules.All(assets)
-                .Where(row => row.Location == LocalItemRules.CommonInventoryLocation)
-                .OrderBy(row => row.Slot)
-                .Select(LocalAssetsModule.ItemView)
-                .ToArray();
-            outbound.Add((0, 13, Client110FestivalItemsPackets.CommonInventory45_188(commonViews)));
-        }
-
         if (!ordinaryDelta && !isWeiyangDrop && (outcome.Result != LocalDungeonPickupStatus.Accepted || !drop.Reward.IsGold))
             outbound.Add((0, 13, BuildBagN13(assets)));
 
@@ -936,11 +994,12 @@ public static partial class Client110DungeonModule
     // 4. Player Death, Coin Revival & Dungeon/Selector Return (C40/C41/C42/C132)
     // -------------------------------------------------------------------------
 
-    private sealed class RevivalHandler : IFrameHandler
+    private sealed class RevivalHandler(ILocalTownRoutes? towns = null) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             SessionCommand command;
+            bool releaseGiveUpLock = false;
             switch (packet.Opcode)
             {
                 case 40:
@@ -968,6 +1027,9 @@ public static partial class Client110DungeonModule
                     }
                     if (context.Session.Snapshot.Get<LocalDungeonState>() is { Phase: LocalDungeonPhase.Loading })
                         await context.Session.SubmitAsync(new LocalDungeonLoadedCommand { NativeRequestIsNew = context.NativeRequestIsNew }, token);
+                    releaseGiveUpLock = context.Session.Snapshot.Get<LocalDungeonState>() is
+                        { Phase: LocalDungeonPhase.Ready or LocalDungeonPhase.Loading, DungeonCleared: false, RunId: var giveUpRun }
+                        && giveUpRun != Guid.Empty;
                     command = new LocalDungeonReturnCommand();
                     break;
                 case 132:
@@ -982,7 +1044,9 @@ public static partial class Client110DungeonModule
             var effect = await context.Session.SubmitAsync(command, token);
             var outcome = effect.Outcome as LocalRevivalOutcome
                 ?? throw new ProtocolException("110CN revival owner returned an unexpected result");
-            await ProjectRevivalAsync(outcome, context, packet.Sequence, packet.Opcode, token, beforeAssets);
+            await ProjectRevivalAsync(outcome, context, packet.Sequence, packet.Opcode, token, beforeAssets, towns);
+            if (releaseGiveUpLock && outcome.Result == LocalRevivalStatus.Returned)
+                await SendReplyAsync(context, 42, packet.Sequence, LocalRevivalPackets.GiveUpPenaltyApplied(), token);
             if (packet.Opcode == 42 && outcome.Result == LocalRevivalStatus.Returned)
                 await ProjectSpecialRewards110Async(context, packet.Sequence, token);
             return new("LocalRevival" + outcome.Result, outcome.Reason);
@@ -995,7 +1059,8 @@ public static partial class Client110DungeonModule
         ushort sequence,
         ushort opcode,
         CancellationToken token,
-        LocalAssetsSnapshot? beforeAssets = null)
+        LocalAssetsSnapshot? beforeAssets = null,
+        ILocalTownRoutes? towns = null)
     {
         await context.RecordResultAsync("Client110Revival" + outcome.Result,
             $"run={outcome.Run.RunId}; cycle={outcome.Run.DeathCycle}; reason={outcome.Reason}");
@@ -1058,7 +1123,7 @@ public static partial class Client110DungeonModule
                 if (opcode == 41)
                     await SendReplyAsync(context, 41, sequence, Client110DungeonPackets.ReviveRejected(), token);
 
-                var actor = ResolveReturnedActor(character, context);
+                var actor = ResolveReturnedActor(character, context, opcode, towns);
                 await SendNoticeAsync(context, 23, sequence, Client110EntryPackets.Area(actor), token);
                 await SendNoticeAsync(context, 24, sequence, Client110EntryPackets.Town(actor), token);
                 if (outcome.Assets is { } returnedAssets)
@@ -1068,7 +1133,11 @@ public static partial class Client110DungeonModule
         }
     }
 
-    private static LocalCharacterView ResolveReturnedActor(LocalCharacter character, RouteContext context)
+    private static LocalCharacterView ResolveReturnedActor(
+        LocalCharacter character,
+        RouteContext context,
+        ushort opcode = 0,
+        ILocalTownRoutes? towns = null)
     {
         var actor = LocalEntryModule.View(character);
         if (context.Session.Snapshot.Get<LocalChannelState>() is { Position: { } point } channel
@@ -1086,6 +1155,28 @@ public static partial class Client110DungeonModule
                 Direction = point.Direction,
                 AreaState = 0
             };
+        }
+        else if (opcode == 132 && towns is not null)
+        {
+            // 110CN 选图取消(C132)回普通城镇时，若下发门外陈旧坐标（走步期间 SkipTransientPersistence 未落盘），
+            // 客户端 N24 (0x3ffd900 -> 0x58b3170) 会将防重入守卫 [CNTown+0x338] 置为 NULL，
+            // 首帧残留移动状态将角色推入副本门后立即命中 0x58a7f8e 二次触发 C15 重开选图界面。
+            // 将 N23/N24 落点锚定至副本门(-1/-1)与可行走区交集内，使 0x58b3170 正确初始化防重入守卫。
+            var reference = character;
+            if (context.Session.Snapshot.Get<LocalAccountSnapshot>() is { } account
+                && context.Session.Snapshot.Get<LocalTownLivePosition>() is { } livePos
+                && livePos.Matches(account, character))
+            {
+                reference = character with { X = livePos.X, Y = livePos.Y };
+            }
+            if (towns.DungeonGateReturnPoint(reference) is { } gatePoint)
+            {
+                actor = actor with
+                {
+                    X = gatePoint.X,
+                    Y = gatePoint.Y
+                };
+            }
         }
         return actor;
     }

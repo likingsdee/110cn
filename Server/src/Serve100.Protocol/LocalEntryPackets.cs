@@ -61,6 +61,7 @@ public sealed record LocalCharacterView(ushort Id, string Name, byte Job, byte L
     public IReadOnlyList<LocalActorSkillView> Skills { get; init; } = [];
     public IReadOnlyList<LocalActorSkillView>? SecondSkills {get;init;}
     public byte SkillStyle {get;init;}=255;
+    public (byte First, byte Second) AttackTypes {get;init;}
     public ushort BuffSkill {get;init;}
     public byte EquipmentSlotMask { get; init; }
     public bool RenamePending {get;init;}
@@ -81,6 +82,10 @@ public sealed record LocalCharacterView(ushort Id, string Name, byte Job, byte L
     public ulong MasteryExperience {get;init;}
     public uint Fame {get;init;}
     public uint PartyFrameId {get;init;}
+    public uint PartyRequestFrameId {get;init;}
+    public uint CharacterInfoBgId {get;init;}
+    public uint PartyListFrameId {get;init;}
+    public uint CloneTitleId {get;init;}
     public uint WeaponSkinId {get;init;}
     public LocalEquipmentSpecificityView? EquipmentSpecificity {get;init;}
     // Native 110CN N2 Mode 1/3 8B pocket counts (0x143fca5c4 -> 0x1448a5600 -> CUser+0x11b48):
@@ -88,6 +93,12 @@ public sealed record LocalCharacterView(ushort Id, string Name, byte Job, byte L
     public uint PocketGold {get;init;}
     public ushort PocketAvatarCount {get;init;}
     public ushort PocketCreatureCount {get;init;}
+    // Native 110CN N2 Mode 0 (0x4306826 -> userInfo+0x400):
+    // BlackDiamond=true renders #FADC64 yellow name + diamond badge (pcroompremiumreward.img frame 3).
+    public bool BlackDiamond {get;init;}
+    // Native 110CN N2 Mode 1 (+0x12, 0x4305a98) / Mode 3 (+0x0a, 0x43088d3) -> 0x14489dab0 (CUser+0x119b1):
+    // Crystal contract selection (0=Black/Dark, 1=White/Light, 2=Red/Fire, 3=Blue/Ice, 4=Clear, 5=Gold, 0xFF=inactive).
+    public byte CrystalContractSelection {get;init;}=byte.MaxValue;
 }
 public sealed record LocalEquipmentSpecificityView(
     uint TotalOptionLevel,

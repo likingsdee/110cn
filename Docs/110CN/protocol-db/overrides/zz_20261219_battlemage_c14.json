@@ -1,0 +1,226 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4858130",
+      "name": "actor_resolve_skill_by_active_page",
+      "class_or_module": "角色 / 技能对象",
+      "summary_cn": "虚表 +0x1ec0。职业取 +0x5720。已核对职业非 0x11 的分支，技能编号上限 511，+0xee48 页号达 2 时返回空。页首为角色 +0x8e48，页步长 0x3000，槽位步长 24。通过 0x45663a0 读取已有对象。缺失时取模板并尝试分配 0x1c38 字节，然后调用 0x4a0fc70 和 0x4a333e0。应先用 +0x1e00 确认已学。",
+      "key_offsets": "0x4858155 8bb920570000，0x4858164 81feff010000，0x4858170 48638148ee0000，0x4858184 48c1e10c，0x485819c 488d0cc1，0x48581a0 4881c1488e0000，0x48581a7 e8f4e1d0ff，0x48581bc e8ef0d1d00，0x48581ca b9381c0000，0x48581f4 e8777a1b00，0x4858214 e8c7b11d00。0x4858170 48638148ee0000，0x4858198 488d0476488d0cc1，0x48581a0 4881c1488e0000",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x45663a0",
+      "name": "skill_slot_get_valid_object",
+      "class_or_module": "技能 / 槽位",
+      "summary_cn": "槽位 +8 指向的结构存在且其 +8 非零，槽位 +0x10 非空时取其值减 16 返回，否则返回空。",
+      "key_offsets": "0x45663a0 488b4108，0x45663ab 395008，0x45663b0 488b4910，0x45663b7 488d41f0，0x45663bb 480f44c2。0x45663ab 395008，0x45663b7 488d41f0",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a25910",
+      "name": "skill_find_linked_parent_if_member",
+      "class_or_module": "技能 / 关联",
+      "summary_cn": "检查技能 +0x78 的控制块和 +0x80 引用。引用值的 +0x1598、+0x15a0 是整数表的首尾指针，只有在其中找到当前技能 +0xa8 才返回引用值减 0x10。按返回对象计算，该表首尾位于 +0x15a8、+0x15b0。",
+      "key_offsets": "0x4a25944 480598150000，0x4a2596d 418b88a8000000，0x4a2598e 488d41f0",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a31d40",
+      "name": "skill_apply_availability_flag",
+      "class_or_module": "技能 / 可用性",
+      "summary_cn": "DL 传入可用标记。常规分支在 0x4a31ff5 调 0x4a2b280 比较当前值，改变且未受限制时将新值写入技能 +0x1a50。该值与计时字段 +0x1a70、+0x1a74 分开。女法师普通发射调用点为 0x4f80632。",
+      "key_offsets": "0x4a31d6a 440fb6ea，0x4a32003 4589af501a0000，0x4f80632 e80917abff",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a20f90",
+      "name": "skill_get_job_id_1b00",
+      "class_or_module": "技能 / 职业索引",
+      "summary_cn": "返回技能对象 +0x1b00 的 32 位职业字段。0x4ab74b4 调用后与另一个上下文字段组合求值。该值不能用来判断技能号。",
+      "key_offsets": "0x4a20f90 8b81001b0000c3。0x4a20f90 8b81001b0000c3，0x4ab74b4 e8d79af6ff",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x56c91c0",
+      "name": "motion_read_integer_350",
+      "class_or_module": "动作 / 计时",
+      "summary_cn": "空指针返回 0，非空读取 +0x350 的 32 位整数。状态 57 的帧回调在入口读角色 +0x188 的这个值，阶段 0 另查动作完成位。",
+      "key_offsets": "0x56c91c0 4885c9750333c0c38b8150030000c3，0x4f8bb99 488b8988010000e81bd673008b8ef829010085c9。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a25600",
+      "name": "skill_read_base_cooldown_by_growth_and_reference",
+      "class_or_module": "技能 / 基础冷却",
+      "summary_cn": "RCX 为技能，RDX 为角色，R8B 选择次级列。角色为空返回 0。角色虚表 +0x1c60 返回值的 +0xC 为转职，每列步长 32，调用 0x4a216f0 后按 +0xa50 和 +0xa58 的长度限制等级。普通列为空时从其余列选择首级。R14D 先取 +0xa50，次级取 +0xb10。全局标记和角色虚表 +0x90 同时为 1 时取 +0x690，角色 +0xff0d 为 1 再取 +0x990。技能 +0xedc 非 -1、角色虚表 +0x1e00 返回正等级且 +0xca0 到 +0xca8 的引用列覆盖当前等级时才替换 R14D。结果小于 1 时可按 +0x1148 取 0x4a21880 数值。返回毫秒，尚未应用 0x4a1c080 的后续修正。",
+      "key_offsets": "0x4a2563d ff90601c0000，0x4a25651 e89ac0ffff，0x4a25664 488bac18580a0000，0x4a2574a 488b8c1e500a0000，0x4a2576a 448b34b9，0x4a25773 488b8c1e100b0000，0x4a2579e e8ddecc6fc，0x4a257ad ff9090000000，0x4a257b7 488b8c1e90060000，0x4a257de e81d16e4ff，0x4a257e7 488b8c1e90090000，0x4a2580b 8b93dc0e0000，0x4a2581c ff90001e0000，0x4a25826 488b941ea00c0000，0x4a2582e 488b8c1ea80c0000，0x4a25843 7209，0x4a2584a 448b34ba，0x4a25854 8b9348110000，0x4a25897 e8e4bfffff，0x4a258a6 418bc6",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a2d9e0",
+      "name": "skill_initialize_reference_cooldown_columns",
+      "class_or_module": "技能 / 运行时数据",
+      "summary_cn": "技能实例 +0x1b00、+0xa8 分别写入职业和技能索引。来源结构 +0xa40 非 -1 时复制到 +0xedc。+0xa45 参与引用冷却列选择，目标为 +0xc98 加转职乘 32，首尾指针为 +0xca0 和 +0xca8。无专用值的一条路径使用来源 +0xa88、+0xa8c 端点调用 0x5a23470 插值。",
+      "key_offsets": "0x4a2da7a 4189b7001b0000，0x4a2dbe0 418987a8000000，0x4a2e885 418b86400a0000，0x4a2e88f 0f84b5050000，0x4a2e895 418987dc0e0000，0x4a2e943 4180be450a000000，0x4a2e9a9 498d8f980c0000，0x4a2eb9c e8cf48ff00，0x4a2ebea 418b968c0a0000，0x4a2ebf1 418b8e880a0000，0x4a2ebf8 e87348ff00，0x4a2ec1b 8902",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a31080",
+      "name": "skill_read_base_and_adjusted_cooldowns",
+      "class_or_module": "技能 / 运行中冷却",
+      "summary_cn": "角色非空且 R8D 非零时，先按 R9B 取基础列，再单独调用 0x4a1c080 读修正值。继续读取技能 +0x1a70、+0x1a74、+0x1a88、+0x1be8、+0x1bec 和 +0x1b58。部分路径调用 0x4a321c0。未据此确定具体界面用途。",
+      "key_offsets": "0x4a310c1 e83a45ffff，0x4a310db e8a0affeff，0x4a310e0 448baf701a0000，0x4a310ea 0f2f87ec1b0000，0x4a310f1 8bb7741a0000，0x4a310fa 8baf881a0000，0x4a31100 8b9fe81b0000，0x4a31138 8b8f581b0000，0x4a311af e80c100000",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x5a23470",
+      "name": "interpolate_integer_level_endpoints",
+      "class_or_module": "数值 / 等级插值",
+      "summary_cn": "ECX 和 EDX 是首末值，R8D 和 R9D 是当前及末尾的零基索引。先比较末尾，再比较零。中间等级按单精度线性插值并截断为整数返回。0x4a2ebf8 用于生成技能引用冷却列。",
+      "key_offsets": "0x5a23470 660f6ed2660f6ed90f5bd20f5bdb453bc1，0x5a2348d f30f5cd366410f6ec00f5bc066410f6ec9f30f59d00f5bc9f30f5ed1f30f58d3",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x484d3b0",
+      "name": "actor_get_job_and_growth_block",
+      "class_or_module": "角色 / 职业信息",
+      "summary_cn": "虚表 +0x1c60 返回角色 +0x5720 的地址，0x4a2564d 读取该地址 +0xc 的转职编号。",
+      "key_offsets": "0x484d3b0 488d8120570000c3，0x4a2564d 4863700c",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4866e00",
+      "name": "actor_get_mode_flag_ff0d",
+      "class_or_module": "角色 / 冷却列选择",
+      "summary_cn": "取角色 +0xff0d 的字节。0x4a257de 结果等于 1 时读取技能 +0x990 所在列。",
+      "key_offsets": "0x4866e00 0fb6810dff0000c3，0x4a257de e81d16e4ff",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x1694480",
+      "name": "mode_get_flag_78_for_skill_columns",
+      "class_or_module": "模式 / 冷却列选择",
+      "summary_cn": "取 RCX +0x78 的字节。0x4a25797 加载 0xb47b0f8 指针后调用。返回 1 时继续检查角色虚表 +0x90。",
+      "key_offsets": "0x1694480 0fb64178c3，0x4a25797 488b0d5a59a506，0x4a2579e e8ddecc6fc",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a291e0",
+      "name": "skill_lookup_by_catalogue_and_id",
+      "class_or_module": "技能 / 索引",
+      "summary_cn": "用技能 +0x1b00 取得目录，再用技能 +0xa8 和标记 1 取记录。",
+      "key_offsets": "0x4a291e9 8b89001b0000，0x4a291ef e8dc6cbcff，0x4a291f9 8b93a8000000，0x4a29205 e85616f100",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a28fb0",
+      "name": "skill_get_template_by_job_index",
+      "class_or_module": "技能 / 模板",
+      "summary_cn": "接收 ECX 职业和 EDX 技能编号。排除职业 -1、-2 及技能编号无符号大于 511 的输入。0x48581bc 和 0x4858209 用于建立角色技能实例。",
+      "key_offsets": "0x4a28fcf 4863ea，0x4a28fd4 83f9ff，0x4a28fe0 83fbfe，0x4a28fe9 81fdff010000，0x48581bc e8ef0d1d00，0x4858209 e8a20d1d00",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a333e0",
+      "name": "skill_copy_template_data_from_a8",
+      "class_or_module": "技能 / 模板",
+      "summary_cn": "0x4858214 调用，RCX 为新实例，RDX 为来源实例。对两者 +0xa8 调用 0x4a12010。",
+      "key_offsets": "0x4858214 e8c7b11d00，0x4a33407 4881c2a8000000，0x4a3340e 4881c1a8000000，0x4a33415 e8f6ebfdff",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_c14_chaser_rearm",
+      "domain": "skill",
+      "title": "C14 仅在超级炫纹实际发射后隔离同步写入普通发射的长冷却",
+      "sequence_summary": "C13 普通发射在 0x4f805c4 起检查 +0x130e0、+0x130d8、角色时钟、0x4f69830 自有可用球与目标 +0xd90，再将结果传给 0x4a31d40。普通键和 320 都提交 39，记录写点 0x4f80790 c7851804000027000000 与 0x4f80814 c785a803000027000000。超级发射后 0x4f81947 41838fe0300100ff 令窗口过期，0x4f81951 498987d8300100 清除目标。0x4a33980 调 0x4a321c0 初始化本技能计时，还能读取 +0xf30、+0xf38 的技能号列表，经角色 +0x1ec0 查找另一技能后于 0x4a33b8c e82fe6ffff 传递计时。C13 39 的副本基础冷却为 500 毫秒，123 为 8000 毫秒，320 仅有工具预览值。 C14 在 0x4f8189c 的原始 ba7b000000 之前保存 39 的主计时，保留 0x4f818ba 的审批调用与返回位置。只有 0x4f81947 实际发射后才激活。在下一次 0x4f805bf 原始 4885c07473 所在的非空普通技能刷新时，若对象不变，原时长在 0 到 500 毫秒之间，新时长大于 500 且与超级相同，两个结束时间相差不超过 16 毫秒，则恢复 +0x1a70、+0x1a74、+0x1a88、+0x1b58、+0x1be4、+0x1be8。继续原窗口、持球、目标及冷却校验。",
+      "pitfalls": "测试员补充确认新命中有球仍被锁。以 123 的 +0xf30 表显式关联 39 可在 C13 复现此症状，实机传播来源和写入时机未直接观测。C14 离线仿真仅验证同步传播假设，不能覆盖服务器或后续帧异步写入。两入口回放均保持同窗互斥。先普通、隔 100 毫秒新命中后使用超级，再次命中时普通 499 毫秒仍受限，500 毫秒恢复，123 自身冷却未缩短。不得强行放开同窗或抹除普通原有冷却。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4858130",
+        "0x45663a0",
+        "0x4a25910",
+        "0x4a31d40",
+        "0x4a321c0",
+        "0x4a33980",
+        "0x4a2c290",
+        "0x4a1c790",
+        "0x4f69830",
+        "0x4f80596",
+        "0x4f80790",
+        "0x4f80814",
+        "0x4f81947",
+        "0x4f8189c",
+        "0x4f818ba",
+        "0x4f805bf",
+        "0xde17000"
+      ],
+      "verified_source": "本地 C13 Lab/BattleMage-C13/pvf/DNF.exe SHA256 ca7b5bf40621732c25942655229f94009da0f6164f8e42fb03a0ba3419992566，ImageBase 0x140000000，Capstone x64，Script.pvf SHA256 8996535c323e12d2efb6298b69a9d703efc2c2ee0b7f2ed0c51223b0b628cfea。Plugins/BattleMage110/test_battle_fourteen_chaser.py 离线指令回放。 C14 独立差分见 Plugins/BattleMage110/battle_fourteen_chaser.asm。关联表、其他审批条件和场景仍以本地夹具模拟。"
+    },
+    {
+      "flow_id": "client110_battlemage_c14_skill112_forward_input",
+      "domain": "skill",
+      "title": "煌龙天临从起手到首次请求终结之间接受一次前方向输入",
+      "sequence_summary": "0x4f50808 488d0561b3030048894424304489642438c785a008000039000000 登记状态 57 回调 0x4f8bb70。阶段 0 经本机检查后，0x4f8bbc7 488b8e88010000e8fdd9730084c00f8477040000 读取动作 +0x450 的位 3。原分支未完成时跳到 0x4f8c052 退出，完成时向状态向量提交阶段 3（C13 的 0x4f8bc06 c7456703000000 和 0x4f8bc17 c70203000000）。C13 只在起手比较一次水平输入，C14 记录首次未按前方向的本机角色与运动控制器。阶段 0 未结束时允许首次补按触发同一速度和制动，之后不再采样，结束或中断清除。",
+      "pitfalls": "窗口随实际起手动作结束，未另设毫秒阈值。按键命中后在移动调用之前清除标记，避免碰墙清速后再次前冲。角色和控制器标记仅用于比对，不反向读取。离线回放覆盖状态更新的分支，真实调用频率、位移与联机仍需实测。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4f4e0e0",
+        "0x4f8bb70",
+        "0x56c91c0",
+        "0x56c95d0",
+        "0x4fa6b60",
+        "0x4f6dbf0",
+        "0x47dc0c0",
+        "0x47fb620"
+      ],
+      "verified_source": "110CN 47.0.16.0 C13 本地参考 SHA-256 ca7b5bf40621732c25942655229f94009da0f6164f8e42fb03a0ba3419992566，ImageBase 0x140000000。Capstone 5.0.7 x86-64 定向核验。Tool/Private110/test_battle_fourteen_dash.py 在 Unicorn 上执行原帧回调、计时位读取和运动调用，模拟按键、角色和物理环境。"
+    },
+    {
+      "flow_id": "client110_battlemage_c14_416_cooldown",
+      "domain": "skill",
+      "title": "实战型替身草人只在基础冷却读数扣除一次五秒",
+      "sequence_summary": "C13 技能 3 配有引用 416 的 25000 至 6000 毫秒列。0x4a2580b 8b93dc0e0000 读取引用编号。缺编号或引用列过短时 0x4a25600 会保留 30000 至 11000 毫秒列。C14 测试差分仅在技能目录和索引均为 3、角色职业转职均为 3，常规列满足原表形状且读数匹配时接管这一处选择。复用 C13 0xde12000 判断 416 等级和对象，已学扣 5000 毫秒，未学保留原读数。两者均接回 0x4a2584e，不叠加引用列。0x4a1c116 e8e5940000 读取之后再走原有调整。0x4a33a99 的计时倍率和 0x48bf62b 调用方均使用此值。原表和已启动计时均不写入。",
+      "pitfalls": "C13 玩家报告未减冷却，缺失或缩短引用列仅为离线可复现条件，未采集玩家实际引用列。在无装备或其他倍率时比较学前和学后，若有减冷却倍率则实际差值可小于五秒。+0x1578 启用时 0x4a1c0cd 可直接返回已缓存的 +0x1a70。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4a25600",
+        "0x4a2d9e0",
+        "0x4a31080",
+        "0x5a23470",
+        "0x484d3b0",
+        "0x4866e00",
+        "0x1694480",
+        "0x4a20f90",
+        "0x4a291e0",
+        "0x4858130",
+        "0x45663a0",
+        "0x4a28fb0",
+        "0x4a333e0",
+        "0x4a1c080",
+        "0x48589e0",
+        "0x4a33980",
+        "0x48bdb50"
+      ],
+      "verified_source": "110CN 47.0.16.0 本地 C13 参考 DNF.exe SHA-256 ca7b5bf40621732c25942655229f94009da0f6164f8e42fb03a0ba3419992566，ImageBase 0x140000000，RVA 0x4a2580b 对应 VA 0x144a2580b。Capstone 5.0.7 x86-64 定向核对。Plugins/BattleMage110/test_battle_fourteen_shift.py 使用 Unicorn 2.1.4 回放实际基础冷却分支、插值、两页对象查找、计时倍率和原草人分支。槽位及输入表为测试数据，角色等级和装备调整用替身，20 级数值来自 C13 和本地 34.3.5.6 导出。"
+    }
+  ]
+}

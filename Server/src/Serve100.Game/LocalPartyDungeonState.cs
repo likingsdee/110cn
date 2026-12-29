@@ -8,6 +8,8 @@ public sealed record LocalPartyDungeonCohort(LocalPartyRoster Roster,LocalDungeo
     ImmutableHashSet<Guid> Loaded,long RoomGeneration,long LoadingStarted)
 {
     public LocalGuildPartyDungeonPendingEvent? PendingGuildEvent {get;init;}
+    // Set only by the leader's targeted 110CN C15 at Poongjin. Never a general party gate override.
+    internal bool FollowTrainingLeader {get;init;}
 }
 
 internal sealed record LocalPartyDungeonWorldState(ImmutableDictionary<Guid,LocalPartyDungeonCohort> Cohorts) : IModuleState
@@ -15,7 +17,10 @@ internal sealed record LocalPartyDungeonWorldState(ImmutableDictionary<Guid,Loca
     public static LocalPartyDungeonWorldState Empty {get;}=new(ImmutableDictionary<Guid,LocalPartyDungeonCohort>.Empty);
 }
 
-public sealed record LocalPartyDungeonMemberProjection(LocalPartyIdentity Identity,IModuleOutcome Outcome);
+public sealed record LocalPartyDungeonMemberProjection(LocalPartyIdentity Identity,IModuleOutcome Outcome)
+{
+    public Client110PartyClearProgress? ClearProgress {get;init;}
+}
 public sealed record LocalPartyDungeonResult(bool Accepted,string Status,string? Reason,LocalPartyRoster? Roster,
     ImmutableArray<LocalPartyDungeonMemberProjection> Members,bool LoadingReleased=false)
 {

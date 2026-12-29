@@ -16,10 +16,14 @@ internal static class Client110GrowthSupportTests
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
         yield return ("110CN GrowthSupport wire packets N1588/N1589/N2100(809B)/N2214(256B) and C681 16B/32B", WirePacketLayoutsAndAsymmetricAcks);
+        yield return ("110CN GrowthSupport 851 GB18030 names, existing-character selection and one slot per type", BladeSlotsAndNames);
+        yield return ("110CN GrowthSupport 851 legacy slot inference preserves claims and explicit normal selection", LegacyBladeSlotRecovery);
         yield return ("110CN GrowthSupport 368 designate, first-login box, level tiers, duplicate reject and full-bag mail", Levelup368FullLifecycle);
-        yield return ("110CN GrowthSupport 851 max-2 chars, DPS/Buffer dual rewards, fame/dungeon/trigger progress and daily/weekly reset", SongOfBlade851DualTrackAndProgress);
+        yield return ("110CN GrowthSupport 851 weekly daily completions accumulate 4+2+4 across resets without double counting claims", WeeklyDailyMissions);
+        yield return ("110CN GrowthSupport 851 weekly mission 21 accepts five committed C2012 feeds, excluding transfers and failures", WeeklyOptionGrowth);
+        yield return ("110CN GrowthSupport 851 max-2 chars, Blade/regular slot rewards, fame/dungeon/trigger progress and daily/weekly reset", SongOfBlade851DualTrackAndProgress);
         yield return ("110CN GrowthSupport 851 character-list designate by DisplayIndex, N2100(3) ServerGroup=1/DisplayIndex and 368 auto-link", CharacterListDesignateByDisplayIndexAndN2100WireMapping);
-        yield return ("110CN GrowthSupport 518 roadmap prerequisites, 490033894 coin debit, purchase limits and buffer double reward", Roadmap619PrereqAndCoinExchange);
+        yield return ("110CN GrowthSupport 518 roadmap prerequisites, 490033894 coin debit, purchase limits and designated Blade double reward", Roadmap619PrereqAndCoinExchange);
         yield return ("110CN GrowthSupport 368 town entry auto-mails first-login + reached tiers once and suppresses repeat UI 0x978", ProjectEntry368AutoClaimFirstLoginAndSuppressRepeatPopup);
         yield return ("110CN GrowthSupport 368 WrapLevelUp auto-mails newly reached level tiers and pushes N1588/N1589/N99", WrapLevelUpAutoMailsNewlyReached368Tiers);
         yield return ("110CN Mode1/Mode3 8B pocket counts encode gold, avatars and hatched creatures (excluding eggs/expired)", Mode1AndMode3PocketCountsEncodeGoldAvatarsAndHatchedCreatures);
@@ -63,10 +67,10 @@ internal static class Client110GrowthSupportTests
 
         // N2100 subType=3 (角色列表) 与 subType=0 (严格 809B)
         byte[] n2100Chars = Client110GrowthSupportPackets.SongOfBladeCharactersNotice2100(
-            [new(0, 1001, false, "Slayer"), new(1, 1002, true, "Priest")]);
+            [new(1, 1001, false, "Priest"), new(1, 1002, true, "Slayer")]);
         Check.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(n2100Chars.AsSpan(0, 4)));
         Check.Equal((byte)2, n2100Chars[4]);
-        Check.Equal((byte)0, n2100Chars[5]);
+        Check.Equal((byte)1, n2100Chars[5]);
         Check.Equal(1001, BinaryPrimitives.ReadInt32LittleEndian(n2100Chars.AsSpan(6, 4)));
         Check.Equal((byte)0, n2100Chars[10]);
 
@@ -110,6 +114,124 @@ internal static class Client110GrowthSupportTests
         Check.Equal(45, Client110AttendanceEventPackets.EventSpecialReward681Accepted45(368, [1001]).Length);
         Check.Equal(47, Client110AttendanceEventPackets.EventSpecialReward681Rejected47(368).Length);
 
+        return Task.CompletedTask;
+    }
+
+    private static async Task BladeSlotsAndNames()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var (actor, assets, templates) = BuildSampleActor(110, 0, 0x33);
+        var catalog = BuildSampleCatalog();
+        var store = new InMemoryClient110GrowthSupportStore();
+        var festival = LoadTestFestivalCatalog();
+        await using var session = new GameSession(16, new TestGrowthSupportSessionExecutor(store, catalog, templates, () => now));
+        var slayer = actor.Selected! with { Id = 19, Name = "剑心归来" };
+        var priest = slayer with { Id = 20, Name = "天使", Job = 13 };
+        var second = slayer with { Id = 21, Name = "第二剑" };
+        var account = actor with
+        {
+            OwnerGuid = session.Id, Epoch = Math.Max(1L, actor.Epoch), Phase = LocalEntryPhase.CharacterList,
+            Characters = [slayer, priest, second], Selected = null
+        };
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets), default);
+        var frames = new List<WirePacket>();
+        var ctx = new RouteContext(session,
+            (raw, _) => { frames.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient)); return ValueTask.CompletedTask; },
+            (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        ushort seq = 0;
+        async Task Designate(int index, int slot, bool accepted)
+        {
+            frames.Clear();
+            var body = new PacketWriter(20).I32(851).I32(1).I32(index).I32(0).I32(slot).Bytes();
+            Check.Throws<ProtocolException>(() => Client110AttendanceEventPackets.ReadEventSpecialReward681(body[..16]));
+            var req = Client110AttendanceEventPackets.ReadEventSpecialReward681(body);
+            await Client110GrowthSupportModule.HandleEventSpecialReward681Async(req, ++seq, ctx, catalog, festival, () => now, default);
+            var ack = frames.Single(f => f.Class == 1 && f.Opcode == 681);
+            Check.Equal(accepted ? 45 : 47, ack.Body.Length);
+            Check.Equal(accepted ? (byte)1 : (byte)0, ack.Body[0]);
+        }
+
+        await Designate(1, 1, false); // 非利剑职业
+        await Designate(0, 2, false);
+        await Designate(19, 1, false); // 不能把数据库 ID 当作下标
+        await Designate(0, 1, true);
+        var list = frames.Single(f => f.Class == 0 && f.Opcode == 2100).Body;
+        Check.Equal((byte)1, list[10]);
+        byte[] expected = LocalEntryPackets.EncodeCharacterName(slayer.Name);
+        Check.Equal(8, expected.Length);
+        Check.Equal(expected.Length, BinaryPrimitives.ReadInt32LittleEndian(list.AsSpan(11)));
+        Check.True(list.AsSpan(15).SequenceEqual(expected));
+        var level = Client110GrowthSupportPackets.LevelupCharacterNotice1588(new(19, 110, true, false, false, slayer.Name));
+        Check.True(level.AsSpan(14).SequenceEqual(expected));
+        string prefix = new string('A', 27);
+        var bounded = Client110GrowthSupportPackets.SongOfBladeCharactersNotice2100([new(1, 0, true, prefix + "剑")]);
+        Check.True(bounded.AsSpan(15).SequenceEqual(Encoding.ASCII.GetBytes(prefix)));
+
+        await Designate(0, 1, true); // 重发幂等
+        await Designate(0, 0, false);
+        await Designate(2, 1, false);
+        await Designate(1, 0, true);
+        var saved = (await store.ReadClient110GrowthSupportAsync(account, default))!;
+        Check.Equal(2, saved.SongOfBlade851.Characters.Length);
+        Check.True(saved.SongOfBlade851.FindCharacter(priest.Id)!.IsBlade == false);
+        Check.Equal(19u, saved.Levelup368.DesignatedCharacterId);
+    }
+
+    private static Task LegacyBladeSlotRecovery()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var (actor, _, templates) = BuildSampleActor(110, 0, 0x33);
+        var sword = actor.Selected! with { Id = 19, Name = "新名字" };
+        var knight = sword with
+        {
+            Id = 20, Name = "暗影", Job = 9,
+            Gameplay = sword.Gameplay with { Progression = sword.Gameplay.Progression with { GrowType = 0x30 } }
+        };
+        var roster = actor with { Phase = LocalEntryPhase.CharacterList, Selected = null, Characters = [sword, knight] };
+        var catalog = BuildSampleCatalog();
+        var old = System.Text.Json.JsonSerializer.Deserialize<Client110GrowthSupportState>("""
+            {"Levelup368":{"DesignatedCharacterId":19,"FirstLoginClaimed":true},
+             "SongOfBlade851":{"Characters":[{"SlotIndex":0,"CharacterId":19,"IsBuffer":false,"CharacterName":"旧名字"}],
+              "ProgressByCharacter":{"19":{"MissionProgress":{"1":1},"ClaimedMissions":[0,2,14]}}},
+             "Roadmap619":{"BoughtCounts":{"1":1}},"OperationSequence":35}
+            """)!;
+        Client110GrowthSupportState Apply(Client110GrowthSupportState? state, int index = -1, int slot = 0)
+            => Client110GrowthSupportRules.Plan(roster, null, state,
+                new Client110GrowthSupportCommand(1, index < 0 ? Client110GrowthSupportOperation.Sync
+                    : Client110GrowthSupportOperation.SongOfBlade851Designate, index, slot), catalog, templates, now).Next;
+
+        var migrated = Apply(old);
+        var row = migrated.SongOfBlade851.Characters.Single();
+        Check.True(row.IsBlade == true);
+        Check.Equal("新名字", row.CharacterName);
+        Check.Equal(1, migrated.SongOfBlade851.GetProgress(19).GetProgress(1));
+        Check.True(migrated.SongOfBlade851.GetProgress(19).ClaimedMissions.SequenceEqual(new[] { 0, 2, 14 }));
+        Check.True(migrated.Levelup368.FirstLoginClaimed);
+        Check.Equal(1, migrated.Roadmap619.GetBoughtCount(1));
+        var saved = System.Text.Json.JsonSerializer.Deserialize<Client110GrowthSupportState>(
+            System.Text.Json.JsonSerializer.Serialize(migrated))!;
+        Check.True(Client110GrowthSupportRules.SameState(migrated, Apply(saved)));
+        var moved = Client110GrowthSupportModule.ToSongOfBladeCharacters2100(saved, roster with { Characters = [knight, sword] });
+        Check.True(moved.Single().IsBlade);
+        Check.Equal(1, moved.Single().CharacterId);
+        Check.Equal(sword.Name, moved.Single().CharacterName);
+        Check.True(Apply(migrated, 1, 0).SongOfBlade851.FindCharacter(20)!.IsBlade == false);
+        var both = old with { SongOfBlade851 = old.SongOfBlade851 with
+            { Characters = old.SongOfBlade851.Characters.Add(new(1, 20, knight.Name)) } };
+        Check.True(Apply(both).SongOfBlade851.FindCharacter(20)!.IsBlade == false);
+        var priest = sword with { Job = 13 };
+        var mixed = Client110GrowthSupportRules.Plan(roster with { Characters = [knight, priest] }, null, both,
+            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.Sync), catalog, templates, now).Next;
+        Check.True(mixed.SongOfBlade851.FindCharacter(19)!.IsBlade == false);
+        Check.True(mixed.SongOfBlade851.FindCharacter(20)!.IsBlade == true);
+
+        // 符合职业条件也允许主动选一般栏，读档后不能再次按职业推断。
+        var normal = Apply(null, 0, 0);
+        var reloaded = System.Text.Json.JsonSerializer.Deserialize<Client110GrowthSupportState>(
+            System.Text.Json.JsonSerializer.Serialize(normal))!;
+        Check.True(Apply(reloaded).SongOfBlade851.FindCharacter(19)!.IsBlade == false);
+        Check.Throws<InvalidDataException>(() => Apply(reloaded, 1, 0));
+        Check.True(Apply(reloaded, 1, 1).SongOfBlade851.FindCharacter(20)!.IsBlade == true);
         return Task.CompletedTask;
     }
 
@@ -183,11 +305,170 @@ internal static class Client110GrowthSupportTests
         return Task.CompletedTask;
     }
 
+    private static Task WeeklyDailyMissions()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 6, 0, 0, TimeSpan.FromHours(8));
+        var (account, assets, templates) = BuildSampleActor(110, 0, 1);
+        var character = account.Selected!;
+        var sample = BuildSampleCatalog();
+        var coin = new Client110GrowthRewardGrant(CoinId, 1);
+        var song = sample.SongOfBlade851! with
+        {
+            Missions =
+            [
+                new(15, 4, "daily login", [], 1, coin, coin, "登录"),
+                new(16, 4, "clear mission system", [], 3, coin, coin, "畅玩"),
+                new(17, 4, "clear proper dungeon", [], 4, coin, coin, "通关"),
+                new(18, 4, "clear mission", [15, 16, 17], 3, coin, coin, "完成所有每日任务"),
+                new(19, 3, "clear mission", [15, 16, 17, 18], 10, coin, coin, "累计完成每日任务"),
+                new(20, 3, "play time", [], 60, coin, coin, "在线"),
+                new(23, 3, "clear mission", [19, 20], 2, coin, coin, "完成所有每周任务")
+            ]
+        };
+        var catalog = sample with { Levelup368 = null, SongOfBlade851 = song };
+        var state = Client110GrowthSupportRules.Plan(account, assets, null,
+            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate),
+            catalog, templates, now).Next;
+        void Apply(Client110GrowthSupportOperation op, int mission = 0,
+            Client110GrowthProgressKind kind = Client110GrowthProgressKind.None, int delta = 1)
+        {
+            var plan = Client110GrowthSupportRules.Plan(account, assets, state,
+                new Client110GrowthSupportCommand(2, op, Arg0: mission, ProgressKind: kind,
+                    ProgressTargetId: 100, ProgressDelta: delta, AddOnlineSeconds: 60), catalog, templates, now);
+            state = plan.Next;
+            assets = plan.Assets!;
+        }
+        void Verify(int count, int weeklies)
+        {
+            var cp = state.SongOfBlade851.GetProgress(character.Id);
+            Check.Equal(count, cp.GetProgress(19));
+            Check.Equal(weeklies, cp.GetProgress(23));
+            var notice = Client110GrowthSupportModule.ToSongOfBladeProgressNotice2100(state, song, character);
+            Check.Equal(count, BinaryPrimitives.ReadInt32LittleEndian(notice.AsSpan(8 + 19 * 8)));
+            Check.True(Client110GrowthSupportRules.SameState(state,
+                Client110GrowthSupportRules.NormalizeForCharacter(state, character, catalog, now)));
+        }
+        const Client110GrowthSupportOperation progress = Client110GrowthSupportOperation.SongOfBlade851GameplayProgress;
+        const Client110GrowthSupportOperation claim = Client110GrowthSupportOperation.SongOfBlade851ClaimMission;
+        const Client110GrowthSupportOperation sync = Client110GrowthSupportOperation.Sync;
+        Apply(progress, kind: Client110GrowthProgressKind.DungeonClear, delta: 3);
+        Verify(1, 1);
+        Apply(progress, kind: Client110GrowthProgressKind.DungeonClear);
+        Verify(2, 1);
+        Apply(progress, kind: Client110GrowthProgressKind.DailyMissionComplete, delta: 3);
+        Verify(4, 1);
+        foreach (int index in new[] { 15, 16, 17, 18 }) Apply(claim, index);
+        Verify(4, 1);
+        now = now.AddDays(1).AddSeconds(-1);
+        Apply(sync);
+        Verify(4, 1);
+        now = now.AddSeconds(1);
+        Apply(sync);
+        Verify(5, 1);
+        Apply(progress, kind: Client110GrowthProgressKind.DungeonClear, delta: 4);
+        Apply(claim, 17);
+        Verify(6, 1);
+        state = System.Text.Json.JsonSerializer.Deserialize<Client110GrowthSupportState>(
+            System.Text.Json.JsonSerializer.Serialize(state))!;
+        now = now.AddDays(1);
+        Apply(progress, kind: Client110GrowthProgressKind.DailyMissionComplete, delta: 3);
+        Verify(8, 1);
+        Apply(progress, kind: Client110GrowthProgressKind.DungeonClear, delta: 4);
+        Verify(10, 2);
+        Apply(claim, 19);
+        Apply(claim, 23);
+        now = now.AddDays(3);
+        Apply(sync);
+        Verify(10, 2);
+        Check.True(state.SongOfBlade851.GetProgress(character.Id).IsClaimed(19));
+        now = now.AddDays(1);
+        Apply(sync);
+        Verify(1, 1);
+        Check.True(!state.SongOfBlade851.GetProgress(character.Id).IsClaimed(19));
+        return Task.CompletedTask;
+    }
+
+    private static async Task WeeklyOptionGrowth()
+    {
+        const int mission = 21;
+        const uint reward = 490033897, coat = 10510001, other = 10510002;
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.FromHours(8));
+        var sample = BuildSampleCatalog();
+        var catalog = sample with
+        {
+            Levelup368 = null,
+            SongOfBlade851 = sample.SongOfBlade851! with
+            {
+                Missions = [new(mission, 3, "growth random option", [], 5, new(reward, 1), new(reward, 1), "进行装备属性等级成长")]
+            },
+            RewardTemplates = sample.RewardTemplates.Add(reward, MakeStackableTemplate(reward))
+        };
+        var support = new InMemoryClient110GrowthSupportStore();
+        var next = new TestGrowthSupportSessionExecutor(support, catalog, new StubItemTemplates(), () => now);
+        var store = new Client110ItemsAndGrowthTests.InMemoryGrowthStore();
+        var executor = new LocalClient110GrowthExecutor(store, new Client110ItemsAndGrowthTests.StubGrowthCatalog(), next,
+            clock: () => now.ToUnixTimeSeconds(), seedGenerator: () => 777);
+        await using var session = new GameSession(64, executor);
+        var worn = Client110ItemsAndGrowthTests.MakeEquipment(3, 14, coat, 14, 105, new(5000, 101, 102, 103, 104));
+        var materials = Enumerable.Range(9, 7).Select(slot => Client110ItemsAndGrowthTests.MakeEquipment(
+            0, (ushort)slot, slot is 10 or 11 ? other : coat, 14, 105, new(slot == 11 ? 100000UL : 10000UL, 101, 102, 103, 104)));
+        var (account, assets) = Client110ItemsAndGrowthTests.BuildTownSessionState(session.Id,
+            [worn, .. materials, Client110ItemsAndGrowthTests.MakeStackable(65, 3600001, 1), .. Client110ItemsAndGrowthTests.OptionFees()],
+            gold: 5000000);
+        store.Seed(account, assets);
+        await session.SubmitAsync(new SeedSnapshotCommand(account, assets), default);
+        ushort id = account.Selected!.Id;
+        async Task<Client110GrowthSupportOutcome> Submit(ushort seq, Client110GrowthSupportOperation op, int arg)
+            => (Client110GrowthSupportOutcome)(await session.SubmitAsync(new Client110GrowthSupportCommand(seq, op, Arg0: arg), default)).Outcome!;
+        Check.True((await Submit(1, Client110GrowthSupportOperation.SongOfBlade851Designate, 0)).Accepted);
+        var sent = new List<WirePacket>();
+        var ctx = new RouteContext(session,
+            (raw, _) => { sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient)); return ValueTask.CompletedTask; },
+            (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        const ushort op = Client110GrowthPackets.OptionGrowthOpcode;
+        var handler = Client110GrowthSupportModule.WrapGameplayAction(
+            Client110GrowthModule.BuildCommandHandlers()[op], catalog, LoadTestFestivalCatalog(), () => now);
+        async Task Feed(ushort seq, ushort slot, int expected, bool accepted = true)
+        {
+            sent.Clear();
+            bool transfer = slot == 11;
+            var body = new PacketWriter(37).Raw(new byte[13]).U8(3).U16(14).U32(coat)
+                .U16(slot).U32(slot is 10 or 11 ? other : coat).U8(transfer ? (byte)2 : (byte)0)
+                .U16(slot == 10 ? (ushort)65 : (ushort)0).U32(0).U32(transfer ? 1u : 0u).Bytes();
+            var result = await handler.HandleAsync(new WirePacket(TransportKind.Game, PacketDirection.ClientToServer,
+                1, op, seq, false, body, body), ctx, default);
+            Check.Equal(accepted ? "Client110OptionGrowthSucceeded" : "Client110OptionGrowthRejected", result.Outcome);
+            var state = await support.ReadClient110GrowthSupportAsync(account, default);
+            Check.Equal(expected, state!.SongOfBlade851.GetProgress(id).GetProgress(mission));
+            var notices = sent.Where(f => f.Class == 0 && f.Opcode == Client110GrowthSupportPackets.SongOfBladeInfoNoticeOpcode).ToArray();
+            if (!accepted || transfer) Check.Equal(0, notices.Length);
+            else Check.Equal(expected, BinaryPrimitives.ReadInt32LittleEndian(notices.Single().Body.AsSpan(8 + mission * 8)));
+        }
+        await Feed(2, 9, 1);
+        await Feed(3, 9, 1, accepted: false); // consumed material
+        await Feed(4, 10, 2); // perfect ticket
+        await Feed(5, 11, 2); // transfer
+        store.FailNextCommit = true;
+        await Feed(6, 12, 2, accepted: false);
+        await Feed(7, 12, 3);
+        await Feed(8, 13, 4);
+        const Client110GrowthSupportOperation claim = Client110GrowthSupportOperation.SongOfBlade851ClaimMission;
+        Check.True(!(await Submit(9, claim, mission)).Accepted);
+        await Feed(10, 14, 5);
+        await Feed(11, 15, 5);
+        var paid = await Submit(12, claim, mission);
+        Check.True(paid.Accepted, paid.Reason ?? "Weekly growth reward rejected");
+        Check.True(paid.State.SongOfBlade851.GetProgress(id).IsClaimed(mission));
+        Check.Equal(1u, paid.Assets!.Items.Single(i => i.Template.TemplateId == reward).Count);
+        Check.True(!(await Submit(13, claim, mission)).Accepted);
+        Check.Equal(1u, session.Snapshot.Get<LocalAssetsSnapshot>()!.Items.Single(i => i.Template.TemplateId == reward).Count);
+    }
+
     private static Task SongOfBlade851DualTrackAndProgress()
     {
         var now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.FromHours(8));
         var (baseAcc, assets, templates) = BuildSampleActor(level: 110, job: 0, growType: 1);
-        var dpsChar = baseAcc.Selected! with { Id = 101, Name = "DpsSlayer" };
+        var dpsChar = baseAcc.Selected! with { Id = 1, Name = "DpsSlayer" };
         var bufferChar = baseAcc.Selected! with
         {
             Id = 102,
@@ -204,43 +485,44 @@ internal static class Client110GrowthSupportTests
         // 1. 指定第 1 名角色（输出）与第 2 名角色（奶爸）
         var d1 = Client110GrowthSupportRules.Plan(
             accDps, assetsDps, null,
-            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 101, CurrentFame: 35000),
+            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0, Arg1: 1, CurrentFame: 35000),
             catalog, templates, now);
         Check.Equal(1, d1.Next.SongOfBlade851.Characters.Length);
-        Check.True(!d1.Next.SongOfBlade851.Characters[0].IsBuffer);
+        Check.True(d1.Next.SongOfBlade851.Characters[0].IsBlade == true);
         // 名望自动同步 + 每日登录自动达标
-        var dpsProg = d1.Next.SongOfBlade851.GetProgress(101);
+        var dpsProg = d1.Next.SongOfBlade851.GetProgress(dpsChar.Id);
         Check.Equal(1, dpsProg.GetProgress(0));  // achieved fame value 30000 -> goal 1
         Check.Equal(1, dpsProg.GetProgress(10)); // daily login -> goal 1
 
         var d2 = Client110GrowthSupportRules.Plan(
             accDps, assetsDps, d1.Next,
-            new Client110GrowthSupportCommand(2, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 102),
+            new Client110GrowthSupportCommand(2, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 1),
             catalog, templates, now);
         Check.Equal(2, d2.Next.SongOfBlade851.Characters.Length);
-        Check.True(d2.Next.SongOfBlade851.Characters[1].IsBuffer);
+        Check.True(d2.Next.SongOfBlade851.Characters[1].IsBlade == false);
+        Check.Equal(102u, d2.Next.SongOfBlade851.Characters[1].CharacterId);
 
         // 指定第 3 名角色必须拒绝
         Check.Throws<InvalidDataException>(() => Client110GrowthSupportRules.Plan(
             accDps, assetsDps, d2.Next,
-            new Client110GrowthSupportCommand(3, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 103),
+            new Client110GrowthSupportCommand(3, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 2),
             catalog, templates, now));
 
-        // 2. 输出角色领取名望任务 -> 发输出奖励 490033851
+        // 2. 利剑角色领取名望任务 -> 发专属奖励 490033852
         var claimDps = Client110GrowthSupportRules.Plan(
             accDps, assetsDps, d2.Next,
             new Client110GrowthSupportCommand(4, Client110GrowthSupportOperation.SongOfBlade851ClaimMission, Arg0: 0, CurrentFame: 35000),
             catalog, templates, now);
-        Check.True(claimDps.Assets!.Items.Any(i => i.Template.TemplateId == 490033851u));
-        Check.True(claimDps.Next.SongOfBlade851.GetProgress(101).IsClaimed(0));
+        Check.True(claimDps.Assets!.Items.Any(i => i.Template.TemplateId == 490033852u));
+        Check.True(claimDps.Next.SongOfBlade851.GetProgress(dpsChar.Id).IsClaimed(0));
 
-        // 3. 奶爸角色领取名望任务 -> 发奶系奖励 490033852
+        // 3. 奶爸指定为一般角色 -> 发一般奖励 490033851
         var accBuf = accDps with { Selected = bufferChar };
         var claimBuf = Client110GrowthSupportRules.Plan(
             accBuf, assetsBuf, claimDps.Next,
             new Client110GrowthSupportCommand(5, Client110GrowthSupportOperation.SongOfBlade851ClaimMission, Arg0: 0, CurrentFame: 35000),
             catalog, templates, now);
-        Check.True(claimBuf.Assets!.Items.Any(i => i.Template.TemplateId == 490033852u));
+        Check.True(claimBuf.Assets!.Items.Any(i => i.Template.TemplateId == 490033851u));
 
         // 4. 副本通关（伊斯大陆全通 100003223）+ 魔法书融合触发 + 在线时长推进
         var dung = Client110GrowthSupportRules.Plan(
@@ -248,7 +530,7 @@ internal static class Client110GrowthSupportTests
             new Client110GrowthSupportCommand(6, Client110GrowthSupportOperation.SongOfBlade851GameplayProgress,
                 AddOnlineSeconds: 1800, CurrentFame: 35000, ProgressKind: Client110GrowthProgressKind.DungeonClear, ProgressTargetId: 100003223u, ProgressDelta: 1),
             catalog, templates, now);
-        var pAfterDung = dung.Next.SongOfBlade851.GetProgress(101);
+        var pAfterDung = dung.Next.SongOfBlade851.GetProgress(dpsChar.Id);
         Check.Equal(1, pAfterDung.GetProgress(1));     // clear ispins
         Check.Equal(1800, pAfterDung.GetProgress(20)); // weekly play time 1800 sec
 
@@ -256,18 +538,18 @@ internal static class Client110GrowthSupportTests
             accDps, assetsDps, dung.Next,
             new Client110GrowthSupportCommand(7, Client110GrowthSupportOperation.SongOfBlade851ClientTrigger, Arg0: 16),
             catalog, templates, now);
-        Check.Equal(1, trigger.Next.SongOfBlade851.GetProgress(101).GetProgress(2)); // open magical book amalgamation tab
+        Check.Equal(1, trigger.Next.SongOfBlade851.GetProgress(dpsChar.Id).GetProgress(2)); // open magical book amalgamation tab
 
         // 5. 领取每日登录任务，次日 06:00 后自动重置每日任务，但不清空核心任务
         var claimDaily = Client110GrowthSupportRules.Plan(
             accDps, assetsDps, trigger.Next,
             new Client110GrowthSupportCommand(8, Client110GrowthSupportOperation.SongOfBlade851ClaimMission, Arg0: 10, CurrentFame: 35000),
             catalog, templates, now);
-        Check.True(claimDaily.Next.SongOfBlade851.GetProgress(101).IsClaimed(10));
+        Check.True(claimDaily.Next.SongOfBlade851.GetProgress(dpsChar.Id).IsClaimed(10));
 
         var nextDay = now.AddDays(1);
         var afterDailyReset = Client110GrowthSupportRules.NormalizeForCharacter(claimDaily.Next, dpsChar, catalog, nextDay, 35000);
-        var resetProg = afterDailyReset.SongOfBlade851.GetProgress(101);
+        var resetProg = afterDailyReset.SongOfBlade851.GetProgress(dpsChar.Id);
         Check.True(resetProg.IsClaimed(0), "Core mission must survive daily reset");
         Check.True(!resetProg.IsClaimed(10), "Daily mission must reset next day after 06:00");
         Check.Equal(1, resetProg.GetProgress(10));
@@ -297,26 +579,26 @@ internal static class Client110GrowthSupportTests
         };
         var catalog = BuildSampleCatalog();
 
-        // 1. 选角界面 (Selected == null) 按 DisplayIndex=0 指定一般角色 (id=19)
+        // 1. 选角界面 (Selected == null) 按 DisplayIndex=0 指定利剑角色 (id=19)
         var d0 = Client110GrowthSupportRules.Plan(
             rosterAccount, null, null,
             new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0, Arg1: 1),
             catalog, templates, now);
         Check.Equal(1, d0.Next.SongOfBlade851.Characters.Length);
         Check.Equal(19u, d0.Next.SongOfBlade851.Characters[0].CharacterId);
-        Check.True(!d0.Next.SongOfBlade851.Characters[0].IsBuffer);
+        Check.True(d0.Next.SongOfBlade851.Characters[0].IsBlade == true);
         // 368 双开自动联动绑定首个指定角色
         Check.Equal(19u, d0.Next.Levelup368.DesignatedCharacterId);
         Check.Equal("Saber", d0.Next.Levelup368.DesignatedCharacterName);
 
-        // 2. 选角界面再按 DisplayIndex=2 指定第 2 名一般角色 (奶妈 id=9)，不覆盖 368 首位角色
+        // 2. 选角界面再按 DisplayIndex=2 指定一般活动角色 (奶妈 id=9)，不覆盖 368 首位角色
         var d2 = Client110GrowthSupportRules.Plan(
             rosterAccount, null, d0.Next,
-            new Client110GrowthSupportCommand(2, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 2, Arg1: 1),
+            new Client110GrowthSupportCommand(2, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 2, Arg1: 0),
             catalog, templates, now);
         Check.Equal(2, d2.Next.SongOfBlade851.Characters.Length);
         Check.Equal(9u, d2.Next.SongOfBlade851.Characters[1].CharacterId);
-        Check.True(d2.Next.SongOfBlade851.Characters[1].IsBuffer);
+        Check.True(d2.Next.SongOfBlade851.Characters[1].IsBlade == false);
         Check.Equal(19u, d2.Next.Levelup368.DesignatedCharacterId);
 
         // 3. 验证 N2100(subType=3) 映射：byte[0] = DefaultServerGroup (1)，I32 = DisplayIndex (0 与 2)
@@ -327,7 +609,7 @@ internal static class Client110GrowthSupportTests
         Check.Equal("Saber", entries[0].CharacterName);
         Check.Equal(Client110ChannelDirectoryPackets.DefaultServerGroup, entries[1].SlotIndex);
         Check.Equal(2, entries[1].CharacterId);
-        Check.True(entries[1].IsBuffer);
+        Check.True(entries[0].IsBlade && !entries[1].IsBlade);
         Check.Equal("Seraph", entries[1].CharacterName);
 
         // 角色删号重排后（删除 char1），char2 变为 DisplayIndex=1，N2100(3) 自动反映新下标
@@ -345,7 +627,7 @@ internal static class Client110GrowthSupportTests
             new Client110GrowthSupportCommand(3, Client110GrowthSupportOperation.SongOfBlade851ClaimMission, Arg0: 0, CurrentFame: 35000),
             catalog, templates, now);
         Check.True(claim851.AssetsChanged);
-        Check.True(claim851.Assets!.Items.Any(i => i.Template.TemplateId == 490033851u));
+        Check.True(claim851.Assets!.Items.Any(i => i.Template.TemplateId == 490033852u));
 
         var claim368First = Client110GrowthSupportRules.Plan(
             townAccount, Materialize(claim851.Assets!), claim851.Next,
@@ -389,15 +671,18 @@ internal static class Client110GrowthSupportTests
             new Client110GrowthSupportCommand(3, Client110GrowthSupportOperation.Roadmap619Buy, Arg0: 0),
             catalog, templates, now));
 
-        // 奶妈角色购买节点 1（BufferDoubleReward=true，消耗 100 硬币，得双倍数量 2）
-        var bufferChar = account.Selected! with
-        {
-            Job = 13,
-            Gameplay = account.Selected.Gameplay with { Progression = account.Selected.Gameplay.Progression with { GrowType = 1 } }
-        };
-        var bufAcc = account with { Selected = bufferChar, Characters = [bufferChar] };
+        // 只有实际指定为利剑角色才能获得专属双倍，职业符合但未指定时仍是普通数量。
+        var ordinary = Client110GrowthSupportRules.Plan(
+            account, Materialize(buy0.Assets!), buy0.Next,
+            new Client110GrowthSupportCommand(4, Client110GrowthSupportOperation.Roadmap619Buy, Arg0: 1),
+            catalog, templates, now);
+        Check.Equal(1u, ordinary.Assets!.Items.Single(i => i.Template.TemplateId == 490033901u).Count);
+        var blade = Client110GrowthSupportRules.Plan(
+            account with { Selected = null, Phase = LocalEntryPhase.CharacterList }, null, buy0.Next,
+            new Client110GrowthSupportCommand(5, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0, Arg1: 1),
+            catalog, templates, now);
         var buy1 = Client110GrowthSupportRules.Plan(
-            bufAcc, Materialize(buy0.Assets!), buy0.Next,
+            account, Materialize(buy0.Assets!), blade.Next,
             new Client110GrowthSupportCommand(4, Client110GrowthSupportOperation.Roadmap619Buy, Arg0: 1),
             catalog, templates, now);
         Check.Equal(1, buy1.Next.Roadmap619.GetBoughtCount(1));
@@ -406,7 +691,7 @@ internal static class Client110GrowthSupportTests
 
         // 硬币不足（剩余 50 < 100）购买节点 2 拒绝
         Check.Throws<InvalidDataException>(() => Client110GrowthSupportRules.Plan(
-            bufAcc, Materialize(buy1.Assets!), buy1.Next,
+            account, Materialize(buy1.Assets!), buy1.Next,
             new Client110GrowthSupportCommand(5, Client110GrowthSupportOperation.Roadmap619Buy, Arg0: 2),
             catalog, templates, now));
 
@@ -665,6 +950,15 @@ internal static class Client110GrowthSupportTests
         Check.Equal(173_456_789u, pocketGold);
         Check.Equal((ushort)3, pocketAvatars);
         Check.Equal((ushort)20, pocketCreatures);
+        bool original = LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations = true;
+            var counts = LocalActorProjection.ComputeClient110PocketCounts(account, ch, richAssets, stubEggs, nowSec);
+            Check.Equal((ushort)4, counts.AvatarCount);
+            Check.Equal((ushort)21, counts.CreatureCount);
+        }
+        finally { LocalFixedExpirationPolicy.DisableAllItemExpirations = original; }
 
         // 验证 N2 Mode 1 与 Mode 3 真实线包均精确写入 [gold(4B), avatars(2B), creatures(2B)]
         byte[] expected8 = new byte[8];
@@ -723,7 +1017,7 @@ internal static class Client110GrowthSupportTests
 
         // 预先将 2 名角色都指定为 851 活动角色（选满 2 名额）
         var d1 = (Client110GrowthSupportOutcome)(await session.SubmitAsync(
-            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0), default)).Outcome!;
+            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0, Arg1: 1), default)).Outcome!;
         var d2 = (Client110GrowthSupportOutcome)(await session.SubmitAsync(
             new Client110GrowthSupportCommand(2, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 1), default)).Outcome!;
         Check.True(d1.Accepted && d2.Accepted);
@@ -848,11 +1142,11 @@ internal static class Client110GrowthSupportTests
         Check.Equal(0u, state0?.Levelup368.DesignatedCharacterId ?? 0u);
         Check.Equal(0, state0?.SongOfBlade851.Characters.Length ?? 0);
 
-        // 2. 升级支援入口创建 (options[9]=1)：自动绑定 368 到 202，不占 851 名额
+        // 2. 一般入口创建 (options[9]=1)：绑定 368 到 202，占 851 一般名额
         var frames1 = await RunCreateAsync(chEvent368, eventMode: 1, seq: 31);
         var state1 = (await growthStore.ReadClient110GrowthSupportAsync(currentAccount, default))!;
         Check.Equal(202u, state1.Levelup368.DesignatedCharacterId);
-        Check.Equal(0, state1.SongOfBlade851.Characters.Length);
+        Check.True(state1.SongOfBlade851.Characters.Single().IsBlade == false);
         var n1588_1 = frames1.Single(f => f.Class == 0 && f.Opcode == Client110GrowthSupportPackets.LevelupCharacterNoticeOpcode);
         Check.Equal(202, BinaryPrimitives.ReadInt32LittleEndian(n1588_1.Body.AsSpan(1, 4)));
 
@@ -860,12 +1154,16 @@ internal static class Client110GrowthSupportTests
         var frames2 = await RunCreateAsync(chEvent851, eventMode: 2, seq: 32);
         var state2 = (await growthStore.ReadClient110GrowthSupportAsync(currentAccount, default))!;
         Check.Equal(202u, state2.Levelup368.DesignatedCharacterId);
-        Check.Equal(1, state2.SongOfBlade851.Characters.Length);
-        Check.Equal(203u, state2.SongOfBlade851.Characters[0].CharacterId);
+        Check.Equal(2, state2.SongOfBlade851.Characters.Length);
+        Check.Equal(203u, state2.SongOfBlade851.Characters[1].CharacterId);
+        Check.True(state2.SongOfBlade851.Characters[1].IsBlade == true);
         var n2100_2 = frames2.Single(f => f.Class == 0 && f.Opcode == Client110GrowthSupportPackets.SongOfBladeInfoNoticeOpcode);
         Check.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(n2100_2.Body.AsSpan(0, 4)));
-        Check.Equal((byte)1, n2100_2.Body[4]);
-        Check.Equal((byte)2, n2100_2.Body[6]); // displayIndex = 2
+        Check.Equal((byte)2, n2100_2.Body[4]);
+        Check.Equal((byte)0, n2100_2.Body[10]);
+        int second = 15 + BinaryPrimitives.ReadInt32LittleEndian(n2100_2.Body.AsSpan(11));
+        Check.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(n2100_2.Body.AsSpan(second + 1)));
+        Check.Equal((byte)1, n2100_2.Body[second + 5]);
 
         // 4. 空账号直接通过利刃出鞘入口创建 (options[9]=2)：同时自动绑定 368 与 851
         var freshStore = new InMemoryClient110GrowthSupportStore();
@@ -950,7 +1248,7 @@ internal static class Client110GrowthSupportTests
         };
         await session.SubmitAsync(new SeedSnapshotCommand(ownedAccount, ownedAssets), default);
         var des = (Client110GrowthSupportOutcome)(await session.SubmitAsync(
-            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: (int)readyChar.Id), default)).Outcome!;
+            new Client110GrowthSupportCommand(1, Client110GrowthSupportOperation.SongOfBlade851Designate, Arg0: 0), default)).Outcome!;
         Check.True(des.Accepted);
 
         var sentFrames = new List<WirePacket>();
@@ -1023,9 +1321,9 @@ internal static class Client110GrowthSupportTests
 
     private static Client110FestivalCatalog LoadTestFestivalCatalog()
     {
-        string dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
+        string dataDir = Path.Combine(Program.Root, "Data", "110CN");
         if (!Directory.Exists(dataDir))
-            dataDir = @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\110CN";
+            dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
         return Client110FestivalCatalog.LoadFromDirectory(dataDir);
     }
 
@@ -1096,11 +1394,7 @@ internal static class Client110GrowthSupportTests
 
     private static Task RealPvfAndFestivalCatalogProbe()
     {
-        // 1. 校验 festival_catalog_110.json 已启用 3 个活动中心入口 + 3 个成长支援活动
-        string dataDir = Path.Combine(AppContext.BaseDirectory, "Data", "110CN");
-        if (!Directory.Exists(dataDir))
-            dataDir = @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\110CN";
-        var festival = Client110FestivalCatalog.LoadFromDirectory(dataDir);
+        var festival = LoadTestFestivalCatalog();
         var active = festival.GetActiveEventIds();
         Check.Equal((ushort)518, Client110GrowthSupportPackets.NewRoadmapEventId);
         Check.True(Client110GrowthSupportModule.IsGrowthSupportEventId(518), "Event 518 must route to GrowthSupport");
@@ -1110,14 +1404,14 @@ internal static class Client110GrowthSupportTests
         Check.True(!active.Contains(619), "festival_catalog_110.json must NOT enable legacy KOR missing-art event 619");
 
         // 2. 真实 Script.pvf 探针：验证 368/851/518 全量解析和全部奖励模板预热
-        const string pvfPath = @"C:\Games\110CN\110CN\Script.pvf";
+        string pvfPath = Environment.GetEnvironmentVariable("PRIVATE110_PVF") ?? Environment.GetEnvironmentVariable("DNF110_PVF_PATH") ?? @"C:\Games\110CN\110CN\Script.pvf";
         if (!File.Exists(pvfPath))
             return Task.CompletedTask;
 
         string[] profileCandidates =
         [
+            Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") ?? Path.Combine(Program.Root, "Data", "Client110Profile.json"),
             Path.Combine(AppContext.BaseDirectory, "Data", "Client110Profile.json"),
-            @"E:\PC\DNF100\DNF100\CloudLauncher100\worktrees\bridge-110cn-20261123\Server\Data\Client110Profile.json"
         ];
         string? profilePath = profileCandidates.FirstOrDefault(File.Exists);
         if (profilePath is null)
@@ -1135,15 +1429,27 @@ internal static class Client110GrowthSupportTests
         foreach (var tier in catalog.Levelup368.LevelRewards)
             Check.True(catalog.GetRewardTemplate(tier.Reward.TemplateId) is not null, $"368 tier Lv.{tier.RequiredLevel} item {tier.Reward.TemplateId} missing");
 
-        // 851: 最多 2 人，24 项成长任务，4 个辅助职业，所有任务奖励全预热
+        // 851: 最多 2 人，24 项成长任务，男鬼剑士 5 转职及黑暗武士，所有任务奖励全预热
         Check.True(catalog.SongOfBlade851 is not null, "SongOfBlade 851 must load from real PVF");
         Check.Equal(2, catalog.SongOfBlade851!.MaxCharacters);
         Check.Equal(24, catalog.SongOfBlade851.Missions.Length);
-        Check.True(catalog.SongOfBlade851.BufferJobs.Count >= 4);
+        var dailyTotal = catalog.SongOfBlade851.Missions.Single(m => m.Index == 19);
+        Check.Equal(10, dailyTotal.GoalCount);
+        Check.True(dailyTotal.RequireConditions.SequenceEqual(new[] { 15, 16, 17, 18 }));
+        var feed = catalog.SongOfBlade851.Missions.Single(m => m.Index == 21);
+        Check.Equal("growth random option", feed.MissionType);
+        Check.Equal(3, feed.Category);
+        Check.Equal(5, feed.GoalCount);
+        Check.Equal(490033897u, feed.NormalReward.TemplateId);
+        Check.Equal(feed.NormalReward, feed.BladeReward);
+        Check.True(catalog.SongOfBlade851.BladeJobs.SetEquals(BuildSampleCatalog().SongOfBlade851!.BladeJobs));
+        var stage2 = catalog.SongOfBlade851.Missions.Single(m => m.Index == 2);
+        Check.Equal(490033838u, stage2.BladeReward.TemplateId);
+        Check.Equal(490033839u, stage2.NormalReward.TemplateId);
         foreach (var m in catalog.SongOfBlade851.Missions)
         {
             Check.True(catalog.GetRewardTemplate(m.NormalReward.TemplateId) is not null, $"851 mission {m.Index} normal reward {m.NormalReward.TemplateId} missing");
-            Check.True(catalog.GetRewardTemplate(m.BufferReward.TemplateId) is not null, $"851 mission {m.Index} buffer reward {m.BufferReward.TemplateId} missing");
+            Check.True(catalog.GetRewardTemplate(m.BladeReward.TemplateId) is not null, $"851 mission {m.Index} blade reward {m.BladeReward.TemplateId} missing");
         }
 
         // 619: 硬币 490033894，31 个路线图节点，所有兑换奖励全预热
@@ -1182,9 +1488,9 @@ internal static class Client110GrowthSupportTests
             MinSelectLevel: 1,
             MaxSelectLevel: 110,
             RewardLevel: 110,
-            BufferJobs:
+            BladeJobs:
             [
-                new(4, 1), new(13, 1), new(3, 5), new(16, 1)
+                new(0, 1), new(0, 2), new(0, 3), new(0, 4), new(0, 5), new(9, 0)
             ],
             Missions:
             [

@@ -9,7 +9,7 @@ if [[ -e cloud.env || -e tls/gateway.pfx ]]; then
 fi
 command -v openssl >/dev/null
 mkdir -p tls logs
-cloud_ip=${1:-103.236.92.250}
+cloud_ip=${1:-192.0.2.42}
 if [[ ! "$cloud_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo 'Supply the public IPv4 address.' >&2
     exit 1

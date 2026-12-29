@@ -1,0 +1,35 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f62030",
+      "name": "mage_refresh_ready_chaser_count",
+      "class_or_module": "战斗法师 / 炫纹列表刷新",
+      "summary_cn": "按动作 2 和角色归属筛选。原版在筛选结果为空时跳过 +0x13170 的数量写入。生成下游 0x4f52a93 至 0x4f52ac8 取该值和第 5 参数的较大值，再和 320 第 0 项比较。缓存若仍为满球值，可令生成提前返回。技能 10 在 0x4f62aa5 另有一次按实际球数设置可用性的路径。",
+      "key_offsets": "0x4d605e9 调用本函数。0x4f62278 483bc8 0x4f6227b 744b 0x4f6227d 482bc1 0x4f62280 48c1f803 0x4f62284 4189842470310100。0x4f52a93 8b8770310100 0x4f52a99 8b9c24d0010000 0x4f52aa2 0f4cd8 0x4f52ac6 3bd8 0x4f52ac8 0f8d93030000。0x4f62aa5 410f9fc0 0x4f62aa9 e8925994ff。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x48f22b0",
+      "name": "object_publish_attack_record",
+      "class_or_module": "对象 / 攻击参数副本",
+      "summary_cn": "以对象 +0x9b8 为目标。非空输入交给 0x489870 逐字段复制，空输入走初始化。两个炫纹初始化分支在写入 +0x1f98 后，以 +0x1f88 为源调虚表 +0x970，落到 0x4741460 调本函数。输入记录 +0x10 复制到对象 +0x9c8。后续单独写源记录不会同步副本。",
+      "key_offsets": "0x4d65633 和 0x4d65813 均为 8987981f0000。0x4d65679 和 0x4d65859 均为 488d97881f0000，随后 0x4d65683 和 0x4d65863 均为 ff9070090000。0x474148b e8200e1b00 0x48f22b9 4881c1b8090000 0x48f22cc e89f75b9fb 0x489899 8b4210 0x48989c 894110。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_chaser_prepare_and_publish",
+      "domain": "skill",
+      "title": "C8.1 炫纹补球前置检查与首颗攻击参数同步",
+      "sequence_summary": "C8.1 沿用 C8 的 10 和 123 两个输入记录。0x48bef18 先检查 BL，原拒绝分支仍去 0x48bf91e。对原本允许的请求，依次核验当前栈帧、调用方和法师输入点的完整返回地址及本次技能号。仅匹配两条路径时重数并尝试补足，达到数量才继续 0x48bef20，未增加回原拒绝路径。没有跨帧状态。C8 的正值第五参仅在超级炫纹路径同时写入首颗对象的 +0x1f98 和 +0x9c8。",
+      "pitfalls": "仅适用于已核验的 x64 调用约定。0x48bdb5e 的 RBP 为入栈时 RSP 减 0x5a8。0x4800d70 与 0x4fb0de0 的帧分别使返回地址再增加 0x70、0x40。依次校验 0x4800e46、0x4fb0ea7 和 0x4f8103f 或 0x4f818c0。其他路径继续原处理。补球若只生成部分对象，不代替后续按键重试。仅验证进入原提交或拒绝分支，未确认实机冷却、对象出现时间、伤害和联机显示。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f62030","0x48f22b0","0x4f64510","0x4f52870","0x4f525a0","0x4f4c9b0","0x4f7afd0","0x48bdb50"],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7、Unicorn 2.1.4。Plugins/BattleMage110/test_chaser_eight_one.py 对照参考 C8 ED3F64AF 与 C8.1 E39D54EA。外部资格、对象创建及战斗环境由夹具模拟。"
+    }
+  ]
+}

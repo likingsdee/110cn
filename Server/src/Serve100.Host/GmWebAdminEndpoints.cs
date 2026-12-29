@@ -20,16 +20,23 @@ public sealed record GmWebMaintenanceRequest(
     string[]? MailIds = null,
     bool ForceDelete = false,
     string? Reason = null,
-    LocalGmItemEdit? ItemEdit = null);
+    LocalGmItemEdit? ItemEdit = null,
+    int? Sp = null,
+    int? Tp = null,
+    int? Job = null,
+    int? GrowType = null,
+    int? Level = null);
+
+public sealed record GmWebCopyCharacterRequest(ushort CharacterId, string NewName);
 
 public sealed record GmWebNoticeRequest(string Text, ushort CharacterId = 0);
 public sealed record GmWebKickRequest(ushort CharacterId = 0, string? Account = null);
 
 public static partial class GmWebCommand
 {
-    private static void MapAdmin(WebApplication app, string root, MySqlCharacterDirectory? directory,
-        MySqlRuntimeConfiguration? storage, GmWebCatalog catalog, string? creditSource, string pvfHash,
-        LocalGmPolicy policy, SemaphoreSlim grants, GmWebAuditLog audit, bool client110 = false)
+    private static void MapAdmin(WebApplication app,
+        GmBackend? storage, GmWebCatalog catalog, string? creditSource, string pvfHash,
+        LocalGmPolicy policy, SemaphoreSlim grants, GmWebAuditLog audit, bool client110)
     {
         app.MapGet("/api/s9a1/categories", () =>
         {
@@ -37,18 +44,19 @@ public static partial class GmWebCommand
             return Results.Json(new
             {
                 tags = catalog.Categories.Tags,
-                weaponSubs = catalog.Categories.WeaponSubs
+                weaponSubs = catalog.Categories.WeaponSubs,
+                kinds = catalog.Categories.Kinds
             });
         });
 
         app.MapGet("/api/s9a1/online", async (HttpContext context) =>
         {
             if (storage is null) return DatabaseUnavailable();
-            if (!ServerRunning(root, storage.DatabaseId, pvfHash))
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
                 return Results.Json(new { online = false, players = Array.Empty<LocalGmOnlinePlayerInfo>() });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            var reply = await LocalGmOperatorService.CallAdminAsync(root, new("online"), timeout.Token, storage.DatabaseId);
+            var reply = await storage.CallAdminAsync(new("online"), timeout.Token);
             if (reply.Status != "Ok")
                 return Results.Json(new { online = false, error = reply.Reason, players = Array.Empty<LocalGmOnlinePlayerInfo>() }, statusCode: 503);
             return Results.Json(new { online = true, players = reply.OnlinePlayers ?? [] });
@@ -58,10 +66,10 @@ public static partial class GmWebCommand
         {
             if (characterId is <= 0 or > ushort.MaxValue)
                 return Results.Json(new { error = "角色编号无效" }, statusCode: 400);
-            if (storage is null || directory is null) return DatabaseUnavailable();
-            if (!ServerRunning(root, storage.DatabaseId, pvfHash))
+            if (storage is null) return DatabaseUnavailable();
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
                 return Results.Json(new { error = "游戏服务端尚未就绪" }, statusCode: 503);
-            var roles = await directory.ReadAsync(context.RequestAborted, (ushort)characterId);
+            var roles = await storage.ReadAsync(context.RequestAborted, (ushort)characterId);
             if (roles.Status != CharacterDirectoryStatus.Ready) return DatabaseUnavailable();
             var target = roles.Characters.SingleOrDefault(r => r.CharacterId == characterId);
             if (target is null) return Results.Json(new { error = "角色不存在" }, statusCode: 404);
@@ -69,9 +77,9 @@ public static partial class GmWebCommand
                 return Results.Json(new { error = "此账号未授权运营查询" }, statusCode: 403);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var reply = await LocalGmOperatorService.CallAdminAsync(root,
+            var reply = await storage.CallAdminAsync(
                 new("inspect") { Account = target.Account, CharacterId = target.CharacterId },
-                timeout.Token, storage.DatabaseId);
+                timeout.Token);
             if (reply.Status != "Ok" || reply.Inspection is null)
                 return Results.Json(new { error = reply.Reason ?? "读取角色状态失败" }, statusCode: 409);
 
@@ -112,6 +120,8 @@ public static partial class GmWebCommand
             return Results.Json(new
             {
                 data.Account, data.CharacterId, data.Name, data.Level, data.Job, data.GrowType,
+                data.Sp, data.Tp, data.Fame, fameBreakdown = data.FameBreakdown,
+                data.Strength, data.Intelligence, data.Vitality, data.Spirit, data.EquipmentSlotMask,
                 data.Online, data.Scene, data.Cera, data.Gold, data.AccountCargoGold, data.Coin,
                 data.Fatigue, data.FatigueLimit,
                 data.ConquerorExpiresAt, data.SkillMasterExpiresAt, data.CrystalExpiresAt, data.GrowthExpiresAt,
@@ -136,21 +146,23 @@ public static partial class GmWebCommand
                 return Results.Json(new { error = "角色或请求编号无效", status = "Rejected" }, statusCode: 400);
             if (!Enum.TryParse<LocalGmMaintenanceKind>(request.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
                 return Results.Json(new { error = "未知维护操作类型", status = "Rejected" }, statusCode: 400);
-            if (storage is null || directory is null) return DatabaseUnavailable();
+            if (storage is null) return DatabaseUnavailable();
             if (kind == LocalGmMaintenanceKind.EditItem && (!client110 || !policy.OperatorAllAccounts))
                 return Results.Json(new { error = "物品编辑仅限 110CN 全账号运营模式", status = "Forbidden" }, statusCode: 403);
             if (kind == LocalGmMaintenanceKind.EditItem && request.MailIds is not null)
                 return Results.Json(new { error = "物品编辑不能包含邮件编号", status = "Rejected" }, statusCode: 400);
+            if (kind == LocalGmMaintenanceKind.SetLevel && request.Level is null)
+                return Results.Json(new { error = "请填写目标等级（1–110）", status = "Rejected" }, statusCode: 400);
             if (request.SourceIdentity != creditSource)
                 return Results.Json(new { error = "数据源已变化，请刷新页面后重试", status = "Rejected" }, statusCode: 409);
-            var roles = await directory.ReadAsync(context.RequestAborted, request.CharacterId);
+            var roles = await storage.ReadAsync(context.RequestAborted, request.CharacterId);
             if (roles.Status != CharacterDirectoryStatus.Ready) return DatabaseUnavailable();
             var target = roles.Characters.SingleOrDefault(r => r.CharacterId == request.CharacterId);
             if (target is null)
                 return Results.Json(new { error = "角色不属于当前存档", status = "Rejected" }, statusCode: 400);
             if (!policy.CanOperate(target.Account))
                 return Results.Json(new { error = "此账号未授权运营维护", status = "Forbidden" }, statusCode: 403);
-            if (!ServerRunning(root, storage.DatabaseId, pvfHash))
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
                 return Results.Json(new { error = "游戏服务端尚未就绪" }, statusCode: 503);
 
             ImmutableArray<long> parsedMails = default;
@@ -178,7 +190,12 @@ public static partial class GmWebCommand
                 ContractDays = request.ContractDays,
                 MailIds = parsedMails,
                 ForceDelete = request.ForceDelete,
-                ItemEdit = request.ItemEdit
+                ItemEdit = request.ItemEdit,
+                Sp = request.Sp,
+                Tp = request.Tp,
+                Job = request.Job,
+                GrowType = request.GrowType,
+                Level = request.Level
             };
             try { LocalGmMaintenanceRules.ValidateIntent(command); }
             catch (InvalidDataException error)
@@ -192,9 +209,9 @@ public static partial class GmWebCommand
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
                 timeout.CancelAfter(TimeSpan.FromSeconds(25));
-                var reply = await LocalGmOperatorService.CallAdminAsync(root,
+                var reply = await storage.CallAdminAsync(
                     new("maintenance") { OperationId = request.RequestId, Maintenance = command },
-                    timeout.Token, storage.DatabaseId);
+                    timeout.Token);
                 bool ok = reply.Status is "Granted" or "Replay" && reply.ReadBack && reply.MaintenanceResult is not null;
                 audit.Append(new(DateTimeOffset.UtcNow, kind.ToString(), reply.Status, target.Account, target.CharacterId, target.Name,
                     request.RequestId.ToString("D"), reply.MaintenanceResult?.Summary ?? (reply.Reason ?? reply.Status), reason));
@@ -205,19 +222,60 @@ public static partial class GmWebCommand
             finally { grants.Release(); }
         });
 
+        app.MapPost("/api/s9a1/copy-character", async (GmWebCopyCharacterRequest request, HttpContext context) =>
+        {
+            if (request.CharacterId == 0 || string.IsNullOrWhiteSpace(request.NewName))
+                return Results.Json(new { error = "请选择源角色并填写新角色名", status = "Rejected" }, statusCode: 400);
+            if (storage is null) return DatabaseUnavailable();
+            var roles = await storage.ReadAsync(context.RequestAborted, request.CharacterId);
+            if (roles.Status != CharacterDirectoryStatus.Ready) return DatabaseUnavailable();
+            var target = roles.Characters.SingleOrDefault(r => r.CharacterId == request.CharacterId);
+            if (target is null) return Results.Json(new { error = "源角色不存在" }, statusCode: 404);
+            if (!policy.CanOperate(target.Account))
+                return Results.Json(new { error = "此账号未授权运营维护", status = "Forbidden" }, statusCode: 403);
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
+                return Results.Json(new { error = "游戏服务端尚未就绪" }, statusCode: 503);
+            if (!await grants.WaitAsync(0, context.RequestAborted))
+                return Results.Json(new { error = "正在处理另一条运营操作，请稍候" }, statusCode: 409);
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                timeout.CancelAfter(TimeSpan.FromSeconds(25));
+                string newName = request.NewName.Trim();
+                var reply = await storage.CallAdminAsync(new("copyCharacter")
+                {
+                    Account = target.Account,
+                    CharacterId = target.CharacterId,
+                    Text = newName
+                }, timeout.Token);
+                bool ok = reply.Status == "Ok";
+                audit.Append(new(DateTimeOffset.UtcNow, "CopyCharacter", reply.Status, target.Account, target.CharacterId, target.Name,
+                    "", reply.Reason ?? (ok ? $"复制为 {newName} (#{reply.NewCharacterId})" : reply.Status), "GM Web 角色复制"));
+                return ok
+                    ? Results.Json(new
+                    {
+                        success = true, status = reply.Status, sourceCharacterId = target.CharacterId,
+                        newCharacterId = reply.NewCharacterId, newName = reply.NewCharacterName ?? newName,
+                        message = reply.Reason ?? $"已复制角色「{target.Name}」→「{newName}」"
+                    })
+                    : Results.Json(new { success = false, status = reply.Status, error = reply.Reason ?? reply.Status }, statusCode: 409);
+            }
+            finally { grants.Release(); }
+        });
+
         app.MapPost("/api/s9a1/notice", async (GmWebNoticeRequest request, HttpContext context) =>
         {
             if (storage is null) return DatabaseUnavailable();
-            if (!ServerRunning(root, storage.DatabaseId, pvfHash))
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
                 return Results.Json(new { error = "游戏服务端尚未就绪" }, statusCode: 503);
             string text = (request.Text ?? string.Empty).Trim();
             if (text.Length == 0)
                 return Results.Json(new { error = "公告内容不能为空" }, statusCode: 400);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            var reply = await LocalGmOperatorService.CallAdminAsync(root,
+            var reply = await storage.CallAdminAsync(
                 new("notice") { CharacterId = request.CharacterId, Text = text },
-                timeout.Token, storage.DatabaseId);
+                timeout.Token);
             audit.Append(new(DateTimeOffset.UtcNow, "Notice", reply.Status,
                 request.CharacterId == 0 ? "ALL" : "", request.CharacterId, request.CharacterId == 0 ? "全服在线" : $"#{request.CharacterId}",
                 Guid.NewGuid().ToString("D"),
@@ -233,13 +291,13 @@ public static partial class GmWebCommand
             if (storage is null) return DatabaseUnavailable();
             if (request.CharacterId == 0 && string.IsNullOrWhiteSpace(request.Account))
                 return Results.Json(new { error = "请指定要断开的角色或账号" }, statusCode: 400);
-            if (!ServerRunning(root, storage.DatabaseId, pvfHash))
+            if (!await storage.RunningAsync(pvfHash, context.RequestAborted))
                 return Results.Json(new { error = "游戏服务端尚未就绪" }, statusCode: 503);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var reply = await LocalGmOperatorService.CallAdminAsync(root,
+            var reply = await storage.CallAdminAsync(
                 new("kick") { CharacterId = request.CharacterId, Account = request.Account },
-                timeout.Token, storage.DatabaseId);
+                timeout.Token);
             audit.Append(new(DateTimeOffset.UtcNow, "Kick", reply.Status,
                 request.Account ?? "", request.CharacterId, $"#{request.CharacterId}",
                 Guid.NewGuid().ToString("D"), reply.Reason ?? reply.Status));

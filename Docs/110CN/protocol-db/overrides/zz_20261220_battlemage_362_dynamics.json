@@ -1,0 +1,184 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x16607b0",
+      "name": "mage_exticion_delete",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端 398 删除析构。",
+      "key_offsets": "0x16607f8 调基类 0x4062f70，RBX 为状态，0x166081f 写入 0x268。0x4f94cab 有配套分配长度，0x4f94cca 调 0x1660730。新增字段时构造初始化、分配、释放必须成对核验。"
+    },
+    {
+      "rva": "0x16622b0",
+      "name": "mage_exticion_owned_visible",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "398 技能内所属对象可见状态切换。",
+      "key_offsets": "0x166279e 和 0x1661543 分别传 0 与 1。经 0x4f64510 过滤，再调 +0x790。该调用与 362 在 0x1e87ac0 遍历 +0x260 的对象容器有区别。"
+    },
+    {
+      "rva": "0x406ead0",
+      "name": "forward_object_display_flag",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端对象虚槽 +0x790 的转发入口。",
+      "key_offsets": "直接转到 +0x5f0。0x863cc08 为复制对象虚表。"
+    },
+    {
+      "rva": "0x472ccb0",
+      "name": "set_draw_object_active",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端绘制对象虚槽 +0x140。",
+      "key_offsets": "写 DL 到 +0x2e0。用于复制对象复位，不能替代弱引用释放。"
+    },
+    {
+      "rva": "0x56e6150",
+      "name": "animation_inclusive_frame_duration",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "按起止帧计算时长，包含最后一帧。",
+      "key_offsets": "EDX、R8D 校验边界。0x56e624e 比较后 jle，动态演出使用动作时钟，避免用机器时间代替。"
+    },
+    {
+      "rva": "0x5a23510",
+      "name": "interpolate_float_endpoints",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端浮点线性插值。",
+      "key_offsets": "XMM0 与 XMM1 为端点，R8D 与 R9D 为已过时长和总时长。区别于 0x5a23470 的整数截断。"
+    },
+    {
+      "rva": "0x5a77d40",
+      "name": "scene_effect_parameters_init",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端镜头效果参数初始化。",
+      "key_offsets": "参数结构 +0x10 和 +0x38 构造容器。0x12fbc30 设置通道 5，+0x0c 存过渡时长，+0x20 为写指针，+0x28 为上界。"
+    },
+    {
+      "rva": "0x5a3db20",
+      "name": "scene_effect_request",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端场景效果请求。",
+      "key_offsets": "0x5a3ec40 返回管理器，RCX 为管理器，RDX 指向已构造参数。投影使用 0x5551a0 和 0x5554f0，按 0xb00b51c 与 0xb00b520 归一化。"
+    },
+    {
+      "rva": "0x5a3e0e0",
+      "name": "scene_effect_stop",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 362 动态演出",
+      "related_opcodes": [],
+      "summary_cn": "旧端场景效果的停止入口。",
+      "key_offsets": "EDX 为通道。通道 5 由 0x5a3f190 先检查，复位时只处理本次请求的通道。"
+    },
+    {
+      "rva": "0x406de40",
+      "name": "stage_cutscene_map_enter",
+      "summary_cn": "三觉施放者进入全屏演出的地图控制。",
+      "key_offsets": "0x166257f 只在本地分支调用。依次检查 +0x540、+0x558 与角色地图 +0x130，尾转 0x495c2e0。",
+      "domain": "skill",
+      "related_opcodes": [],
+      "class_or_module": "战斗法师 / 362 动态演出"
+    },
+    {
+      "rva": "0x406fb70",
+      "name": "stage_cutscene_map_leave",
+      "summary_cn": "三觉本地退出时恢复地图显示。",
+      "key_offsets": "0x166155b 调入并转到 0x4960f80。与新端 0x493df70 的地图对象接口相对应。",
+      "domain": "skill",
+      "related_opcodes": [],
+      "class_or_module": "战斗法师 / 362 动态演出"
+    },
+    {
+      "rva": "0x495c2e0",
+      "name": "map_cutscene_set_invisible",
+      "summary_cn": "旧端地图层按原显示状态登记和隐藏对象。",
+      "key_offsets": "四处 +0x5f8 判定、+0x5f0 写状态，含 0x495c4d6、0x495c6dc、0x495c7ff、0x495c939。0x495ca81 另处理额外对象。",
+      "domain": "skill",
+      "related_opcodes": [],
+      "class_or_module": "战斗法师 / 362 动态演出"
+    },
+    {
+      "rva": "0x4960f80",
+      "name": "map_cutscene_restore_visibility",
+      "summary_cn": "按地图原登记恢复显示。",
+      "key_offsets": "0x49610ee、0x49611fa、0x49613f5、0x49614fc、0x496157d 调 +0x5f0。避免无条件重新显示原本隐藏的对象。",
+      "domain": "skill",
+      "related_opcodes": [],
+      "class_or_module": "战斗法师 / 362 动态演出"
+    },
+    {
+      "rva": "0x4072d50",
+      "name": "stage_cutscene_actor_visibility",
+      "summary_cn": "角色显示分支，与地图及替身分开。",
+      "key_offsets": "0x1662592 和 0x166156c 分别进入和离开。+0x9f8、+0x1ae0、+0x1620 等为旧端对象虚槽。",
+      "domain": "skill",
+      "related_opcodes": [],
+      "class_or_module": "战斗法师 / 362 动态演出"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_362_credit",
+      "domain": "skill",
+      "title": "太古化身的炫纹冷却扣减额度",
+      "sequence_summary": "34.3.6.2 的 397 回调 0x471d20 接受 123、320。0x471d4c 与 0x471d63 从槽 +0x638 取静态索引 6 和 7，按 +0x30c 余额裁剪后送 0x5350da0。Stage 的旧表列 6、7 是旧演出数据，专用 0xde14119 使用等值的 1000 与 40000，在已有 +0x1a88 上累加后送 0x4a32190。",
+      "pitfalls": "把新版静态表直接替换旧版会覆盖演出字段。新端传增量，旧端的调整函数接收累加值。回放以足量剩余冷却为前提，事件来源另行测试。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4a32190", "0x4a1c790"],
+      "verified_source": "Stage 2F66EF2F 与 362 490F80EA。Tool/Private110/test_battle_362_credit.py，46 次调用，40 次有效。"
+    },
+    {
+      "flow_id": "client110_battlemage_362_motion_398",
+      "domain": "skill",
+      "title": "太古星河·殒灭动态演出",
+      "sequence_summary": "0x1661096 在基类事件处理后，R13 是 398 状态，R14 指向动作引用，RDI+8 是事件宽字符串。对应新版 0x1e85b19 至 0x1e863e3。180 毫秒复制，780、2040、4380 毫秒取帧区间 12～22、33～36、70～73。3660 毫秒恢复，6240 毫秒清理。新版 0x1e87409 检查超时后复位，0x1e8769c 决定转角符号。",
+      "pitfalls": "0x1661d1a 在子状态 0 判定结束前执行。与 362 一样每次间隔严格大于 50 毫秒，缩放采用浮点插值。旧版 +0x260 为整数，不能用作新版容器。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x1660ef0",
+        "0x1661c80",
+        "0x1661470",
+        "0x1660730",
+        "0x16607b0",
+        "0x16622b0",
+        "0x56e6150",
+        "0x5a23510",
+        "0x5a77d40",
+        "0x5a3db20",
+        "0x5a3e0e0",
+        "0x406ead0",
+        "0x472ccb0",
+        "0x406de40",
+        "0x406fb70",
+        "0x495c2e0",
+        "0x4960f80",
+        "0x4072d50"
+      ],
+      "verified_source": "Stage 2F66EF2F，34.3.6.2 490F80EA。参见 Tool/Private110/test_battle_362_dynamics.py、test_battle_362_static.py 与 battle_362_palette.py。离线回放，未启动游戏。 362 对照段 0x1e87634、0x1e87517 调 0x631f180、0x631f220 和 0x4f01260，4 组左右朝向共 72 个采样。0x1e87d50 与 0x1e87ac0 使用的额外对象容器归新版状态管理，旧端复用其自身地图及角色显示链。"
+    },
+    {
+      "flow_id": "client110_battlemage_362_motion_127",
+      "domain": "skill",
+      "title": "炫纹爆弹时间与段数",
+      "sequence_summary": "旧版 0x4f71d21 读取等级列 1 持续毫秒，0x4f71daf 和 0x4f71de4 取列 2、3。0x4f71e02 读静态列 1，0x4f71e15 计算持续时间除以次数，0x4f71e21/30 写间隔和次数。362 的 0x47cd3e 申请 0x17f 附加状态，0x47cdb3 读持续时间。0x40cd650 分支 0x40d5be3 经 0x407e790 调 0x47cac20，虚表 0x915d860。",
+      "pitfalls": "新版 127 地下城静态第 0 列为 300，4000 毫秒内 13 段与新版技能的工具计数一致。旧版沿用静态列 1 会传 7 段。目标仍接收原有两个字，不改协议。这里只验证生成参数，未统计联机命中。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4f71b30"
+      ],
+      "verified_source": "Stage 2F66EF2F，34.3.6.2 490F80EA。参见 Tool/Private110/test_battle_362_dynamics.py、test_battle_362_static.py 与 battle_362_palette.py。离线回放，未启动游戏。"
+    }
+  ]
+}

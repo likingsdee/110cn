@@ -65,7 +65,7 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
     public IReadOnlyDictionary<uint,LocalCashPurchasePolicy> CashPurchasePolicies {get;private set;}=ImmutableDictionary<uint,LocalCashPurchasePolicy>.Empty;
     public IReadOnlyDictionary<uint,uint> CharacterCashPurchaseLimits {get;private set;}=ImmutableDictionary<uint,uint>.Empty;
     public IReadOnlyDictionary<uint,LocalCashPurchasePolicy> CharacterCashPurchasePolicies {get;private set;}=ImmutableDictionary<uint,LocalCashPurchasePolicy>.Empty;
-    public ImmutableArray<uint> TemplateIds=>_npc.Values.Concat(_raidOffers.Values).Concat(_dungeonNpc.Values).Concat(_valorTraceMedals.Values).SelectMany(o=>o.Materials.Select(m=>m.TemplateId).Append(o.TemplateId)).Concat(_cash.Values.Where(o=>o.TargetBagExpansion==0 && o.TargetPersonalCargoCapacity==0 && o.TargetExtendedPersonalCargoCapacity==0 && o.TargetAccountCargoCapacity==0 && o.TargetAvatarExpansion==0 && o.NameTag is null && !o.RevivalCoins && o.PetTemplate is null && o.Premium is null && o.BattlePass is null && o.SkillStyle is null).Select(o=>o.TemplateId))
+    public ImmutableArray<uint> TemplateIds=>_npc.Values.Concat(_raidOffers.Values).Concat(_dungeonNpc.Values).Concat(_valorTraceMedals.Values).Concat(_tradingSystem.Values).SelectMany(o=>o.Materials.Select(m=>m.TemplateId).Append(o.TemplateId)).Concat(_cash.Values.Where(o=>o.TargetBagExpansion==0 && o.TargetPersonalCargoCapacity==0 && o.TargetExtendedPersonalCargoCapacity==0 && o.TargetAccountCargoCapacity==0 && o.TargetAvatarExpansion==0 && o.NameTag is null && !o.RevivalCoins && o.PetTemplate is null && o.Premium is null && o.BattlePass is null && o.SkillStyle is null).Select(o=>o.TemplateId))
         .Concat(_packages.Values.SelectMany(package=>package.Contents.Select(r=>r.Template.TemplateId)))
         .Concat(SeriaExchange is {} seria?new[]{seria.Product.TemplateId,seria.Material.TemplateId}:Array.Empty<uint>())
         .Concat(GiftTemplateIds)
@@ -89,7 +89,10 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
         bool isClient110=_resources.BudgetPolicy.IsClient110;
         var supported=new HashSet<uint>();
         PrepareTownMerchants(supported);
+        PrepareDaphne();
+        PrepareSeriaShop();
         PrepareValorTraceTrade(supported);
+        PrepareTradingSystemTrade(supported);
         PrepareRaidShops(supported);
         PrepareOculusMerchants(supported);
         // Only the matched native clear-visible Delilah role is admitted.
@@ -410,7 +413,7 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
     }
     private void RequireClient110SaleNpc(uint npc,uint shop)
     {
-        if(shop==0)
+        if(shop==0||LocalDungeonCommerceRules.LostLandShopNpc(shop)!=0)
             throw new InvalidDataException("Shop wire NPC has no visible qualified placement in the current area/story phase")
                 {Data={[nameof(LocalNpcPurchaseStage)]=LocalNpcPurchaseStage.MerchantEligibility}};
         uint effectiveNpc=npc==0?ResolveShopOwnerNpc(shop):npc;
@@ -432,13 +435,13 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
                 try
                 {
                     string role=CommerceResourceTexts.Block(npcScript,"role");
-                    verified=Regex.IsMatch(role,$@"`\[item shop(?: 2nd)?\]`\s+{shop}\b",RegexOptions.IgnoreCase);
-                    npcHasMerchantRole=verified||Regex.IsMatch(role,@"`\[(?:item shop(?: 2nd)?|limit trading system|raid shop|simple shop)\]`",RegexOptions.IgnoreCase);
+                    npcHasMerchantRole=Regex.IsMatch(role,@"`\[(?:item shop(?: 2nd)?|limit trading system|raid shop|simple shop)\]`",RegexOptions.IgnoreCase);
                 }
                 catch(InvalidDataException){}
             }
         }
-        if(!verified&&_resources.TryResolve("itemshop",shop) is {} declaredShop)
+        // NPC roles can refer to retired shops. Even an exact role match needs a live script and a wire owner.
+        if(_resources.TryResolve("itemshop",shop) is {} declaredShop)
         {
             string shopPath=TownResourcePathResolver.TryNormalize(declaredShop,"itemshop",".shp",out string normalizedShop)?normalizedShop:declaredShop;
             if(TownResourcePathResolver.ResolveText(shopPath,_resources.OptionalText,out _) is {} shopScript)
@@ -504,7 +507,13 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
     public LocalNpcOffer ResolveNpc(LocalCharacter character,uint npc,uint shop,uint template)
     {
         Ready();
+        if (_resources.BudgetPolicy.IsClient110 && Client110SeriaStore.Matches(npc, shop))
+            return Client110SeriaStore.Resolve(SeriaOffers, character, template);
+        // DNF.exe 0x5396aa2/0x5396ac4/0x5396aeb 不改写 g_shopId：命中时空石商品时由商人直接解析，
+        // 未命中时放行继续走该 NPC 的常规商店（如南瓜球普通商店 268）。
+        if(_tradingSystem.ContainsKey((npc,template))) return ResolveTradingSystemNpc(character,npc,template);
         if(shop==uint.MaxValue && ValorTraceTrade is not null) return ResolveValorTraceMedal(character,npc,template);
+        if(_resources.BudgetPolicy.IsClient110 && npc==Client110DaphneStore.Npc && shop==0) return ResolveDaphne(character,template);
         bool isClient110=_resources.BudgetPolicy.IsClient110;
         if(isClient110&&npc==0&&shop==280&&_npc.TryGetValue((0,280,character.Job,template),out var emergencyOffer))
             return emergencyOffer;
@@ -525,6 +534,8 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
     }
     private LocalNpcOffer? TryResolveClient110DynamicNpcOffer(uint npc,uint shop,byte job,uint template)
     {
+        // The prepared regional list is authoritative, including rejected exchange offers.
+        if(shop==15&&_client110RegionalSeriaShop)return null;
         var key=(npc,shop,job,template);
         lock(_preheatGate)
         {
@@ -571,10 +582,10 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
     }
     private void PrepareLostLandMaterialShops(HashSet<uint> supported)
     {
-        (uint Npc, uint Shop)[] shops = [(1051, 1005), (1054, 1006), (1052, 1007)];
         int jobLimit = _resources.BudgetPolicy.MaxJobId + 1;
-        foreach(var (npc, shop) in shops)
+        foreach(uint shop in new uint[]{1005,1006,1007})
         {
+            uint npc=LocalDungeonCommerceRules.LostLandShopNpc(shop);
             if(_resources.TryResolve("itemshop", shop) is not {} shopPath)continue;
             string script;
             try{script=_resources.Text(shopPath);}
@@ -649,6 +660,8 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
         if(npc is 100000277 or 400001123)
             return _oculusDungeonShops.Contains((dungeon.Id,npc,shop));
         if(!_dungeonShops.Contains((npc,shop)))return false;
+        if(_resources.BudgetPolicy.IsClient110&&LocalDungeonCommerceRules.LostLandShopNpc(shop)!=0
+            &&dungeon.Id!=LocalDungeonCommerceRules.LostLandDungeonId)return false;
         // 110CN Emergency Cube Shop (ItemShop/emergency_cube_shop.shp, npc=0, shop=280) is available from any dungeon room.
         if(_resources.BudgetPolicy.IsClient110&&npc==0&&shop==280)return true;
         if(room.NpcTemplates.Contains(npc))return true;

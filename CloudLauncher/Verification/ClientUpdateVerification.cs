@@ -49,6 +49,22 @@ internal static class ClientUpdateVerification
             using (updater.Acquire()) await updater.UpdateAsync(null, CancellationToken.None);
             check(handler.BlobRequests == downloads, "unchanged files need no downloads");
 
+            string root110 = Path.Combine(parent, "client110");
+            Directory.CreateDirectory(root110);
+            var client110 = new ClientUpdater(http, root110, () => { }, UpdateRules.Profile110, ".dnf110-updates");
+            using (client110.Acquire())
+            {
+                bool rejected = false;
+                try { await client110.UpdateAsync(null, CancellationToken.None); }
+                catch (InvalidDataException) { rejected = true; }
+                check(rejected && !File.Exists(Path.Combine(root110, "Script.pvf")), "110 client refuses the old update profile");
+                handler.Manifest = manifest with { Profile = UpdateRules.Profile110, Files = [Entry("DNF.exe", dll)] };
+                try { await client110.UpdateAsync(null, CancellationToken.None); }
+                finally { handler.Manifest = manifest; }
+                check(File.ReadAllBytes(Path.Combine(root110, "DNF.exe")).SequenceEqual(dll),
+                    "110 client applies a verified executable update in its own directory");
+            }
+
             async Task<bool> RejectAsync(UpdateManifest candidate, byte[]? bad = null)
             {
                 handler.Manifest = candidate;
@@ -57,7 +73,7 @@ internal static class ClientUpdateVerification
                 catch (InvalidDataException) { return true; }
                 finally { handler.Manifest = manifest; handler.BadBytes = null; }
             }
-            foreach (string path in new[] { "../escape.dll", "C:/escape.dll", "dir\\bad.dll", "NUL.dll", "patch.dll:stream", "patch.dll.", "DNF.exe", "DNF100CloudLauncher.exe", "config/local.json" })
+            foreach (string path in new[] { "../escape.dll", "C:/escape.dll", "dir\\bad.dll", "NUL.dll", "patch.dll:stream", "patch.dll.", "DNF.exe", "DNF100CloudLauncher.exe", "DNF110CloudLauncher.exe", "config/local.json" })
                 check(await RejectAsync(manifest with { Files = [Entry(path, pvf)] }), "update path rejected: " + path);
             check(await RejectAsync(manifest with { Files = [Entry("patch.dll", pvf), Entry("PATCH.DLL", dll)] }), "case-insensitive duplicate rejected");
             check(await RejectAsync(manifest with { Files = [Entry("ClientTools/Launcher/helper.dll", dll)] }), "unpaired tool update rejected");
@@ -164,6 +180,7 @@ internal static class ClientUpdateVerification
             handler.Status = HttpStatusCode.OK;
             using (updater.Acquire()) await updater.UpdateAsync(null, CancellationToken.None);
             check(File.ReadAllBytes(Path.Combine(root, "Script.pvf")).SequenceEqual(next), "successful retry after interruption");
+            VerifyLargeJournal(root, check);
 
             foreach (string address in new[] { "http://other.invalid/", "http://user@fixture.invalid/", "http://fixture.invalid/elsewhere/", "http://fixture.invalid/?x=1" })
             {
@@ -213,6 +230,33 @@ internal static class ClientUpdateVerification
     private sealed class InlineProgress(Action<UpdateProgress> report) : IProgress<UpdateProgress>
     {
         public void Report(UpdateProgress value) => report(value);
+    }
+
+    private static void VerifyLargeJournal(string root, Action<bool, string> check)
+    {
+        var files = Enumerable.Range(0, 4096).Select(i =>
+            new UpdateFile($"ImagePacks2/{new string('x', 115)}{i:D4}.npk", 1, new string('A', 64))).ToArray();
+        var manifest = new UpdateManifest(1, UpdateRules.Profile110, "1.0.1", files);
+        UpdateRules.Validate(manifest, UpdateRules.Profile110);
+        var pending = new UpdateJournal(1, Guid.NewGuid().ToString("N"), true, manifest,
+            files.Select(file => new UpdateChange(file, true)).ToArray());
+        string state = Path.Combine(root, ".dnf110-updates");
+        var transaction = new UpdateTransaction(root, state, UpdateRules.Profile110);
+        using var lease = transaction.Acquire();
+        string path = Path.Combine(state, "pending.json");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(pending, Json);
+        check(JsonSerializer.SerializeToUtf8Bytes(manifest, Json).Length <= UpdateRules.MaximumManifestBytes
+            && bytes.Length > 2 * UpdateRules.MaximumManifestBytes, "full-size manifest expands in the recovery journal");
+        File.WriteAllBytes(path, bytes);
+        transaction.Recover();
+        check(!File.Exists(path), "restart accepts a large committed 110 journal and removes its marker");
+        using (var oversized = File.Create(path)) oversized.SetLength(4L * UpdateRules.MaximumManifestBytes + 1);
+        try
+        {
+            transaction.Recover();
+            throw new InvalidOperationException("Oversized journal accepted.");
+        }
+        catch (InvalidDataException) { check(File.Exists(path), "oversized journal retained for investigation"); }
     }
 
     private sealed class UpdateHandler(UpdateManifest manifest, Dictionary<string, byte[]> blobs) : HttpMessageHandler

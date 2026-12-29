@@ -9,13 +9,15 @@ internal static partial class LocalMileageTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
-        yield return("Mileage item credit preserves purchase-source and daily accounting while purchases obey their independent cap",Wallet);
+        yield return("Mileage item credit preserves purchase-source and daily accounting with an explicit source limit",Wallet);
+        yield return("110CN purchase mileage keeps crediting spent-down accounts without overflowing wallet fields",UncappedWallet);
         yield return("Mileage price rounding uses the native float rule and rejects unsupported rates",Rounding);
         yield return("Mileage native507 and full413 vectors preserve action and independent wallet fields",Protocol);
         yield return("Mileage Host507 owns only action72 and projects committed balance with exact inventory and replay refusal",HostProjection);
         yield return("Mileage box use debits exactly one complete source and rejects lock expiry arguments and overflow",Items);
         yield return("Mileage box resource binds exact action72 amount finite source and town-only use metadata",Resources);
-        yield return("Mileage cart uses its real wallet and annual account limits while ordinary purchases credit only their capped source",Carts);
+        yield return("Mileage cart keeps item quotas and credits full CERA awards across the former 20000 limit",Carts);
+        yield return("110CN avatar expansion past the legacy stages credits an account at 20000 and validates the precise reward",ExpansionMileage);
         yield return("Mileage shop freezes positive free periodic and explicitly annual account purchase policies",ShopResources);
         yield return("Mileage purchase resources use category percentages and fixed product overrides without changing prices",AwardResources);
         yield return("Mileage remains optional for a complete ordinary catalog without mileage resource ownership",OptionalCatalog);
@@ -23,7 +25,7 @@ internal static partial class LocalMileageTests
     private static Task OptionalCatalog()
     {
         var catalog=CommerceTests.FixtureCatalog();
-        Check.Equal(0u,catalog.PurchaseMileage(99,7));Check.Equal(0u,catalog.MileagePurchaseLimit);
+        Check.Equal(0u,catalog.PurchaseMileage(99,7));Check.Equal<uint?>(0u,catalog.MileagePurchaseLimit);
         var buyer=new LocalCharacter(1,0,"OPTIONAL",0,100,0,0,new(ImmutableDictionary<string,long>.Empty),38,0,0,0,0,0,new string('A',64));
         Check.Equal(7u,catalog.ResolveCash(buyer,99).Cera);return Task.CompletedTask;
     }
@@ -44,6 +46,19 @@ internal static partial class LocalMileageTests
         Check.Throws<InvalidDataException>(()=>LocalMileageRules.AddPurchase(before,1,0));
         Check.Throws<InvalidDataException>(()=>LocalMileageRules.Validate(new(-1,0,0)));
         Check.Equal(new LocalMileageWallet(25,19990,7),before);
+        return Task.CompletedTask;
+    }
+    private static Task UncappedWallet()
+    {
+        var before=new LocalMileageWallet(50,20000,3);
+        var credited=LocalMileageRules.AddPurchase(before,1014,null);
+        Check.Equal(new LocalMileageWallet(1064,21014,3),credited);
+        var spent=LocalMileageRules.Spend(credited,1064);
+        Check.Equal(new LocalMileageWallet(1014,22028,3),LocalMileageRules.AddPurchase(spent,1014,null));
+        Check.Equal(new LocalMileageWallet(11,int.MaxValue,3),LocalMileageRules.AddPurchase(new(1,int.MaxValue-1,3),10,null));
+        Check.Equal(new LocalMileageWallet(10,int.MaxValue,3),LocalMileageRules.AddPurchase(new(0,int.MaxValue,3),10,null));
+        Check.Throws<InvalidDataException>(()=>LocalMileageRules.AddPurchase(new(int.MaxValue,20000,3),1,null));
+        Check.Throws<InvalidDataException>(()=>LocalMileageRules.AddPurchase(before,uint.MaxValue,null));
         return Task.CompletedTask;
     }
     private static Task Rounding()
@@ -119,10 +134,14 @@ internal static partial class LocalMileageTests
     private sealed class CartCatalog:ILocalCommerceCatalog,ILocalItemTemplates
     {
         public bool UnsupportedDaily;
-        public uint MileagePurchaseLimit=>20000;
-        public uint PurchaseMileage(uint commodity,uint cera)=>commodity==820303?31u:0;
+        public uint? MileagePurchaseLimit=>null;
+        public uint PurchaseMileage(uint commodity,uint cera)=>commodity switch
+        {
+            820303=>31u,106473=>LocalMileageRules.PurchaseAward(cera,1),_=>0
+        };
         public LocalCashOffer ResolveCash(LocalCharacter character,uint commodity)=>commodity switch
         {
+            106473=>new(commodity,490712533,1,1980){TargetAvatarExpansion=368},
             820301=>new(commodity,820302,1,0){MileageOnly=true,MileagePrice=400,AccountRestriction=LocalMileagePurchaseRules.Counter(commodity),AccountLimit=2,AccountPeriod=LocalCashPurchasePeriod.Lifetime},
             820304=>new(commodity,820302,1,0){MileageOnly=true,AccountRestriction=303,AccountLimit=1,AccountPeriod=LocalCashPurchasePeriod.Daily},
             820305=>new(commodity,820302,1,0){NativeFreePointOnly=true,AccountRestriction=310,AccountLimit=1,AccountPeriod=LocalCashPurchasePeriod.Weekly},
@@ -151,8 +170,31 @@ internal static partial class LocalMileageTests
         var full=LocalAssetMutations.PlanChange(account,before,[],[LocalGiftBoxRules.Grant(catalog.Get(820302)!,56000,now)],new(),preferQuickSlots:false);
         Check.Throws<InvalidDataException>(()=>LocalCashCartRules.Plan(account,full,[line],now,catalog,catalog,null));
         var cera=LocalCashCartRules.Plan(account,before,[new(820303,0,255,255)],now,catalog,catalog,null);
-        Check.Equal(400L,cera.Assets.Cera);Check.Equal(new LocalMileageWallet(1510,20000,3),cera.Assets.Mileage);
+        Check.Equal(400L,cera.Assets.Cera);Check.Equal(new LocalMileageWallet(1531,20021,3),cera.Assets.Mileage);
+        var pair=LocalCashCartRules.Plan(account,before,[new(820303,0,255,255),new(820303,0,255,255)],now,catalog,catalog,null);
+        Check.Equal(300L,pair.Assets.Cera);Check.Equal(new LocalMileageWallet(1562,20052,3),pair.Assets.Mileage);
+        var overflow=before with {Mileage=new(int.MaxValue-31,20000,3)};
+        Check.Throws<InvalidDataException>(()=>LocalCashCartRules.Plan(account with {Mileage=overflow.Mileage},overflow,
+            [new(820303,0,255,255),new(820303,0,255,255)],now,catalog,catalog,null));
+        Check.Equal(500L,overflow.Cera);Check.Equal(new LocalMileageWallet(int.MaxValue-31,20000,3),overflow.Mileage);
         catalog.UnsupportedDaily=true;Check.Throws<InvalidDataException>(()=>LocalCashCartRules.Plan(account,before,[new(820303,0,255,255)],now,catalog,catalog,null));
+        return Task.CompletedTask;
+    }
+    private static Task ExpansionMileage()
+    {
+        var character=new LocalCharacter(1,0,"EXPAND",0,110,0,0,new(ImmutableDictionary<string,long>.Empty),38,0,0,0,0,0,new string('A',64));
+        character=character with {Gameplay=character.Gameplay with {SpecialAssets=character.Gameplay.SpecialAssets with {AvatarExpansion=360}}};
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[character],character,2000){Mileage=new(0,20000,3)};
+        var before=new LocalAssetsSnapshot(account.OwnerGuid,1,1,0,[]){Cera=2000,Mileage=account.Mileage};
+        var catalog=new CartCatalog();
+        var order=new LocalPremiumPurchase([new(106473,0,255,255)],DateTimeOffset.UtcNow);
+        var plan=LocalCashCartRules.Plan(account,before,order.Lines,order.PurchasedAt,catalog,catalog,null);
+        Check.Equal((ushort)368,plan.Character.Gameplay.SpecialAssets.AvatarExpansion);
+        Check.Equal(20L,plan.Assets.Cera);
+        Check.Equal(new LocalMileageWallet(20,20020,3),plan.Assets.Mileage);
+        LocalPremiumRules.ValidatePlan(account,before,plan.Character,plan.Assets,order,catalog);
+        Check.Throws<InvalidDataException>(()=>LocalPremiumRules.ValidatePlan(account,before,plan.Character,
+            plan.Assets with {Mileage=before.Mileage},order,catalog));
         return Task.CompletedTask;
     }
     private static Task ShopResources()

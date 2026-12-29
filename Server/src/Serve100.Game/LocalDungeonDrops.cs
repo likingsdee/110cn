@@ -386,15 +386,20 @@ public static class LocalDungeonDropRules
         }
         if(receipt.Grants.IsEmpty || receipt.Grants[0] is not {} granted || granted.Slot!=result.DestinationSlot
             ||receipt.Grants.Any(row=>row.InstanceId==Guid.Empty||row.TemplateId!=drop.Reward.Template.TemplateId
-                ||row.Granted==0||!(LocalMedalInventory.GrantDestination(drop.Reward.Template,row.Location,row.Slot)
-                    ||(drop.Reward.Template.AccountCommonInventory&&row.Location==LocalItemRules.CommonInventoryLocation&&row.Slot<LocalItemRules.CommonInventorySlotCount)
-                    ||drop.Reward.Weiyang is not null&&LocalWeiyangGroundRewards.GrantDestination(drop.Reward.Template,row.Location,row.Slot)))
+                ||row.Granted==0||!PickupDestination(drop.Reward.Template,row.Location,row.Slot,drop.Reward.Weiyang is not null))
             ||receipt.Grants.Select(row=>row.InstanceId).Distinct().Count()!=receipt.Grants.Length
             ||receipt.Grants.Select(row=>row.Slot).Distinct().Count()!=receipt.Grants.Length
             ||receipt.Grants.Aggregate(0UL,(sum,row)=>sum+row.Granted)!=drop.Reward.ItemCount)
             throw new InvalidDataException("Pickup receipt lacks its actual committed inventory identity");
         return granted;
     }
+    // A common-inventory template also has an ordinary material range in the PVF.
+    // That range cannot prove delivery into the account's actual inventory.
+    private static bool PickupDestination(LocalItemTemplate template,byte location,ushort slot,bool weiyang)
+        =>template.AccountCommonInventory
+            ?location==LocalItemRules.CommonInventoryLocation&&slot<LocalItemRules.CommonInventorySlotCount
+            :LocalMedalInventory.GrantDestination(template,location,slot)
+                ||weiyang&&LocalWeiyangGroundRewards.GrantDestination(template,location,slot);
     // A death can pre-grant quest items (honey, quest receipts) in the same
     // transaction that freezes ordinary ground drops. Those grant rows only
     // fence the quest-item owner; an ordinary ground reward is still pickup
@@ -439,12 +444,32 @@ internal sealed class LocalWeiyangDungeonPickupExecutor(ILocalAssetsStore store,
                 assets=await store.ReadAssetsAsync(account,assets?.BelongsTo(account)==true?assets:null,token);
             token.ThrowIfCancellationRequested();
             LocalAssetsRules.Validate(assets,account);
-            ushort actor=checked((ushort)(pickup.ObjectKey>>16));
-            var originRoom=LocalDungeonDropRules.ResolveGroundRoom(run,actor);
-            var source=LocalDungeonDropRules.ReadCommittedGroundOrigin(account,assets,run,originRoom,actor);
+            LocalDungeonDropRules.GroundOrigin source;
+            LocalDungeonGroundDrop? drop;
+            LocalDungeonRoom originRoom;
+            run.GroundDrops.TryGetValue(pickup.ObjectKey,out var boxDrop);
+            if(boxDrop is null&&LocalNativeSpecialObjectDrops.Enabled(run.Definition)&&assets.Receipts.TryGetValue(key,out var claimedBox))
+                boxDrop=LocalNativeSpecialObjectDrops.ReadClaimed(run,room,pickup.ObjectKey,claimedBox);
+            if(boxDrop is not null&&LocalLostLandObjectDrops.IsBoxDrop(boxDrop))
+            {
+                if(LocalNativeSpecialObjectDrops.IsDrop(boxDrop))LocalNativeSpecialObjectDrops.ValidatePublished(run,room,boxDrop);
+                if(boxDrop.RoomX!=room.X||boxDrop.RoomY!=room.Y)
+                    return Reject("The object is not a reward of this room's committed ground source");
+                if(run.Definition?.LostLandDropHash is not {Length:64} boxHash||!boxHash.All(Uri.IsHexDigit))
+                    return Reject("The ground reward lacks frozen rule provenance");
+                originRoom=room;
+                source=new([boxDrop],boxHash,new(boxDrop.DeathKey,"lostland-box","planned",assets.Revision));
+                drop=boxDrop;
+            }
+            else
+            {
+                ushort actor=checked((ushort)(pickup.ObjectKey>>16));
+                originRoom=LocalDungeonDropRules.ResolveGroundRoom(run,actor);
+                source=LocalDungeonDropRules.ReadCommittedGroundOrigin(account,assets,run,originRoom,actor);
+                drop=source.Drops.SingleOrDefault(row=>row.ObjectKey==pickup.ObjectKey);
+            }
             if(source.DropRuleHash is not {Length:64} || !source.DropRuleHash.All(Uri.IsHexDigit))
                 return Reject("The ground reward lacks frozen rule provenance");
-            var drop=source.Drops.SingleOrDefault(row=>row.ObjectKey==pickup.ObjectKey);
             if(drop is null)return Reject("The object is not a reward of this room's committed ground source");
             // Both source readers validate their actual permanent receipt and
             // quest-grant proof. Such prior grants do not consume ground loot;

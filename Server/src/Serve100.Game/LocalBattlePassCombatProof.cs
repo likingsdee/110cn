@@ -18,6 +18,14 @@ public sealed record LocalBattlePassCombatProof(LocalDungeonState BeforeRun,Loca
     public LocalEvildomChallengeCombatProof? EvildomChallenge {get;init;}
     public LocalEvildomWarObjectClearProof? EvildomObject {get;init;}
     public ImmutableArray<LocalBattlePassCombatStep> BatchSteps {get;init;}=[];
+    private bool HasRevival(LocalAssetsSnapshot before)
+    {
+        string prefix=$"revive:{BeforeRun.RunId:N}:";
+        foreach(var row in before.Receipts)
+            if(row.Key.StartsWith(prefix,StringComparison.Ordinal))return true;
+        return false;
+    }
+
     public ImmutableArray<LocalBattlePassMissionEvent> Events(LocalAccountSnapshot account,LocalAssetsSnapshot before,
         LocalAssetsSnapshot next)
     {
@@ -25,13 +33,17 @@ public sealed record LocalBattlePassCombatProof(LocalDungeonState BeforeRun,Loca
         {
             ValidateBatchEnvelope(account,before,next);
             var batchEvents=ImmutableArray.CreateBuilder<LocalBattlePassMissionEvent>();
-            bool revived=before.Receipts.Keys.Any(key=>key.StartsWith($"revive:{BeforeRun.RunId:N}:",StringComparison.Ordinal));
+            bool? revived=null;
             foreach(var step in BatchSteps)
             {
                 var (stepInput,stepResult)=step.Proof.ValidatePending(step.Account,step.BeforeAssets,step.NextAssets);
                 batchEvents.Add(new(1));
                 if(stepInput.Type==3)batchEvents.Add(new(2));
-                if(stepResult.DungeonCleared&&!revived)batchEvents.Add(new(5));
+                if(stepResult.DungeonCleared)
+                {
+                    revived??=HasRevival(before);
+                    if(!revived.Value)batchEvents.Add(new(5));
+                }
             }
             return batchEvents.ToImmutable();
         }
@@ -39,12 +51,12 @@ public sealed record LocalBattlePassCombatProof(LocalDungeonState BeforeRun,Loca
         if(EvildomObject is {} objective)
         {
             objective.ValidatePending(account,before,next);
-            return before.Receipts.Keys.Any(key=>key.StartsWith($"revive:{BeforeRun.RunId:N}:",StringComparison.Ordinal))?[]:[new(5)];
+            return HasRevival(before)?[]:[new(5)];
         }
         var (input,result)=ValidatePending(account,before,next);
         var events=ImmutableArray.CreateBuilder<LocalBattlePassMissionEvent>();events.Add(new(1));
         if(input.Type==3)events.Add(new(2));
-        if(result.DungeonCleared&&!before.Receipts.Keys.Any(key=>key.StartsWith($"revive:{BeforeRun.RunId:N}:",StringComparison.Ordinal)))
+        if(result.DungeonCleared&&!HasRevival(before))
             events.Add(new(5));
         // Type0 requires separately established recommended-dungeon eligibility;
         // type6 requires an authoritative score. Neither follows from this proof.
@@ -167,8 +179,8 @@ public sealed record LocalBattlePassCombatProof(LocalDungeonState BeforeRun,Loca
             ||result.ClearElapsedMilliseconds!=NextRun.ClearElapsedMilliseconds)
             throw new InvalidDataException("Battle Pass combat input differs from its frozen player spawn");
         bool roomClear=LocalDungeonCombatRules.ClearsRoomAfterDeath(account.Selected!,Quests,BeforeRun,NextRun,Room,monster,removal:false);
-        bool dungeonClear=LocalDungeonCombatRules.IsDungeonClearedAfterRoomClear(BeforeRun,NextRun,Room,roomClear,cinematic:false);
-        if(result.RoomCleared!=roomClear||result.DungeonCleared!=dungeonClear||NextRun.DungeonCleared!=(BeforeRun.DungeonCleared||dungeonClear)
+        bool dungeonClear=LocalDungeonCombatRules.IsDungeonClearedAfterRoomClear(BeforeRun,NextRun,Room,roomClear,cinematic:false,account.Selected!,Quests);
+        if(result.RoomCleared!=(roomClear||dungeonClear)||result.DungeonCleared!=dungeonClear||NextRun.DungeonCleared!=(BeforeRun.DungeonCleared||dungeonClear)
             ||!NextRun.ClearedRooms.SetEquals(roomClear?BeforeRun.ClearedRooms.Add((Room.X,Room.Y)):BeforeRun.ClearedRooms))
             throw new InvalidDataException("Battle Pass combat clear fact differs from the accepted run transition");
         return(input,result);

@@ -16,6 +16,10 @@ public sealed record LocalRaidRewardResetPolicy(string Identity,string Evidence,
     // canonical policy byte; resource limits remain available for bounded mode.
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool UnlimitedChallenges {get;init;}
+    // Per member, fixed by the admission transaction. A helper can join the
+    // run without taking a reward or a phase credit from the next reset.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EntryOnly {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool GuaranteedGoldCards {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -37,6 +41,8 @@ public sealed record LocalRaidRewardSource(byte RaidType,StageResourceIdentity S
     public LocalRaidMode Mode {get;init;}
     public LocalRaidRewardRetrySource? Retry {get;init;}
     public int? DailyAccountEntryLimit {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Client110RaidMaterials? Materials {get;init;}
 }
 public sealed record LocalRaidRewardMember(string Account,ushort Uid,byte Job,byte Level,byte GrowType);
 public sealed record LocalRaidFrozenReward(ImmutableArray<LocalAssetGrant> Grants,LocalWalletChange Wallet,
@@ -94,6 +100,19 @@ public interface IPreparedLocalRaidRewardCompletion:IDisposable
     bool Replay {get;}
     void Commit();
 }
+// Display only. The admission transaction remains authoritative for entry and reward eligibility.
+public readonly record struct LocalRaidRewardUsage(uint Daily,uint Weekly)
+{
+    public static LocalRaidRewardUsage FromCredits(LocalRaidRewardResetPolicy reset,uint day,uint week)
+        =>reset.UnlimitedChallenges?default:new(Math.Min(day,checked((uint)reset.DailyClearLimit)),Math.Min(week,reset.WeeklyClearLimit));
+}
+public sealed record LocalRaidRewardCounts(LocalRaidRewardUsage Siroco,LocalRaidRewardUsage Ozma,DateTimeOffset NextReset,
+    LocalRaidRewardUsage Fiendwar=default,LocalRaidRewardUsage Prey=default,
+    LocalRaidRewardUsage Anton=default,LocalRaidRewardUsage Luke=default);
+public interface ILocalRaidRewardCountReader
+{
+    Task<LocalRaidRewardCounts> ReadRaidRewardCountsAsync(LocalAccountSnapshot account,DateTimeOffset now,CancellationToken token);
+}
 public interface ILocalRaidRewardStore
 {
     ValueTask<IPreparedLocalRaidRewardCompletion> PrepareSharedRaidCompletionAsync(LocalRaidRewardCompletionRequest request,CancellationToken token);
@@ -127,6 +146,9 @@ public sealed class LocalRaidRewardCapacityException:Exception
 
 public static partial class LocalRaidRewardRules
 {
+    public static LocalRaidRewardCountScope SourceCountScope(byte type)
+        =>type is 2 or 3 or 7?LocalRaidRewardCountScope.Cumulative:LocalRaidRewardCountScope.CurrentPhase;
+
     public static bool HasPending(LocalRaidRewardEntitlement entitlement)=>entitlement.Retry is not null&&!entitlement.RetryClaimed
         ||entitlement.Completions.Any(completion=>!entitlement.ClaimedPhases.Contains(completion.StageIndex)
             &&completion.Members.Any(member=>member.Member.Account==entitlement.Account&&member.Member.Uid==entitlement.Uid
@@ -147,6 +169,16 @@ public static partial class LocalRaidRewardRules
         return Freeze(new {runtime.RaidId,runtime.Generation,runtime.Stage.Scope,
             Admission=runtime.Admission.ManifestSha256,State="failed"});
     }
+    public static LocalRaidRewardResetPolicy AdmissionPolicy(LocalRaidRewardResetPolicy reset, bool allowRepeat,
+        bool accountFull, long daily, long weekly, long active, long failed)
+    {
+        if(active!=0||reset.EntryOnly)throw new InvalidDataException("Unresolved raid attempt or invalid source policy");
+        if(reset.UnlimitedChallenges||(!accountFull&&daily<reset.DailyClearLimit&&weekly<reset.WeeklyClearLimit
+            &&(reset.RetryAfterFailure||failed==0)))return reset;
+        if(!allowRepeat)throw new InvalidDataException("Member or account raid quota is exhausted");
+        return reset with {EntryOnly=true};
+    }
+
     public static (long Day,long Week) Buckets(LocalRaidRewardResetPolicy policy,DateTimeOffset at)
     {
         if(string.IsNullOrWhiteSpace(policy.Identity)||string.IsNullOrWhiteSpace(policy.Evidence)||policy.DailyClearLimit<=0
@@ -209,8 +241,8 @@ public static partial class LocalRaidRewardRules
             if(eligible.Length==0)continue;
             IEnumerable<int> recipients=pool.Audience==LocalRaidRewardAudience.OneEligibleMember
                 ?[eligible[checked((int)random.Next((ulong)eligible.Length))]]:eligible;
-            bool guaranteedGold=source.Reset.GuaranteedGoldCards;
-            uint materialMultiplier=source.Reset.MaterialMultiplier>1?source.Reset.MaterialMultiplier:1u;
+            bool guaranteedGold=source.Materials is null&&source.Reset.GuaranteedGoldCards;
+            uint materialMultiplier=source.Materials is null&&source.Reset.MaterialMultiplier>1?source.Reset.MaterialMultiplier:1u;
             foreach(int index in recipients)
             {
                 var candidateRows=baseRows;
@@ -220,7 +252,17 @@ public static partial class LocalRaidRewardRules
                     if(!goldRows.IsEmpty)candidateRows=goldRows;
                 }
                 var row=Pick(candidateRows,random.Next);var definition=catalog.GetBooster(row.BoosterId);
-                var selected=LocalGiftBoxRules.DrawRaidRewards(results[index].Member,definition,now,random.Next,preferGold:guaranteedGold);
+                bool gold=false;
+                var selected=source.Materials is not {} materials
+                    ?LocalGiftBoxRules.DrawRaidRewards(results[index].Member,definition,now,random.Next,preferGold:guaranteedGold)
+                    :row.Channel switch
+                    {
+                        "squad_item"=>materials.DrawMaterials(source.RaidType,source.Mode,phase.StageIndex,hardCount,results[index].Member,definition,now,random.Next),
+                        "party_card" when source.Mode==LocalRaidMode.Guide=>
+                            LocalGiftBoxRules.DrawRaidRewards(results[index].Member,definition,now,random.Next),
+                        "party_card" when phase.StageIndex==1=>materials.DrawCards(source.RaidType,source.Mode,hardCount,random.Next,out gold),
+                        _=>throw new InvalidDataException("Unknown 110CN raid reward channel")
+                    };
                 var grants=results[index].Reward.Grants.ToBuilder();var wallet=results[index].Reward.Wallet;
                 var channels=results[index].Reward.GrantChannels;
                 int firstGrant=grants.Count;
@@ -263,7 +305,12 @@ public static partial class LocalRaidRewardRules
                 }
                 if(source is {RaidType:6,Mode:LocalRaidMode.Guide or LocalRaidMode.Normal or LocalRaidMode.Hard}
                     ||source is {RaidType:7,Mode:LocalRaidMode.Guide or LocalRaidMode.Normal})
-                    channels=(channels.IsDefault?ImmutableArray<string>.Empty:channels).AddRange(Enumerable.Repeat(row.Channel,grants.Count-firstGrant));
+                {
+                    string channel = row.Channel=="party_card" && source.Mode!=LocalRaidMode.Guide && source.Materials is {FusionRewards:true}
+                        ? Client110RaidMaterials.BaseChannel : row.Channel;
+                    channels=(channels.IsDefault?ImmutableArray<string>.Empty:channels).AddRange(Enumerable.Repeat(channel,grants.Count-firstGrant));
+                    if(gold) channels=channels.SetItem(firstGrant,Client110RaidMaterials.GoldChannel);
+                }
                 results[index]=results[index] with {Reward=new(grants.ToImmutable(),wallet,results[index].Reward.SourceBoosters.Add(row.BoosterId))
                     {GrantChannels=channels}};
             }

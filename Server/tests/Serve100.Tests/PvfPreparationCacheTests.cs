@@ -11,6 +11,7 @@ internal static class PvfPreparationCacheTests
     private sealed record Value(string Name,int Number);
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("PVF startup snapshots detach safely during late reads and remain reusable on disk", ReleaseAfterWarmup);
         yield return ("PVF prepared cache reopens exact typed results and invalidates identity and corrupt snapshots",Roundtrip);
         yield return ("PVF prepared cache holds source leases through parsing and rejects changed and closed owners",Lease);
         yield return ("PVF prepared cache bounds admission, preserves failures and does not publish unfinished snapshots",Boundaries);
@@ -47,6 +48,53 @@ internal static class PvfPreparationCacheTests
             Check.Equal(candidate,repaired.Cached<LocalDungeonDropCandidate>("drop","22",()=>throw new Exception("Repair missing")));
         return Task.CompletedTask;
     }
+    private static async Task ReleaseAfterWarmup()
+    {
+        string path = ResourceCacheTests.Write("release-startup",
+            ("synthetic/a.txt", "alpha"u8.ToArray(), 0), ("synthetic/b.txt", "beta"u8.ToArray(), 0));
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        string dir = Path.Combine(Program.Work, "release-startup-cache");
+        using (var initial = new PvfResourceProvider(path, null, dir, sha))
+        {
+            Check.Equal("alpha", initial.ReadText("synthetic/a.txt", 16));
+            Check.Equal("beta", initial.ReadText("synthetic/b.txt", 16));
+            initial.Cached("pure", "a", () => new Value("alpha", 1));
+            initial.FlushPreparationCache();
+        }
+        using var reader = new PvfResourceProvider(path, null, dir, sha);
+        Check.Equal("alpha", reader.ReadText("synthetic/a.txt", 16));
+        Check.Equal(new Value("alpha", 1), reader.Cached<Value>("pure", "a", () => throw new Exception("Cache miss")));
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var pending = Task.Run(() => reader.Cached("late", "b", () =>
+        {
+            entered.Set();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return new Value("beta", 2);
+        }));
+        try
+        {
+            Check.True(entered.Wait(TimeSpan.FromSeconds(10)));
+            var released = reader.ReleaseStartupCaches();
+            Check.True(released.TextBytes > 0 && released.PreparedBytes > 0);
+            Check.Equal((0L, 0L), reader.ReleaseStartupCaches());
+        }
+        finally { release.Set(); }
+        Check.Equal(new Value("beta", 2), await pending);
+        Check.Equal("beta", reader.ReadText("synthetic/b.txt", 16));
+        Check.Throws<InvalidDataException>(() => reader.ReadText("synthetic/b.txt", 3));
+        int calls = 0;
+        Check.Equal(new Value("alpha", 1), reader.Cached("pure", "a", () => { calls++; return new Value("alpha", 1); }));
+        Check.Equal(1, calls);
+        Check.Equal(0, reader.PreparationCacheInfo.Entries);
+        reader.FlushPreparationCache();
+        using var reopened = new PvfResourceProvider(path, null, dir, sha);
+        Check.Equal(new Value("alpha", 1), reopened.Cached<Value>("pure", "a", () => throw new Exception("Lost file")));
+        Check.Equal("beta", reopened.ReadText("synthetic/b.txt", 16));
+        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddSeconds(2));
+        Check.Throws<IOException>(() => reader.Cached("pure", "a", () => new Value("stale", 1)));
+    }
+
     private static async Task Lease()
     {
         string source=ResourceCacheTests.Write("prepared-lease",("synthetic/a.txt",System.Text.Encoding.ASCII.GetBytes("value"),0));

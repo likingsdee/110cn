@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$GmDirectory,
-    [string]$HostName = '103.236.92.250',
+    [string]$HostName = '192.0.2.42',
     [string]$UserName = 'root',
     [Parameter(Mandatory=$true)][string]$IdentityFile,
     [Parameter(Mandatory=$true)][Guid]$ExpectedDatabaseId,

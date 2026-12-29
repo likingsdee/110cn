@@ -40,11 +40,11 @@ public sealed class LocalQuestTicketExecutor(ILocalAssetsStore store,Func<uint,L
         {
             if(!LocalAssetsRules.CanMove(account,context.Snapshot.Get<LocalDungeonState>(),context.Snapshot.Get<LocalTownRecovery>()))
                 throw new InvalidDataException("Quest tickets require a ready town");
-            before=await store.ReadAssetsAsync(account,token);token.ThrowIfCancellationRequested();LocalAssetsRules.Validate(before,account);
+            before=await LocalConsumableUse.ReadAsync(store,account,before,token);
             var c=account.Selected!;
             string scene=$"{account.OwnerGuid:N}:{account.Epoch}:{c.Id}:{c.Town}:{c.Area}";
             if(command is LocalQuestTicketCommand repeated&&context.Snapshot.Get<LocalQuestTicketReplay>() is {} replay
-                &&replay.Scene==scene&&replay.Request==repeated&&replay.Revision==before.Revision&&replay.AccountRevision==before.AccountRevision)
+                &&replay.Request==repeated&&LocalConsumableUse.MatchesReplay(before,scene,replay.Scene,replay.Revision,replay.AccountRevision))
                 return new("LocalQuestTicket",new LocalQuestTicketOutcome(LocalQuestTicketStatus.Replay,account,before));
             long now=(clock??(()=>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))();
             LocalItemAsset source;LocalQuestTicketDefinition ticket;
@@ -52,8 +52,8 @@ public sealed class LocalQuestTicketExecutor(ILocalAssetsStore store,Func<uint,L
             {
                 ticket=tickets(preview.TemplateId)??throw new InvalidDataException("Quest ticket resource is unavailable");
                 if(ticket.NativeAction is not (77 or 101))throw new InvalidDataException("This ticket has no native preview");
-                source=LocalItemRules.All(before).Where(i=>i.Location==0&&i.Template.TemplateId==preview.TemplateId)
-                    .OrderBy(i=>i.Slot).FirstOrDefault(i=>!i.Attributes.Locked&&!(i.Attributes.ExpiresAt is {} expiry&&expiry<=now/1000))
+                source=LocalItemRules.All(before).Where(i=>i.Template.TemplateId==preview.TemplateId&&LocalItemQuickSlots.OpenInventory(i,before))
+                    .OrderBy(i=>i.Slot).FirstOrDefault(i=>MatchesSource(i,ticket,now))
                     ??throw new InvalidDataException("Preview requires a possessed usable ticket");
             }
             else
@@ -61,8 +61,9 @@ public sealed class LocalQuestTicketExecutor(ILocalAssetsStore store,Func<uint,L
                 var request=(LocalQuestTicketCommand)command;
                 if(request.List!=0||request.Reserved!=0||request.Argument0!=0||request.Argument1!=0)
                     throw new InvalidDataException("Unsupported quest ticket arguments");
-                source=LocalItemRules.All(before).SingleOrDefault(i=>i.Location==request.List&&i.Slot==request.Slot)
-                    ??throw new InvalidDataException("Quest ticket source slot is empty");
+                source=LocalConsumableUse.Source(before,request.List,request.Slot,"Quest ticket source slot is empty");
+                if(!LocalItemQuickSlots.OpenInventory(source,before))
+                    throw new InvalidDataException("Quest ticket source slot is not open");
                 ticket=tickets(source.Template.TemplateId)??throw new InvalidDataException("Quest ticket resource is unavailable");
                 if(ticket.NativeAction!=request.Action)throw new InvalidDataException("Quest ticket action does not match the source");
             }
@@ -92,20 +93,14 @@ public sealed class LocalQuestTicketExecutor(ILocalAssetsStore store,Func<uint,L
             var receipt=new LocalRewardReceipt($"quest-ticket:{source.InstanceId:N}:{checked(before.Revision+1)}",
                 JsonSerializer.Serialize(new{Request=(LocalQuestTicketCommand)command,Source=source.InstanceId,Ticket=ticket.TemplateId,Hash=ticket.ResourceHash}),
                 JsonSerializer.Serialize(new{Version=2,Quests=plan.Completed,Gold=plan.Gold,Titles=plan.Titles,Items=plan.FunctionalItems,Grow=nextCharacter.Gameplay.Progression.GrowType}));
-            var planned=LocalAssetsRules.PlanChange(account,before,[new(source.InstanceId,1,source)],grants,new(Gold:plan.Gold),receipt,nextCharacter);
+            var planned=LocalConsumableUse.Plan(account,before,source,nextCharacter,grants:grants,wallet:new(Gold:plan.Gold),receipt:receipt,
+                debitTime:DateTimeOffset.FromUnixTimeMilliseconds(now));
             var acceptReplay=LocalQuestAcceptReplay.For(account,context.Snapshot.Get<LocalQuestAcceptReplay>());
             foreach(ushort id in plan.Completed)acceptReplay=acceptReplay.Forget(id);
-            var write=await store.PrepareGameplayChangeAsync(account,before,nextCharacter,planned,token);
-            try
-            {
-                LocalPreparedGameplayProof.Validate(write,account,before,nextCharacter,planned);
-                var next=write.ProposedAccount;var assets=write.ProposedAssets;
-                var savedReplay=new LocalQuestTicketReplay(scene,(LocalQuestTicketCommand)command,assets.Revision,assets.AccountRevision);
-                var success=new CommandEffect("LocalQuestTicket",new LocalQuestTicketOutcome(LocalQuestTicketStatus.Used,next,assets,
-                    Apply:true,Replay:savedReplay,QuestReplay:acceptReplay));
-                return new("LocalQuestTicket",Prepared:new LocalDungeonPreparedEffect(write,success,Reject(LocalQuestTicketStatus.PersistenceFailure,"Commit")));
-            }
-            catch{write.Dispose();throw;}
+            return await LocalConsumableUse.PrepareAsync(store,account,before,nextCharacter,planned,null,
+                (next,assets)=>new LocalQuestTicketOutcome(LocalQuestTicketStatus.Used,next,assets,
+                    Apply:true,Replay:new(scene,(LocalQuestTicketCommand)command,assets.Revision,assets.AccountRevision),QuestReplay:acceptReplay),
+                Reject(LocalQuestTicketStatus.PersistenceFailure,"Commit"),token);
         }
         catch(LocalEntryLeaseException){return Reject(LocalQuestTicketStatus.LeaseLost);}
         catch(LocalEntryPersistenceException ex){return Reject(LocalQuestTicketStatus.PersistenceFailure,ex.Phase);}
@@ -124,16 +119,16 @@ public sealed class LocalQuestTicketExecutor(ILocalAssetsStore store,Func<uint,L
             throw new InvalidDataException("Quest ticket cannot be used in this town scene");
     }
 
+    private static bool MatchesSource(LocalItemAsset source,LocalQuestTicketDefinition ticket,long now)
+        =>source.Location==0&&source.Template.TemplateId==ticket.TemplateId&&source.Template.ResourceHash==ticket.ResourceHash
+            &&LocalConsumableUse.UsableOrdinaryStack(source)&&!LocalFixedExpirationPolicy.IsExpired(source,now/1000);
+
     internal static void QualifySource(LocalCharacter c,LocalItemAsset source,LocalQuestTicketDefinition ticket,long now)
     {
         bool jobAllowed=c.Job<16?(ticket.UsableJobs&(1<<c.Job))!=0:c.Job==16&&ticket.UsableJobs==ushort.MaxValue;
         bool jobImpossible=c.Job<16&&(ticket.ImpossibleJobs&(1<<c.Job))!=0;
         if(!c.Gameplay.Initialized||now<=0||ticket.UnsupportedReason is not null||ticket.ResourceHash.Length!=64
-            ||!ticket.ResourceHash.All(Uri.IsHexDigit)||source.InstanceId==Guid.Empty||source.Count==0||source.Location!=0
-            ||source.Template.Kind!=LocalItemKind.Stackable||source.Template.TemplateId!=ticket.TemplateId
-            ||source.Template.ResourceHash!=ticket.ResourceHash||!LocalItemRules.OrdinaryNew(source)
-            ||source.Attributes.Locked||source.Attributes.ExpiresAt is {} expiry&&expiry<=now/1000
-            ||!LocalFixedExpirationPolicy.DisableFixedExpirations&&source.Template.ResourceExpiration is {} resourceExpiry&&resourceExpiry<=now/1000
+            ||!ticket.ResourceHash.All(Uri.IsHexDigit)||!MatchesSource(source,ticket,now)
             ||c.Level<ticket.MinimumLevel||ticket.MaximumLevel!=0&&c.Level>ticket.MaximumLevel
             ||!jobAllowed||jobImpossible
             ||ticket.UnableUseGrowTypes.Any(g=>g.Job==c.Job&&g.Grow==(c.Gameplay.Progression.GrowType&15))

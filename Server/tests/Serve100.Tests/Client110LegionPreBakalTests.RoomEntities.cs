@@ -28,7 +28,7 @@ public static partial class Client110LegionPreBakalTests
             void Add(string key) => assets = assets with { Receipts = assets.Receipts.Add(key, new(key, "{}", "{}")) };
             for (int i=0;i<2;i++)
             {
-                Add(Client110WeeklyLimits.Entries(assets,content,week).NextKey!);
+                Add($"weekly-entry:{(byte)content}:{week}:{i}");
                 Add("direct-reward:" + Client110WeeklyLimits.Rewards(assets,content,week,1).NextKey!);
             }
             Add("direct-reward:" + Client110WeeklyLimits.Rewards(assets,content,week,0).NextKey!);
@@ -41,7 +41,7 @@ public static partial class Client110LegionPreBakalTests
             // Boss 0 has one claim, boss 1 has two, the rest are untouched.
             byte[] counts = channel==81 ? [1,0,2,0,0,0,0,0] : [1,0,2,0,0,0];
             byte[] expected = [selector,2,0,0,0,(byte)(counts.Length/2), 0,0,156,0,0,0,
-                .. new byte[counts.Length], 188,0,188,0,2,0, .. counts];
+                .. new byte[counts.Length], 188,0,188,0,0,0, .. counts];
             for(int i=0;i<2;i++)
             {
                 byte[] body = f.Sent[i].Last(p=>p.Class==0&&p.Opcode==9).Body;
@@ -50,9 +50,9 @@ public static partial class Client110LegionPreBakalTests
             await f.SendAsync(1,120,[],seq++);
             byte[] info = f.Sent[1].Last(p=>p.Class==0&&p.Opcode==2262).Body;
             int offset = (channel==81 ? 0 : channel==84 ? 1 : 2) * 20;
-            Check.Bytes([2,0,.. counts],info.AsSpan(offset,2+counts.Length).ToArray());
+            Check.Bytes([0,0,.. counts],info.AsSpan(offset,2+counts.Length).ToArray());
             if (channel!=81) Check.Bytes([0,0],info.AsSpan(offset+8,2).ToArray());
-            Check.Equal(2,(int)Client110WeeklyLimits.Entries(session.Snapshot.Get<LocalAssetsSnapshot>()!,content,week).Used);
+            Check.True(session.Snapshot.Get<LocalAssetsSnapshot>()!.Receipts.ContainsKey($"weekly-entry:{(byte)content}:{week}:1"));
             Check.Equal(2,(int)Client110WeeklyLimits.Rewards(session.Snapshot.Get<LocalAssetsSnapshot>()!,content,week,1).Used);
         }
     }

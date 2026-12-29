@@ -21,6 +21,7 @@ public static class Client110HostM7Tests
             CashPackageC510SpringWhitelistAnd188ByteRefresh);
         yield return ("110CN cloud C507 action 227 pet skin ticket", CloudPetSkinAction227);
         yield return ("110CN C507 action359 consumes one Arbitrator gauge potion and projects persisted gauge", ArbitratorGaugeAction359);
+        yield return ("110CN C44 automatic roar in a dungeon preserves the active quick slot and shared cooldown", QuickSlotRoar);
         yield return ("110CN Host M7 C44 potion/pet-feed (10B N103) and C507 item actions (fatigue 11B N36, font, background, mileage, capsule, quest ticket)",
             PotionC44AndItemActionC507Flow);
         yield return ("110CN Host M7 C272 bead enchant (equipment+pet), C1015..1018 spring collect box, C26 disassemble and C430 forge",
@@ -461,7 +462,9 @@ public static class Client110HostM7Tests
 
     private static async Task EntryProjectionEmitsN108N1018And13ByteN2105Once()
     {
-        var catalog = Client110FestivalCatalog.LoadFromDirectory(Path.Combine(Program.Root, "Data", "110CN"));
+        // Production resolves this file next to the executable, even with a separate --root.
+        var catalog = Client110FestivalCatalog.LoadFromDirectory(Path.Combine(AppContext.BaseDirectory, "Data", "110CN"));
+        Check.True(!catalog.IsEmpty, "Host output must include the 110CN festival catalog");
         var beadItem = Harness.MakeStackable(slot: 65, templateId: 490708100u, count: 1u);
         var collectBoxState = new LocalCollectBoxState(
             Selected: 10,
@@ -496,7 +499,14 @@ public static class Client110HostM7Tests
             Check.Equal(Client110AttendanceEventPackets.DailyAttendanceEventId, BinaryPrimitives.ReadUInt16LittleEndian(
                 n108.Body.AsSpan(paramOffset + 1 + Client110FestivalItemsPackets.EventParamEntryBytes)));
         Check.Equal((ushort)expectedEvents.Length, BinaryPrimitives.ReadUInt16LittleEndian(n108.Body));
-        Check.Equal(Client110FestivalItemsPackets.FestivalLotteryEventId, BinaryPrimitives.ReadUInt16LittleEndian(n108.Body.AsSpan(2)));
+        var announced = Enumerable.Range(0, expectedEvents.Length).Select(index =>
+            BinaryPrimitives.ReadUInt16LittleEndian(n108.Body.AsSpan(2 + 15 * index))).ToArray();
+        Check.True(announced.Order().SequenceEqual(expectedEvents.Order()));
+        Check.Equal(1, announced.Count(id => id == Client110FestivalItemsPackets.FestivalLotteryEventId));
+        Check.Equal(1, Enumerable.Range(0, expectedEvents.Length).Count(index =>
+            BinaryPrimitives.ReadUInt16LittleEndian(n108.Body.AsSpan(2 + 15 * index)) == Client110FestivalItemsPackets.ExchangePaymentItemEventId));
+        Check.Equal(1, Enumerable.Range(0, expectedEvents.Length).Count(index =>
+            BinaryPrimitives.ReadUInt16LittleEndian(n108.Body.AsSpan(2 + 15 * index)) == Client110DumplingHouseState.EventId));
 
         var n1018List = harness.Sent.Where(p => p.Class == 0 && p.Opcode == Client110FestivalItemsPackets.CollectBoxNoticeOpcode).ToArray();
         Check.Equal(catalog.CollectBoxIds.Length, n1018List.Length);
@@ -746,6 +756,71 @@ public static class Client110HostM7Tests
             }
 
             public void Dispose() => inner.Dispose();
+        }
+    }
+
+    private static async Task QuickSlotRoar()
+    {
+        const uint id = 490714196;
+        const string script = """
+            [minimum level]
+            1
+            [stackable type]
+            `[unlimited waste]` 0
+            [cool time]
+            60000
+            [cooltime group]
+            14
+            [appendage group]
+            6
+            [stat change duration]
+            60000 `myself`
+            [stat change]
+            `%` 12 `physical attack bonus` `%` 12 `magical attack bonus`
+            [/stat change]
+            [quick slot auto use item]
+            1 1
+            """;
+        foreach (var (slot, automatic, dungeon) in new (ushort, bool, bool)[]
+                 { (7, true, true), (7, false, true), (65, true, true), (7, true, false) })
+        {
+            var item = Harness.MakeStackable(slot, id, 1) with
+            {
+                Template = new LocalItemTemplate(id, LocalItemKind.Stackable, 65, 120, ushort.MaxValue, 1, 0, 1, ushort.MaxValue, SampleHash)
+            };
+            var catalog = new LocalPvfPotionCatalog();
+            Check.True(catalog.Prepare(item.Template, automatic ? script : script[..script.IndexOf("[quick slot", StringComparison.Ordinal)], isClient110: true));
+            var store = new ArbitratorPotionStore();
+            await using var h = await Harness.CreateAsync(initialItems: [item], potionCatalog: catalog, potionStore: store, inDungeon: dungeon);
+            var body = new PacketWriter(15).U16(slot).U8(0).U32(123).U32(id).U32(0).Bytes();
+            if (automatic && dungeon && slot == 7)
+            {
+                store.FailCommitOnce = true;
+                var failed = await h.DispatchAsync(44, body, seq: 39);
+                Check.Equal("Client110PotionPersistenceFailure", failed.Outcome);
+                Check.Equal((byte)0, h.Sent.Single().Body[0]);
+                Check.True(!store.Account.Selected!.Gameplay.PotionCooldowns.ContainsKey("group:14"));
+                h.ClearSent();
+            }
+            var result = await h.DispatchAsync(44, body, seq: 40);
+            Check.Equal("Client110PotionUsed", result.Outcome);
+            Check.Bytes(new PacketWriter(12).U8(1).U16(slot).U8(0).U32(123).U32(id).Bytes(), h.Sent[0].Body);
+            Check.Equal((ushort)44, h.Sent[0].Opcode);
+            Check.Equal(automatic && dungeon && slot == 7 ? 1 : 2, h.Sent.Count);
+            if (h.Sent.Count == 2) Check.Equal((ushort)14, h.Sent[1].Opcode);
+            var unchanged = store.CurrentAssets.Items.Single();
+            Check.Equal(item.InstanceId, unchanged.InstanceId);
+            Check.Equal(1u, unchanged.Count);
+            Check.True(store.Account.Selected!.Gameplay.PotionCooldowns.ContainsKey("group:14"));
+            h.ClearSent();
+            var replay = await h.DispatchAsync(44, body, seq: 40);
+            Check.Equal("Client110PotionReplay", replay.Outcome);
+            Check.Equal((byte)0, h.Sent[0].Body[0]);
+            Check.Equal((ushort)14, h.Sent[1].Opcode);
+            h.ClearSent();
+            var rejected = await h.DispatchAsync(44, body, seq: 41);
+            Check.Equal("Client110PotionRejected", rejected.Outcome);
+            Check.Equal((byte)0, h.Sent.Single().Body[0]);
         }
     }
 
@@ -1148,7 +1223,8 @@ public static class Client110HostM7Tests
             Action<uint>? preparePetSkin = null,
             ILocalPotionCatalog? potionCatalog = null,
             ArbitratorPotionStore? potionStore = null,
-            int arbitratorGauge = 0)
+            int arbitratorGauge = 0,
+            bool inDungeon = false)
         {
             var executor = new SyntheticExecutor();
             ICommandExecutor chain = potionCatalog is null ? executor
@@ -1261,7 +1337,15 @@ public static class Client110HostM7Tests
             };
 
             potionStore?.Seed(account, assets);
-            await session.SubmitAsync(new SeedCommand(account, assets));
+            LocalDungeonState? run = null;
+            if (inDungeon)
+            {
+                var room = new LocalDungeonRoom(0, 0, 10001, []);
+                var dungeon = new LocalDungeonDefinition(100003312, 110, 0, 0, 0, room) { Rooms = [room], ResourceHash = SampleHash };
+                run = new LocalDungeonState(account.OwnerGuid, account.Epoch, character.Id, LocalDungeonPhase.Ready, 356, [dungeon.Id], dungeon, 1)
+                    { RunId = Guid.NewGuid(), Room = room, InitializedRooms = [(0, 0)] };
+            }
+            await session.SubmitAsync(new SeedCommand(account, assets, run));
             return new Harness(session, routes, executor);
         }
 
@@ -1439,16 +1523,24 @@ public static class Client110HostM7Tests
         Check.Equal((byte)110, cap110.TargetLevel);
         Check.Throws<InvalidDataException>(() => LocalLevel100CapsuleResources.Parse(capsuleTemplate, capsule110Text, isClient110: false));
 
-        // 3) C510 admits a resolved 110CN package (490714396) when commerce catalog resolves it even if absent from springPackages.
+        // 3) C510 admits a resolved 110CN package (490714396) when commerce catalog resolves it even if absent from springPackages,
+        //    and also admits a fixed [usable cera package] resolved via FindGiftBox/EnsureGiftBox (RequestOpcode == 510, e.g. 490790021 with coin/title rewards),
+        //    while rejecting selection gift boxes (RequestOpcode == 160) and unlisted items.
         var catalog = Client110FestivalCatalog.LoadFromDirectory(Path.Combine(Program.Root, "Data", "110CN"));
         var ny2024Box = Harness.MakeStackable(slot: 65, templateId: 490714396u, count: 1u);
         var unlistedBox = Harness.MakeStackable(slot: 66, templateId: 9999992u, count: 1u);
+        var fixedGiftPkg = Harness.MakeStackable(slot: 67, templateId: 490790021u, count: 1u);
+        var selectionGiftBox = Harness.MakeStackable(slot: 68, templateId: 490790022u, count: 1u);
         var rewardTemplate = new LocalItemTemplate(490714226u, LocalItemKind.Stackable, 121, 176, 0, 1000, 0, 1, ushort.MaxValue, SampleHash) { CashPackageReward = true };
-        var stubCommerce = new StubCashPackageCommerce(new LocalCashPackageOffer(ny2024Box.Template with { CashPackage = true }, [new LocalCashPackageContent(rewardTemplate, 2u)]));
+        var fixedGiftDef = new LocalGiftBoxDefinition(fixedGiftPkg.Template with { CashPackage = true }, -1, [new([new(1u, 30u, null) { Wallet = new(Coin: 30u) }], [])]);
+        var selectionGiftDef = new LocalGiftBoxDefinition(selectionGiftBox.Template, 1, [new([new(rewardTemplate.TemplateId, 1u, rewardTemplate)], [])]);
+        var stubCommerce = new StubCashPackageCommerce(
+            new LocalCashPackageOffer(ny2024Box.Template with { CashPackage = true }, [new LocalCashPackageContent(rewardTemplate, 2u)]),
+            [fixedGiftDef, selectionGiftDef]);
 
         await using var harness = await Harness.CreateAsync(
             catalog: catalog,
-            initialItems: [ny2024Box, unlistedBox],
+            initialItems: [ny2024Box, unlistedBox, fixedGiftPkg, selectionGiftBox],
             commerce: stubCommerce);
 
         var ok510 = await harness.DispatchAsync(510, new PacketWriter(3).U16(65).U8(0).Bytes(), seq: 1);
@@ -1456,6 +1548,16 @@ public static class Client110HostM7Tests
         harness.ClearSent();
         var rej510 = await harness.DispatchAsync(510, new PacketWriter(3).U16(66).U8(0).Bytes(), seq: 2);
         Check.Equal("Client110CashPackageRejected", rej510.Outcome);
+
+        await using var fixedGiftHarness = await Harness.CreateAsync(
+            catalog: catalog,
+            initialItems: [fixedGiftPkg, selectionGiftBox],
+            commerce: stubCommerce);
+        var fixedGiftOk510 = await fixedGiftHarness.DispatchAsync(510, new PacketWriter(3).U16(67).U8(0).Bytes(), seq: 1);
+        Check.Equal("Client110CashPackagePackageOpened", fixedGiftOk510.Outcome);
+        fixedGiftHarness.ClearSent();
+        var selectionRej510 = await fixedGiftHarness.DispatchAsync(510, new PacketWriter(3).U16(68).U8(0).Bytes(), seq: 2);
+        Check.Equal("Client110CashPackageRejected", selectionRej510.Outcome);
 
         // 4) LocalAncientHeroLuckyBoxModule emits 188B N14 ordinary bag delta on Client110Bridge == true.
         harness.ClearSent();
@@ -2056,23 +2158,25 @@ public static class Client110HostM7Tests
         public LocalAncientHeroLuckyBoxDefinition? FindLuckyBox(uint template) => template == def.Source.TemplateId ? def : null;
     }
 
-    private sealed class StubCashPackageCommerce(LocalCashPackageOffer allowedOffer) : ILocalCommerceCatalog
+    private sealed class StubCashPackageCommerce(LocalCashPackageOffer allowedOffer, LocalGiftBoxDefinition[]? giftBoxes = null) : ILocalCommerceCatalog
     {
         public LocalNpcOffer ResolveNpc(LocalCharacter character, uint npc, uint shop, uint template) => throw new NotImplementedException();
         public LocalCashOffer ResolveCash(LocalCharacter character, uint commodity) => throw new NotImplementedException();
         public LocalCashPackageOffer ResolvePackage(uint template)
             => template == allowedOffer.Template.TemplateId ? allowedOffer : throw new InvalidDataException("Unavailable");
+        public LocalGiftBoxDefinition? FindGiftBox(uint template)
+            => giftBoxes?.FirstOrDefault(box => box.Template.TemplateId == template);
         public uint SalePrice(uint template) => 0;
         public IReadOnlyDictionary<uint, uint> DisassemblyRewards(uint template, Random? random = null) => ImmutableDictionary<uint, uint>.Empty;
         public void RequireNpc(LocalCharacter character, uint npc) { }
     }
 
-    private sealed record SeedCommand(LocalAccountSnapshot Account, LocalAssetsSnapshot Assets) : SessionCommand;
+    private sealed record SeedCommand(LocalAccountSnapshot Account, LocalAssetsSnapshot Assets, LocalDungeonState? Run) : SessionCommand;
 
-    private sealed record SeedOutcome(LocalAccountSnapshot Account, LocalAssetsSnapshot Assets) : IModuleOutcome
+    private sealed record SeedOutcome(LocalAccountSnapshot Account, LocalAssetsSnapshot Assets, LocalDungeonState? Run) : IModuleOutcome
     {
         public string Status => "Seeded";
-        public ImmutableArray<IModuleState> StateChanges => [Account, Assets];
+        public ImmutableArray<IModuleState> StateChanges => Run is null ? [Account, Assets] : [Account, Assets, Run];
     }
 
     private sealed class SyntheticExecutor : ICommandExecutor
@@ -2082,7 +2186,7 @@ public static class Client110HostM7Tests
         public ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken cancellationToken)
         {
             if (command is SeedCommand seed)
-                return ValueTask.FromResult(new CommandEffect("Seed", new SeedOutcome(seed.Account, seed.Assets)));
+                return ValueTask.FromResult(new CommandEffect("Seed", new SeedOutcome(seed.Account, seed.Assets, seed.Run)));
 
             LastCommand = command;
             var account = context.Snapshot.Get<LocalAccountSnapshot>()!;

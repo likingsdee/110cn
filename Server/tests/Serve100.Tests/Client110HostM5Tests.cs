@@ -31,13 +31,44 @@ public static class Client110HostM5Tests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B140 town pending entry snapshot uses the latest coordinates after movement",()=>EntryPosition(false,true));
+        yield return ("110CN B140 town special lobby entry uses the updated temporary position",()=>EntryPosition(true,true));
+        yield return ("110CN B140 town a stationary actor retains its original entry position",()=>EntryPosition(false,false));
+        yield return ("110CN B139 town stale removal cannot erase a same-scene reconnect",()=>QueuedTownDeparture(false,38));
+        yield return ("110CN B139 town stale area exit cannot hide a returning actor",()=>QueuedTownDeparture(true,38));
+        yield return ("110CN B139 town a reconnect in another town still clears the previous model",()=>QueuedTownDeparture(false,39));
+        yield return ("110CN B120 town entry drops reselected actors during roster delivery",()=>TownEntryDelivery(2));
+        yield return ("110CN B120 town entry rebuilds the pending snapshot without departed actors",()=>TownEntryDelivery(24));
+        yield return ("110CN B120 town entry keeps both actors across normal revisions",()=>TownEntryDelivery(0));
+        yield return ("110CN B119 town Weiyang first placement restores both peers after early recovery",()=>WeiyangPlacement(true));
+        yield return ("110CN B119 town Weiyang subsequent movement does not repeat lobby rosters",()=>WeiyangPlacement(false));
+        yield return ("110CN B119 town special channel private gate hides movement and departures",()=>LobbyVisibility(0,false));
+        yield return ("110CN B119 town pending lobby placement cannot receive persisted-town movement",()=>LobbyVisibility(1,true));
+        yield return ("110CN B119 town public lobby still receives movement and departure",()=>LobbyVisibility(1,false));
         yield return ("110CN Host M5 C17 plain chat broadcasts +4B N12 to self and same-scene peers without cross-scene leakage", PlainChatBroadcastsPlus4ByteN12);
+        yield return ("110CN B7 social C17 area excludes a same-character reselection during ACK", () => ChatBeforeSelf(3, false));
+        yield return ("110CN B7 social C416 area excludes late arrivals during self echo", () => ChatBeforeSelf(3, true));
+        yield return ("110CN B7 social C416 channel excludes a new selection but keeps distant listeners", () => ChatBeforeSelf(8, true));
+        yield return ("110CN B7 social C17 guild excludes a replacement selection across channels", () => ChatBeforeSelf(6, false));
+        yield return ("110CN B7 social C416 guild excludes a replacement selection across channels", () => ChatBeforeSelf(6, true));
+        yield return ("110CN B7 social C17 queued guild message expires when the sender leaves", () => QueuedGuildChat(false));
+        yield return ("110CN B7 social C416 queued guild message expires when the sender leaves", () => QueuedGuildChat(true));
+        yield return ("110CN B10 social C17 channel megaphone excludes a reselection during the ACK", () => MegaphoneBeforeSelf(false));
+        yield return ("110CN B10 social C416 server megaphone excludes a reselection during inventory refresh", () => MegaphoneBeforeSelf(true));
         yield return ("110CN Host M5 C416 linked chat validates 240B reversed links, emits N358 and rejects legacy 206B links", LinkedChatC416Validates240BAndRejects206B);
         yield return ("110CN Host M5 Seria private room (38,1) isolates dual-player visibility with zero extra frames", SeriaPrivateRoomIsolatesVisibility);
-        yield return ("110CN Host M5 public town (38,0) entry exchanges N2 Mode 3 (67B header) and batch N24 snapshot", PublicTownEntryExchangesMode3AndBatchN24);
-        yield return ("110CN Host M5 public town (38,0) C35 and C623 movement pushes updated N24 coordinates to same-scene peers", PublicTownMovementBroadcastsUpdatedN24);
+        yield return ("110CN Host M5 town entrant receives N24 while existing peers receive only N2 Mode 0 and N23", PublicTownEntryUsesIncrementalUpdates);
+        yield return ("110CN Host M5 public town C35 and C623 movement sends N22 and N546 to same-scene peers", PublicTownMovementBroadcastsCoordinates);
         yield return ("110CN Host M5 solo entry/movement emits zero extra visibility frames and SendPetSatietyAsync emits 10B N103", SoloZeroExtraFramesAndPetSatiety10B);
         yield return ("110CN Host M5 public town departure via C1418/C7 sends N6 removal to previous scene peers", PublicTownDepartureSendsN6Removal);
+        yield return ("110CN Host M5 queued town updates reject stale actors, owners and selections without losing leave", DeferredTownAudience);
+        yield return ("110CN Host M5 queued avatar refresh stays with both original selections and owners", DeferredAvatarAudience);
+        yield return ("110CN Host M5 skin notices respect selections and isolated waiting rooms", DeferredSkinNotices);
+        yield return ("110CN Host M5 skin spray uses the live Oculus lobby position", LobbySprayPosition);
+        yield return ("110CN Host M5 skin notices stay with the original Oculus party", OculusAudience);
+        yield return ("110CN Host M5 skin notices freeze recipients before self delivery", SkinRecipientBeforeSelf);
+        yield return ("110CN Host M5 emoticons require current ownership even before preload and after switching characters", EmoticonOwnership);
+        yield return ("110CN Host M5 queued avatar refresh excludes pending lobby placement on either side", DeferredAvatarPlacement);
         yield return ("110CN Host M5 legion channel uses incremental N23 (no N24), blocks solo C36 into waiting area and isolates waiting area by party", LegionLobbyUsesIncrementalN23AndWaitingAreaEnforcesPartyIsolation);
         yield return ("110CN Host M5 selector-return C35 recovery re-projects same-scene peers and transient town motion skips MySQL save", SelectorReturnTownRecoveryRestoresMutualVisibilityAndSkipsTransientMotionPersistence);
     }
@@ -143,7 +174,7 @@ public static class Client110HostM5Tests
         reader.End();
     }
 
-    private sealed record SetStateCommand(LocalAccountSnapshot Account, LocalChannelState? Channel = null, LocalAssetsSnapshot? Assets = null, LocalTownRecovery? Recovery = null) : SessionCommand;
+    private sealed record SetStateCommand(LocalAccountSnapshot Account, LocalChannelState? Channel = null, LocalAssetsSnapshot? Assets = null, LocalTownRecovery? Recovery = null, LocalOculusState? Oculus = null, Client110SkinStorageSnapshot? Skins = null) : SessionCommand;
 
     private sealed class StateExecutor : ICommandExecutor
     {
@@ -156,6 +187,8 @@ public static class Client110HostM5Tests
                 if (set.Channel is { } channel) builder.Add(channel);
                 if (set.Assets is { } assets) builder.Add(assets);
                 if (set.Recovery is { } recovery) builder.Add(recovery);
+                if (set.Oculus is { } oculus) builder.Add(oculus);
+                if (set.Skins is { } skins) builder.Add(skins);
                 return ValueTask.FromResult(new CommandEffect("SetState", new LocalSocialOutcome("Updated", builder.ToImmutable())));
             }
             if (command is LocalChatAuthorizeCommand)
@@ -191,6 +224,9 @@ public static class Client110HostM5Tests
 
             switch (packet.Opcode)
             {
+                case 1786:
+                    return new("LocalUniqueAvatarActionApplied");
+
                 case LocalEntryPackets.SyncOpcode:
                 case LocalEntryPackets.BootstrapOpcode:
                     if (selected is null)
@@ -402,6 +438,109 @@ public static class Client110HostM5Tests
         }
     }
 
+    private static async Task SetChatGuild(RouteContext peer, uint id)
+    {
+        var account = peer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var actor = account.Selected!;
+        actor = actor with { Gameplay = actor.Gameplay with { Guild = id == 0 ? null : new LocalGuildMembership(id, "远征", 1, 1) } };
+        await peer.Session.SubmitAsync(new SetStateCommand(account with { Selected = actor, Characters = [actor] }));
+    }
+
+    private static Task<RouteResult> SendChat(HostM5Fixture f, RouteContext sender, byte kind, bool linked)
+        => linked
+            ? f.DispatchAsync(sender, Client110SocialPackets.LinkedChatOpcode,
+                C416ReversedBody(kind, 0, [MakeLink(Client110SocialPackets.ItemLinkBytes, 5)], "\u007f\u007f[武器]\u007f"))
+            : f.DispatchAsync(sender, Client110SocialPackets.ChatOpcode, C17Body(kind, "集合"));
+
+    private static async Task ChatBeforeSelf(byte kind, bool linked)
+    {
+        await using var f = new HostM5Fixture();
+        var actor = await f.AddPeerAsync(61, "发言甲", 38, 0);
+        int channel = kind == 6 ? 20 : 19;
+        bool lateArrival = linked && kind == 3;
+        var viewer = await f.AddPeerAsync(62, "接收乙", (ushort)(lateArrival ? 39 : 38), 0, channel);
+        var stable = await f.AddPeerAsync(63, "接收丙", (ushort)(kind == 3 ? 38 : 39), 0, channel);
+        if (kind == 6)
+            foreach (var peer in new[] { actor, viewer, stable })
+                await SetChatGuild(peer, 7001);
+        var sender = actor with
+        {
+            SendAsync = async (raw, token) =>
+            {
+                await actor.SendAsync(raw, token);
+                if (f.Frames[actor.Session].Count != (linked ? 2 : 1))
+                    return;
+                var account = viewer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+                var state = viewer.Session.Snapshot.Get<LocalChannelState>()!;
+                var current = account.Selected! with { Town = 38 };
+                await viewer.Session.SubmitAsync(new SetStateCommand(
+                    account with { Selected = current, Characters = [current] },
+                    lateArrival ? state : state with { SelectionGeneration = state.SelectionGeneration + 1 }), token);
+            }
+        };
+        await SendChat(f, sender, kind, linked);
+        Check.Equal(2, f.Frames[actor.Session].Count);
+        Check.Equal(f.Frames[actor.Session][1].Opcode, f.Frames[stable.Session].Single().Opcode);
+        Check.Equal(0, f.Frames[viewer.Session].Count);
+    }
+
+    private static async Task QueuedGuildChat(bool linked)
+    {
+        await using var f = new HostM5Fixture();
+        var actor = await f.AddPeerAsync(61, "发言甲", 38, 0);
+        var viewer = await f.AddPeerAsync(62, "接收乙", 39, 0, 20);
+        await SetChatGuild(actor, 7001);
+        await SetChatGuild(viewer, 7001);
+        var pending = new List<Func<bool>>();
+        f.Online[f.Online.IndexOf(viewer)] = viewer with { TrySendBatch = (_, guard) => { pending.Add(guard); return true; } };
+        await SendChat(f, actor, 6, linked);
+        var guard = pending.Single();
+        Check.True(guard());
+        await SetChatGuild(actor, 0);
+        Check.True(!guard(), "A departed sender must not publish queued guild chat");
+    }
+
+    private static async Task MegaphoneBeforeSelf(bool linked)
+    {
+        await using var f = new HostM5Fixture();
+        var speaker = await f.AddPeerAsync(21, "发言人", 38, 0);
+        var viewer = await f.AddPeerAsync(22, "重选人", 38, 0);
+        var nearby = await f.AddPeerAsync(23, "听众甲", 39, 0);
+        var remote = await f.AddPeerAsync(24, "听众乙", 39, 0, 20);
+        var account = speaker.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        byte kind = linked ? (byte)61 : (byte)13;
+        var template = new LocalItemTemplate(LocalChatRules.MegaphoneItem(kind), LocalItemKind.Stackable, 65, 120, 0, 100, 0, 1, 0xFFFF, ResourceHash);
+        var item = new LocalItemAsset(Guid.NewGuid(), template, 2, 0, 68, new LocalItemAttributes(0, 0),
+            ImmutableArray.Create(new byte[119]), ImmutableArray<byte>.Empty);
+        var assets = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, 21, 1, []) { Items = [item] };
+        await speaker.Session.SubmitAsync(new SetStateCommand(account, Assets: assets));
+        var sender = speaker with
+        {
+            SendAsync = async (raw, token) =>
+            {
+                await speaker.SendAsync(raw, token);
+                if (f.Frames[speaker.Session].Count != (linked ? 3 : 1))
+                    return;
+                var snapshot = viewer.Session.Snapshot;
+                var channel = snapshot.Get<LocalChannelState>()!;
+                await viewer.Session.SubmitAsync(new SetStateCommand(snapshot.Get<LocalAccountSnapshot>()!,
+                    channel with { SelectionGeneration = channel.SelectionGeneration + 1 }), token);
+            }
+        };
+        if (linked)
+            await f.DispatchAsync(sender, Client110SocialPackets.LinkedChatOpcode,
+                C416ReversedBody(kind, 68, [MakeLink(Client110SocialPackets.ItemLinkBytes, 5)], "\u007f\u007f[武器]\u007f"));
+        else
+            await f.DispatchAsync(sender, Client110SocialPackets.ChatOpcode,
+                new PacketWriter().U8(kind).U16(0).U32(68).Block(Gb18030.GetBytes("集合")).Bytes());
+        Check.Equal(3, f.Frames[speaker.Session].Count);
+        Check.Equal((ushort)14, f.Frames[speaker.Session][2].Opcode);
+        Check.Equal(1u, speaker.Session.Snapshot.Get<LocalAssetsSnapshot>()!.Items.Single().Count);
+        Check.Equal(f.Frames[speaker.Session][1].Opcode, f.Frames[nearby.Session].Single().Opcode);
+        Check.Equal(linked ? 1 : 0, f.Frames[remote.Session].Count);
+        Check.Equal(0, f.Frames[viewer.Session].Count);
+    }
+
     private static async Task PlainChatBroadcastsPlus4ByteN12()
     {
         await using var fixture = new HostM5Fixture();
@@ -566,7 +705,7 @@ public static class Client110HostM5Tests
         Check.Equal(0, fixture.Frames[playerB.Session].Count);
     }
 
-    private static async Task PublicTownEntryExchangesMode3AndBatchN24()
+    private static async Task PublicTownEntryUsesIncrementalUpdates()
     {
         await using var fixture = new HostM5Fixture();
         var playerA = await fixture.AddPeerAsync(41, "剑帝A", town: 38, area: 0, x: 500, y: 210, direction: 5, phase: LocalEntryPhase.Selected);
@@ -581,7 +720,7 @@ public static class Client110HostM5Tests
         Check.Equal(0, fixture.Frames[otherTown.Session].Count);
         Check.Equal(0, fixture.Frames[otherChannel.Session].Count);
 
-        // Player B (job 16 Archer) enters (38,0) via C120 -> A and B mutually receive full 110CN N2 Mode 0 and N24
+        // 新到的 B 收到 N24 快照，已在街道的 A 只收到 B 的 N2 和 N23。
         await fixture.DispatchAsync(playerB, LocalEntryPackets.SyncOpcode, [], sequence: 11);
 
         var viewA = ExpectedView(playerA, playerA.Session.Snapshot.Get<LocalAccountSnapshot>()!.Selected!);
@@ -602,8 +741,8 @@ public static class Client110HostM5Tests
         Check.Equal((byte)0, framesForA[0].Body[0]);
         Check.Bytes(LocalActorProjection.Client110Mode0(playerA, playerB.Session.Snapshot, viewB), framesForA[0].Body);
 
-        Check.Equal(LocalEntryPackets.TownOpcode, framesForA[1].Opcode);
-        Check.Bytes(Client110EntryPackets.Town(viewB), framesForA[1].Body);
+        Check.Equal(LocalEntryPackets.AreaOpcode, framesForA[1].Opcode);
+        Check.Bytes(Client110EntryPackets.Area(viewB), framesForA[1].Body);
 
         Check.Equal(0, fixture.Frames[playerC.Session].Count);
         Check.Equal(0, fixture.Frames[otherTown.Session].Count);
@@ -630,13 +769,475 @@ public static class Client110HostM5Tests
             var received = fixture.Frames[peer.Session];
             Check.Equal(2, received.Count);
             Check.Bytes(LocalActorProjection.Client110Mode0(peer, playerC.Session.Snapshot, viewC), received[0].Body);
-            Check.Bytes(Client110EntryPackets.Town(viewC), received[1].Body);
+            Check.Equal(LocalEntryPackets.AreaOpcode, received[1].Opcode);
+            Check.Bytes(Client110EntryPackets.Area(viewC), received[1].Body);
         }
         Check.Equal(0, fixture.Frames[otherTown.Session].Count);
         Check.Equal(0, fixture.Frames[otherChannel.Session].Count);
     }
 
-    private static async Task PublicTownMovementBroadcastsUpdatedN24()
+    private sealed class WeiyangMove : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            var snapshot = context.Session.Snapshot;
+            var account = snapshot.Get<LocalAccountSnapshot>()!;
+            var channel = snapshot.Get<LocalChannelState>()!;
+            CommandEffect effect;
+            if (packet.Opcode == 35)
+            {
+                var pos = LocalEntryPackets.ReadPositionRequest(packet.Body);
+                effect = LocalSpecialChannelRules.Move(account, channel, pos.X, pos.Y, null, placement: pos.GridDirection == 5);
+            }
+            else
+            {
+                var motion = LocalEntryPackets.ReadMotionRequest(packet.Body);
+                effect = LocalSpecialChannelRules.Move(account, channel, motion.X, motion.Y, null);
+            }
+            var move = (LocalEntryOutcome)effect.Outcome!;
+            Check.Equal(LocalEntryStatus.SpecialLobbyMovement, move.Status);
+            await context.Session.SubmitAsync(new SetStateCommand(account, move.Channel), token);
+            return new("LocalEntrySpecialLobbyMovement");
+        }
+    }
+
+    private static async Task WeiyangPlacement(bool pending)
+    {
+        foreach (ushort opcode in new ushort[] { 35, LocalEntryPackets.MotionOpcode })
+        {
+            await using var fixture = new HostM5Fixture();
+            var lobby = new LocalChannelState(LocalChannelKind.SpecialLobby, Ready: true,
+                Position: new LocalTownPoint(126, 2, 500, 220, 5))
+            {
+                SpecialChannelId = 69, RelaxedClient110Admission = true, SelectionGeneration = 1
+            };
+            // Inventory actions can clear LocalTownRecovery while the channel still awaits placement.
+            var actor = await fixture.AddPeerAsync(53, "未央甲", 38, 1, 69, LocalEntryPhase.Selected,
+                customChannel: lobby with { PendingPlacement = pending });
+            var peer = await fixture.AddPeerAsync(54, "未央乙", 38, 1, 69, LocalEntryPhase.Selected, customChannel: lobby);
+            var body = opcode == 35 ? C35Body(512, 221, 3) : C623Body(512, 221, 3);
+            var handler = Client110SocialModule.WrapVisibility(new WeiyangMove());
+            await handler.HandleAsync(ClientPacket(opcode, body), actor, default);
+            Check.True(actor.Session.Snapshot.Get<LocalChannelState>() is { PendingPlacement: false });
+            if (pending)
+            {
+                foreach (var session in new[] { actor.Session, peer.Session })
+                    Check.True(fixture.Frames[session].Select(p => p.Opcode).SequenceEqual(new ushort[] { 2, 23 }));
+            }
+            else
+            {
+                Check.Equal(0, fixture.Frames[actor.Session].Count);
+                Check.Equal(opcode == 35 ? (ushort)22 : (ushort)546, fixture.Frames[peer.Session].Single().Opcode);
+            }
+        }
+    }
+
+    private static async Task LobbyVisibility(ushort area,bool pending)
+    {
+        await using var fixture = new HostM5Fixture();
+        var lobby = new LocalChannelState(LocalChannelKind.SpecialLobby, Ready: true,
+            Position: new LocalTownPoint(146, area, 500, 220, 5))
+        {
+            SpecialChannelId = 81, RelaxedClient110Admission = true, SelectionGeneration = 1
+        };
+        var viewerState = pending ? lobby with
+        {
+            PendingPlacement = true, Position = new LocalTownPoint(146, 0, 562, 234, 5)
+        } : lobby;
+        var actor = await fixture.AddPeerAsync(51, "军团甲", 146, area, 81, LocalEntryPhase.Selected, customChannel: lobby);
+        var viewer = await fixture.AddPeerAsync(52, "军团乙", 146, area, 81, LocalEntryPhase.Selected, customChannel: viewerState);
+        await fixture.DispatchAsync(actor, 35, C35Body(512, 221, 3));
+        await fixture.DispatchAsync(actor, LocalEntryPackets.ReturnOpcode, []);
+        var frames = fixture.Frames[viewer.Session];
+        Check.Equal(area == 0 || pending ? 0 : 2, frames.Count);
+        if (frames.Count > 0)
+        {
+            Check.Equal(LocalEntryPackets.PositionOpcode, frames[0].Opcode);
+            Check.Equal((ushort)6, frames[1].Opcode);
+        }
+    }
+
+    private static async Task TownEntryDelivery(ushort staleAt)
+    {
+        await using var fixture = new HostM5Fixture();
+        var first = await fixture.AddPeerAsync(61, "留守甲", 38, 0);
+        var second = await fixture.AddPeerAsync(62, "留守乙", 38, 0);
+        var viewer = await fixture.AddPeerAsync(63, "进城者", 38, 0, phase: LocalEntryPhase.Selected);
+        bool changed = false;
+        async ValueTask Write(byte[] raw, Func<bool>? guard, CancellationToken ct)
+        {
+            var message = PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient);
+            if (!changed && message.Opcode == (staleAt == 24 ? 24 : 2))
+            {
+                changed = true;
+                var snapshot = second.Session.Snapshot;
+                var owner = snapshot.Get<LocalAccountSnapshot>()!;
+                var channel = snapshot.Get<LocalChannelState>()!;
+                var updated = owner.Selected! with { Revision = owner.Selected!.Revision + 1 };
+                await second.Session.SubmitAsync(new SetStateCommand(
+                    owner with { Selected = updated, Characters = [updated] },
+                    channel with { SelectionGeneration = channel.SelectionGeneration + (staleAt == 0 ? 0 : 1) }), ct);
+            }
+            if (guard is not null && !guard()) throw new LocalPlayerProjectionStaleException();
+            await viewer.SendAsync(raw, ct);
+        }
+        var entering = viewer with { SendAsync = (frame, ct) => Write(frame, null, ct), SendCompletedAsync = Write };
+        await fixture.DispatchAsync(entering, LocalEntryPackets.SyncOpcode, []);
+        Check.True(changed);
+        var sent = fixture.Frames[viewer.Session];
+        Check.Equal(staleAt == 2 ? 1 : 2, sent.Count(p => p.Opcode == LocalEntryPackets.RosterOpcode));
+        var town = sent.Single(p => p.Opcode == LocalEntryPackets.TownOpcode);
+        Check.Equal((ushort)(staleAt == 0 ? 2 : 1), BinaryPrimitives.ReadUInt16LittleEndian(town.Body.AsSpan(8)));
+        Check.Equal((ushort)61, BinaryPrimitives.ReadUInt16LittleEndian(town.Body.AsSpan(10)));
+        Check.Equal(2, fixture.Frames[first.Session].Count);
+        Check.Equal(staleAt == 0 ? 2 : 0, fixture.Frames[second.Session].Count);
+    }
+
+    private static async Task QueuedTownDeparture(bool room, ushort returnTown)
+    {
+        var parties = new LocalPartyWorld();
+        await using var fixture = new HostM5Fixture(parties);
+        var actor = await fixture.AddPeerAsync(51, "离开甲", 38, 0);
+        var viewer = await fixture.AddPeerAsync(52, "留守乙", 38, 0);
+        if (room)
+        {
+            // A private-room transition uses N23 only for teammates. Bystanders receive N6.
+            var leader = LocalPartyModule.CaptureScope(actor.Session, actor.ChannelId, ready: true)!;
+            var member = LocalPartyModule.CaptureScope(viewer.Session, viewer.ChannelId, ready: true)!;
+            Check.True((await parties.SetAsync(leader, LocalPartyPreferences.Default)).Accepted);
+            Check.True((await parties.InviteAsync(leader, member, member.Character)).Accepted);
+            Check.True((await parties.AnswerAsync(member, leader.Character, accepted: true)).Accepted);
+        }
+        var pending = new List<(ushort Opcode, Func<bool> Current)>();
+        fixture.Online[fixture.Online.IndexOf(viewer)] = viewer with
+        {
+            TrySendBatch = (batch, guard) =>
+            {
+                var packet = PacketCodec.Decode(batch.First(), TransportKind.Game, PacketDirection.ServerToClient);
+                pending.Add((packet.Opcode, guard));
+                return true;
+            }
+        };
+        await fixture.DispatchAsync(actor, room ? LocalEntryPackets.RoomReturnOpcode : LocalEntryPackets.ReturnOpcode, []);
+        var departure = pending.Single();
+        Check.Equal(room ? LocalEntryPackets.AreaOpcode : (ushort)6, departure.Opcode);
+        Check.True(departure.Current());
+        if (room)
+            await fixture.DispatchAsync(actor, LocalEntryPackets.TownChangeOpcode, C36Body110(38, 0, 510, 202, 5, 38, 1));
+        else
+        {
+            var next = await fixture.AddPeerAsync(51, "离开甲", returnTown, 0, phase: LocalEntryPhase.Selected);
+            await fixture.DispatchAsync(next, LocalEntryPackets.SyncOpcode, []);
+        }
+        Check.Equal(returnTown != 38, departure.Current());
+        Check.Equal(returnTown == 38 ? 1 : 0, pending.Count(row => row.Opcode == LocalEntryPackets.RosterOpcode && row.Current()));
+    }
+
+    private static async Task EntryPosition(bool special, bool move)
+    {
+        await using var fixture = new HostM5Fixture();
+        var lobby = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new LocalTownPoint(146, 1, 500, 220, 5))
+        {
+            SpecialChannelId = 81, RelaxedClient110Admission = true, SelectionGeneration = 1
+        };
+        var actor = special
+            ? await fixture.AddPeerAsync(53, "走动甲", 146, 1, 81, LocalEntryPhase.Selected, customChannel: lobby)
+            : await fixture.AddPeerAsync(53, "走动甲", 38, 0, x: 500, y: 220);
+        var viewer = special
+            ? await fixture.AddPeerAsync(54, "进城乙", 146, 0, 81, LocalEntryPhase.Selected,
+                customChannel: lobby with { Position = new LocalTownPoint(146, 0, 562, 234, 5) })
+            : await fixture.AddPeerAsync(54, "进城乙", 38, 0, phase: LocalEntryPhase.Selected);
+        var entering = viewer with
+        {
+            SendAsync = async (raw, ct) =>
+            {
+                await viewer.SendAsync(raw, ct);
+                if (!move || fixture.Frames[viewer.Session].Last().Opcode != LocalEntryPackets.RosterOpcode) return;
+                var owner = actor.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+                var moved = owner.Selected! with { X = 620, Y = 245 };
+                await actor.Session.SubmitAsync(special
+                    ? new SetStateCommand(owner, lobby with { Position = new LocalTownPoint(146, 1, 620, 245, 5) })
+                    : new SetStateCommand(owner with { Selected = moved, Characters = [moved] }), ct);
+            }
+        };
+        if (special)
+            await fixture.DispatchAsync(entering, LocalEntryPackets.TownChangeOpcode, C36Body110(146, 1, 510, 202, 5, 146, 0));
+        else
+            await fixture.DispatchAsync(entering, LocalEntryPackets.SyncOpcode, []);
+        var frames = fixture.Frames[viewer.Session];
+        Check.Equal(2, frames.Count);
+        Check.Equal(LocalEntryPackets.RosterOpcode, frames[0].Opcode);
+        Check.Equal(special ? LocalEntryPackets.AreaOpcode : LocalEntryPackets.TownOpcode, frames[1].Opcode);
+        int offset = special ? 10 : 12;
+        Check.Equal((ushort)(move ? 620 : 500), BinaryPrimitives.ReadUInt16LittleEndian(frames[1].Body.AsSpan(offset)));
+        Check.Equal((ushort)(move ? 245 : 220), BinaryPrimitives.ReadUInt16LittleEndian(frames[1].Body.AsSpan(offset + 2)));
+    }
+
+    private static async Task DeferredTownAudience()
+    {
+        await using var fixture = new HostM5Fixture();
+        var actor = await fixture.AddPeerAsync(53, "甲玩家", 38, 0, phase: LocalEntryPhase.Selected);
+        var viewer = await fixture.AddPeerAsync(54, "乙玩家", 38, 0);
+        // Hold the real routing guards until the recipient's send pump would check them.
+        var pending = new List<Func<bool>>();
+        fixture.Online[fixture.Online.IndexOf(viewer)] = viewer with { TrySendBatch = (_, guard) => { pending.Add(guard); return true; } };
+        await fixture.DispatchAsync(actor, LocalEntryPackets.SyncOpcode, []);
+        await fixture.DispatchAsync(actor, 35, C35Body(555, 255, 3));
+        Check.Equal(2, pending.Count);
+        Check.True(pending.All(current => current()), "Same-scene movement must not cancel entry");
+        await fixture.DispatchAsync(actor, LocalEntryPackets.ReturnOpcode, []);
+        Check.Equal(3, pending.Count);
+        Check.True(!pending[0]() && !pending[1](), "A departed actor must not reappear from the queue");
+        Check.True(pending[2](), "Departure must still clear the original viewer");
+
+        var target = viewer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var channel = viewer.Session.Snapshot.Get<LocalChannelState>()!;
+        await viewer.Session.SubmitAsync(new SetStateCommand(target, channel with { SelectionGeneration = 1 }));
+        Check.True(!pending[2](), "Old removal must not reach a new selection in the same town");
+
+        pending.Clear();
+        var other = await fixture.AddPeerAsync(55, "丙玩家", 38, 0);
+        await fixture.DispatchAsync(other, 35, C35Body(605, 265, 3));
+        Check.True(pending.Single()(), "A new actor can still move");
+        var source = other.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        await other.Session.SubmitAsync(new SetStateCommand(source with { Epoch = source.Epoch + 1 }));
+        Check.True(!pending[0](), "Old owner movement must not reach the same scene");
+        await fixture.DispatchAsync(other, 35, C35Body(610, 270, 3));
+        Check.True(pending[1](), "New owner can still move");
+        await viewer.Session.SubmitAsync(new SetStateCommand(target with { Epoch = target.Epoch + 1 }));
+        Check.True(!pending[1](), "Movement must be addressed to the original viewer owner");
+    }
+
+    private static async Task<Func<bool>> QueueAvatar(HostM5Fixture fixture, RouteContext actor, RouteContext viewer)
+    {
+        var guards = new List<Func<bool>>();
+        int index = fixture.Online.FindIndex(peer => peer.Session == viewer.Session);
+        fixture.Online[index] = viewer with
+        {
+            TrySendBatch = (frames, current) =>
+            {
+                var frame = PacketCodec.Decode(frames.Single(), TransportKind.Game, PacketDirection.ServerToClient);
+                Check.Equal(LocalEntryPackets.RosterOpcode, frame.Opcode);
+                Check.Equal((byte)0, frame.Body[0]);
+                guards.Add(current);
+                return true;
+            }
+        };
+        var handler = Client110SocialModule.WrapAvatarAppearance(new StubEntryHandler());
+        await handler.HandleAsync(ClientPacket(1786, new byte[20]), actor, default);
+        fixture.Online[index] = viewer;
+        var guard = guards.Single();
+        Check.True(guard(), "The original viewer must receive the current avatar");
+        return guard;
+    }
+
+    private static async Task DeferredAvatarAudience()
+    {
+        await using var fixture = new HostM5Fixture();
+        var actor = await fixture.AddPeerAsync(61, "换装甲", 38, 0);
+        var viewer = await fixture.AddPeerAsync(62, "换装乙", 38, 0);
+        var elsewhere = await fixture.AddPeerAsync(63, "换装丙", 38, 0, channelId: 20);
+        foreach (var participant in new[] { viewer, actor })
+        {
+            var guard = await QueueAvatar(fixture, actor, viewer);
+            await fixture.DispatchAsync(actor, 35, C35Body(605, 265, 3));
+            Check.True(guard(), "Ordinary movement must not invalidate a pending appearance change");
+            var snapshot = participant.Session.Snapshot;
+            var account = snapshot.Get<LocalAccountSnapshot>()!;
+            var channel = snapshot.Get<LocalChannelState>()!;
+            await participant.Session.SubmitAsync(new SetStateCommand(account,
+                channel with { SelectionGeneration = channel.SelectionGeneration + 1 }));
+            Check.True(!guard(), "Reselecting the same character must reject the old appearance");
+            guard = await QueueAvatar(fixture, actor, viewer);
+            await participant.Session.SubmitAsync(new SetStateCommand(account with { Epoch = account.Epoch + 1 }));
+            Check.True(!guard(), "A new account owner must reject the old appearance");
+        }
+        Check.Equal(0, fixture.Frames[elsewhere.Session].Count);
+    }
+
+    private static async Task GrantEmoticon(RouteContext actor, ushort? character = null, long expiry = 0)
+    {
+        var account = actor.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        var skins = Client110SkinStorageSnapshot.Empty(character ?? account.Selected!.Id) with
+        {
+            Account = new() { Owned = [new(Client110SkinStorageRules.TypeEmoticon, 10000, expiry)] }
+        };
+        await actor.Session.SubmitAsync(new SetStateCommand(account, Skins: skins));
+    }
+
+    private static async Task EmoticonOwnership()
+    {
+        await using var f = new HostM5Fixture();
+        var actor = await f.AddPeerAsync(61, "表情甲", 38, 0);
+        var viewer = await f.AddPeerAsync(62, "表情乙", 38, 0);
+        var handler = Client110SkinStorageModule.BuildCommandRoutes()[1551];
+        var packet = ClientPacket(1551, new PacketWriter(4).U32(10000).Bytes());
+        async Task Reject()
+        {
+            var result = await handler.HandleAsync(packet, actor, default);
+            Check.Equal("Client110SendEmoticonRejected", result.Outcome);
+            Check.Equal(0, f.Frames[actor.Session].Count);
+            Check.Equal(0, f.Frames[viewer.Session].Count);
+        }
+        await Reject();
+        await GrantEmoticon(actor, 62);
+        await Reject();
+        await GrantEmoticon(actor, expiry: 1);
+        await Reject();
+        await GrantEmoticon(actor);
+        await handler.HandleAsync(packet, actor, default);
+        Check.Equal((ushort)1523, f.Frames[actor.Session].Single().Opcode);
+        Check.Equal((ushort)1523, f.Frames[viewer.Session].Single().Opcode);
+    }
+
+    private static async Task DeferredSkinNotices()
+    {
+        await using var fixture = new HostM5Fixture();
+        var actor = await fixture.AddPeerAsync(61, "表情甲", 38, 0);
+        var viewer = await fixture.AddPeerAsync(62, "表情乙", 38, 0);
+        await GrantEmoticon(actor);
+        var handler = Client110SkinStorageModule.BuildCommandRoutes()[1551];
+        var packet = ClientPacket(1551, new PacketWriter(4).U32(10000).Bytes());
+        var guards = new List<Func<bool>>();
+        int index = fixture.Online.FindIndex(peer => peer.Session == viewer.Session);
+        fixture.Online[index] = viewer with
+        {
+            TrySendBatch = (frames, guard) =>
+            {
+                Check.Equal((ushort)1523, PacketCodec.Decode(frames.Single(), TransportKind.Game, PacketDirection.ServerToClient).Opcode);
+                guards.Add(guard);
+                return true;
+            }
+        };
+        foreach (var participant in new[] { viewer, actor })
+        {
+            await handler.HandleAsync(packet, actor, default);
+            var guard = guards.Single();
+            Check.True(guard());
+            var snapshot = participant.Session.Snapshot;
+            var channel = snapshot.Get<LocalChannelState>()!;
+            await participant.Session.SubmitAsync(new SetStateCommand(snapshot.Get<LocalAccountSnapshot>()!,
+                channel with { SelectionGeneration = channel.SelectionGeneration + 1 }));
+            Check.True(!guard(), "Emoticons must stay with the original selections");
+            guards.Clear();
+        }
+
+        var first = await fixture.AddPeerAsync(63, "等候甲", 146, 2, channelId: 81);
+        var second = await fixture.AddPeerAsync(64, "等候乙", 146, 2, channelId: 81);
+        await GrantEmoticon(first);
+        await handler.HandleAsync(packet, first, default);
+        Check.Equal((ushort)1523, fixture.Frames[first.Session].Single().Opcode);
+        Check.Equal(0, fixture.Frames[second.Session].Count);
+    }
+
+    private static async Task LobbySprayPosition()
+    {
+        await using var f = new HostM5Fixture();
+        var lobby = new LocalChannelState(LocalChannelKind.Oculus, Ready: true, Position: new LocalTownPoint(81, 1, 500, 220, 5));
+        var actor = await f.AddPeerAsync(61, "喷漆甲", 38, 0, 63, customChannel: lobby);
+        var viewer = await f.AddPeerAsync(62, "喷漆乙", 38, 0, 63, customChannel: lobby);
+        var spray = new byte[22];
+        BinaryPrimitives.WriteInt32LittleEndian(spray.AsSpan(13), 500);
+        BinaryPrimitives.WriteInt32LittleEndian(spray.AsSpan(17), 220);
+        spray[21] = 1;
+        await Client110SkinStorageModule.BuildCommandRoutes()[2139].HandleAsync(ClientPacket(2139, spray), actor, default);
+        foreach (var peer in new[] { actor, viewer })
+        {
+            var body = f.Frames[peer.Session].Single(frame => frame.Opcode == 2434).Body;
+            Check.Equal(81, BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(14)));
+            Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(18)));
+        }
+    }
+
+    private static async Task OculusAudience()
+    {
+        await using var f = new HostM5Fixture();
+        var lobby = new LocalChannelState(LocalChannelKind.Oculus, Ready: true, Position: new LocalTownPoint(81, 2, 500, 220, 5));
+        var actor = await f.AddPeerAsync(61, "等候甲", 38, 0, 63, customChannel: lobby);
+        var viewer = await f.AddPeerAsync(62, "等候乙", 38, 0, 63, customChannel: lobby);
+        async Task Join(RouteContext peer, Guid partyId)
+        {
+            var account = peer.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+            await peer.Session.SubmitAsync(new SetStateCommand(account, lobby, Oculus: LocalOculusState.Empty with
+            {
+                Owner = peer.Session.Id, Epoch = account.Epoch, CharacterId = account.Selected!.Id,
+                SelectionGeneration = lobby.SelectionGeneration, PartyId = partyId, Phase = LocalOculusPhase.Recruiting
+            }));
+        }
+        var handler = Client110SkinStorageModule.BuildCommandRoutes()[1551];
+        var packet = ClientPacket(1551, new PacketWriter(4).U32(10000).Bytes());
+        var party = Guid.NewGuid();
+        await Join(actor, party);
+        await GrantEmoticon(actor);
+        await handler.HandleAsync(packet, actor, default);
+        Check.Equal(0, f.Frames[viewer.Session].Count);
+        await Join(viewer, Guid.NewGuid());
+        await handler.HandleAsync(packet, actor, default);
+        Check.Equal(0, f.Frames[viewer.Session].Count);
+        await Join(viewer, party);
+        await handler.HandleAsync(packet, actor, default);
+        Check.Equal((ushort)1523, f.Frames[viewer.Session].Single().Opcode);
+        var guard = await QueueAvatar(f, actor, viewer);
+        await Join(actor, Guid.NewGuid());
+        Check.True(!guard());
+    }
+
+    private static async Task SkinRecipientBeforeSelf()
+    {
+        await using var f = new HostM5Fixture();
+        var actor = await f.AddPeerAsync(61, "表情甲", 38, 0);
+        var viewer = await f.AddPeerAsync(62, "表情乙", 38, 0);
+        await GrantEmoticon(actor);
+        var sender = actor with
+        {
+            SendAsync = async (raw, token) =>
+            {
+                await actor.SendAsync(raw, token);
+                var snapshot = viewer.Session.Snapshot;
+                var channel = snapshot.Get<LocalChannelState>()!;
+                await viewer.Session.SubmitAsync(new SetStateCommand(snapshot.Get<LocalAccountSnapshot>()!,
+                    channel with { SelectionGeneration = channel.SelectionGeneration + 1 }), token);
+            }
+        };
+        var handler = Client110SkinStorageModule.BuildCommandRoutes()[1551];
+        await handler.HandleAsync(ClientPacket(1551, new PacketWriter(4).U32(10000).Bytes()), sender, default);
+        Check.Equal((ushort)1523, f.Frames[actor.Session].Single().Opcode);
+        Check.Equal(0, f.Frames[viewer.Session].Count);
+    }
+
+    private static async Task DeferredAvatarPlacement()
+    {
+        await using var fixture = new HostM5Fixture();
+        var lobby = new LocalChannelState(LocalChannelKind.SpecialLobby, Ready: true, Position: new LocalTownPoint(146, 1, 500, 220, 5))
+        {
+            SpecialChannelId = 81, RelaxedClient110Admission = true, SelectionGeneration = 1
+        };
+        var actor = await fixture.AddPeerAsync(64, "大厅甲", 146, 1, 81, LocalEntryPhase.Selected, customChannel: lobby);
+        var viewer = await fixture.AddPeerAsync(65, "大厅乙", 146, 1, 81, LocalEntryPhase.Selected, customChannel: lobby);
+        var handler = Client110SocialModule.WrapAvatarAppearance(new StubEntryHandler());
+        await handler.HandleAsync(ClientPacket(1786, new byte[20]), actor, default);
+        Check.Equal(LocalEntryPackets.RosterOpcode, fixture.Frames[viewer.Session].Single().Opcode);
+        fixture.ClearFrames();
+        var pending = lobby with { PendingPlacement = true, Position = new LocalTownPoint(146, 0, 562, 234, 5) };
+        foreach (var participant in new[] { viewer, actor })
+        {
+            var guard = await QueueAvatar(fixture, actor, viewer);
+            var account = participant.Session.Snapshot.Get<LocalAccountSnapshot>()!;
+            await participant.Session.SubmitAsync(new SetStateCommand(account, pending));
+            Check.True(!guard(), "The persisted town is not proof of current lobby placement");
+            await handler.HandleAsync(ClientPacket(1786, new byte[20]), actor, default);
+            Check.Equal(0, fixture.Frames[viewer.Session].Count);
+            await participant.Session.SubmitAsync(new SetStateCommand(account, lobby));
+        }
+        // The special channel's area-zero Seria gate remains private even after placement.
+        foreach (var participant in new[] { viewer, actor })
+            await participant.Session.SubmitAsync(new SetStateCommand(
+                participant.Session.Snapshot.Get<LocalAccountSnapshot>()!, pending with { PendingPlacement = false }));
+        await handler.HandleAsync(ClientPacket(1786, new byte[20]), actor, default);
+        Check.Equal(0, fixture.Frames[viewer.Session].Count);
+    }
+
+    private static async Task PublicTownMovementBroadcastsCoordinates()
     {
         await using var fixture = new HostM5Fixture();
         var mover = await fixture.AddPeerAsync(51, "跑图A", town: 38, area: 0, x: 400, y: 200, direction: 5);
@@ -730,19 +1331,36 @@ public static class Client110HostM5Tests
 
     private static async Task PublicTownDepartureSendsN6Removal()
     {
-        await using var fixture = new HostM5Fixture();
+        var parties = new LocalPartyWorld();
+        await using var fixture = new HostM5Fixture(parties);
         var playerA = await fixture.AddPeerAsync(71, "离场A", town: 38, area: 0, x: 500, y: 200);
         var playerB = await fixture.AddPeerAsync(72, "留守B", town: 38, area: 0, x: 560, y: 200);
+        var member = await fixture.AddPeerAsync(73, "队友C", town: 38, area: 0);
+        var idA = LocalPartyModule.CaptureScope(playerA.Session, playerA.ChannelId, ready: true)!;
+        var idC = LocalPartyModule.CaptureScope(member.Session, member.ChannelId, ready: true)!;
+        Check.True((await parties.SetAsync(idA, LocalPartyPreferences.Default)).Accepted);
+        Check.True((await parties.InviteAsync(idA, idC, idC.Character)).Accepted);
+        Check.True((await parties.AnswerAsync(idC, idA.Character, accepted: true)).Accepted);
 
-        // A returns to Seria private room (38,1) via C1418 -> B gets N23 Area(71, 38, 1) to hide town model
-        // without calling UserManager::RemoveUser (N6 would evict party members in DNF.exe 0x144a520d0).
+        // 同一批观察者中，路人清除缓存，队友只收到切区，不能误删队伍槽位。
         await fixture.DispatchAsync(playerA, LocalEntryPackets.RoomReturnOpcode, [], sequence: 30);
         Check.Equal(0, fixture.Frames[playerA.Session].Count);
         Check.Equal(1, fixture.Frames[playerB.Session].Count);
-        Check.Equal(LocalEntryPackets.AreaOpcode, fixture.Frames[playerB.Session][0].Opcode);
-        Check.Equal((ushort)71, BinaryPrimitives.ReadUInt16LittleEndian(fixture.Frames[playerB.Session][0].Body.AsSpan(0, 2)));
-        Check.Equal(38u, BinaryPrimitives.ReadUInt32LittleEndian(fixture.Frames[playerB.Session][0].Body.AsSpan(2, 4)));
-        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(fixture.Frames[playerB.Session][0].Body.AsSpan(6, 4)));
+        Check.Equal((ushort)6, fixture.Frames[playerB.Session][0].Opcode);
+        Check.Bytes(LocalSocialPresencePackets.Remove(71), fixture.Frames[playerB.Session][0].Body);
+        var area = fixture.Frames[member.Session].Single();
+        Check.Equal(LocalEntryPackets.AreaOpcode, area.Opcode);
+        Check.Equal((ushort)71, BinaryPrimitives.ReadUInt16LittleEndian(area.Body));
+        Check.Equal(38u, BinaryPrimitives.ReadUInt32LittleEndian(area.Body.AsSpan(2, 4)));
+        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(area.Body.AsSpan(6, 4)));
+
+        fixture.ClearFrames();
+        await fixture.DispatchAsync(playerB, LocalEntryPackets.RoomReturnOpcode, [], sequence: 31);
+        Check.Equal(0, fixture.Frames[playerA.Session].Count);
+        Check.Equal(0, fixture.Frames[playerB.Session].Count);
+        await fixture.DispatchAsync(playerB, LocalEntryPackets.TownChangeOpcode, C36Body110(38, 0, 560, 200, 5, 38, 1), sequence: 32);
+        Check.Equal(0, fixture.Frames[playerA.Session].Count);
+        await fixture.DispatchAsync(member, LocalEntryPackets.ReturnOpcode, [], sequence: 33);
 
         // A returns to public town (38,0), then returns to roster via C7 -> B gets N6 Remove(71)
         fixture.ClearFrames();
@@ -780,9 +1398,15 @@ public static class Client110HostM5Tests
         var playerA = await fixture.AddPeerAsync(81, "伊斯A", town: 146, area: 1, channelId: 81, phase: LocalEntryPhase.Selected, customChannel: IspinsLobby(1, 500, 220));
         var playerB = await fixture.AddPeerAsync(82, "伊斯B", town: 146, area: 0, channelId: 81, phase: LocalEntryPhase.Selected, customChannel: IspinsLobby(0, 562, 234));
         var playerC = await fixture.AddPeerAsync(83, "他队C", town: 146, area: 2, channelId: 81, phase: LocalEntryPhase.Selected, customChannel: IspinsLobby(2, 420, 220));
+        var privatePeer = await fixture.AddPeerAsync(84, "房间D", town: 146, area: 0, channelId: 81, phase: LocalEntryPhase.Selected, customChannel: IspinsLobby(0, 562, 234));
+
+        fixture.ClearFrames();
+        await fixture.DispatchAsync(playerB, 35, C35Body(552, 230, gridDirection: 5, speed: 320), sequence: 39);
+        Check.Equal(0, fixture.Frames[privatePeer.Session].Count);
 
         fixture.ClearFrames();
         await fixture.DispatchAsync(playerB, LocalEntryPackets.TownChangeOpcode, C36Body110(146, 1, 520, 220, 5, 146, 0), sequence: 40);
+        Check.Equal(0, fixture.Frames[privatePeer.Session].Count);
         var bLobbyFrames = fixture.Frames[playerB.Session];
         var aLobbyFrames = fixture.Frames[playerA.Session];
         Check.Equal(2, bLobbyFrames.Count);
@@ -837,7 +1461,7 @@ public static class Client110HostM5Tests
     private static async Task SelectorReturnTownRecoveryRestoresMutualVisibilityAndSkipsTransientMotionPersistence()
     {
         // 1) 组队打开选图后不进图直接退出(C132 -> LocalTownRecovery SelectorOnly=true)，客户端落地发首条 C35 解除屏障时，
-        // 必须双向补发同场景队友的 N2 Mode0 + N24 TownSnapshot，不能只发一条 N22 导致队友在城镇消失。
+        // 必须双向补发同场景队友的 N2 Mode0 + N23 (Area) 增量入场，既避免只发 N22 导致队友消失，也不发 N24 误关窗口。
         await using var fixture = new HostM5Fixture();
         var leader = await fixture.AddPeerAsync(91, "队长A", town: 38, area: 0, x: 500, y: 220, direction: 5);
         var follower = await fixture.AddPeerAsync(92, "队员B", town: 38, area: 0, x: 540, y: 220, direction: 5);
@@ -857,22 +1481,22 @@ public static class Client110HostM5Tests
         var leaderFrames = fixture.Frames[leader.Session];
         Check.Equal(2, leaderFrames.Count);
         Check.Equal(LocalEntryPackets.RosterOpcode, leaderFrames[0].Opcode);
-        Check.Equal(LocalEntryPackets.TownOpcode, leaderFrames[1].Opcode);
+        Check.Equal(LocalEntryPackets.AreaOpcode, leaderFrames[1].Opcode);
         var expectedFollowerView = ExpectedView(follower, follower.Session.Snapshot.Get<LocalAccountSnapshot>()!.Selected!);
-        Check.Bytes(Client110SocialPackets.TownSnapshot(38, 0, [expectedFollowerView]), leaderFrames[1].Body);
+        Check.Bytes(Client110EntryPackets.Area(expectedFollowerView), leaderFrames[1].Body);
 
         var followerFrames = fixture.Frames[follower.Session];
         Check.Equal(2, followerFrames.Count);
         Check.Equal(LocalEntryPackets.RosterOpcode, followerFrames[0].Opcode);
-        Check.Equal(LocalEntryPackets.TownOpcode, followerFrames[1].Opcode);
+        Check.Equal(LocalEntryPackets.AreaOpcode, followerFrames[1].Opcode);
 
-        // 2) 队员随后落地发首条 C35 解除自身屏障时，同样为队员补发队长的 N2 Mode0 + N24，确保先后落地均互见。
+        // 2) 队员随后落地发首条 C35 解除自身屏障时，同样为队员补发队长的 N2 Mode0 + N23，确保先后落地均互见且不关窗。
         fixture.ClearFrames();
         await fixture.DispatchAsync(follower, 35, C35Body(545, 220, gridDirection: 5, speed: 320), sequence: 51);
         var followerOwnFrames = fixture.Frames[follower.Session];
         Check.Equal(2, followerOwnFrames.Count);
         Check.Equal(LocalEntryPackets.RosterOpcode, followerOwnFrames[0].Opcode);
-        Check.Equal(LocalEntryPackets.TownOpcode, followerOwnFrames[1].Opcode);
+        Check.Equal(LocalEntryPackets.AreaOpcode, followerOwnFrames[1].Opcode);
 
         // 3) 110CN 普通城镇中途连续走步 (SkipTransientPersistence=true, grid=6) 不触发存储落盘、不递增 Revision，
         // 仅更新纯内存 LocalTownLivePosition；停步 (SkipTransientPersistence=false, grid=5) 正常落盘并清除 LivePosition。

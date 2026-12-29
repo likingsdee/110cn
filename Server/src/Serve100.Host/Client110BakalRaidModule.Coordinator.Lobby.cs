@@ -1080,9 +1080,9 @@ public static partial class Client110BakalRaidModule
                     // Native "委任攻坚队队长" sends (1, uid, 0). Nonzero values still select a party.
                     bool delegateLeader = req is { ActionRaw: 1, ValueRaw: 0 } or { ActionRaw: 4 };
                     var target = raid.Members.FirstOrDefault(m => m.CharacterId == req.MemberUidRaw);
-                    if (!delegateLeader)
-                        target ??= raid.Members.FirstOrDefault(m => m.SessionId == context.Session.Id);
-                    else if (target is null || target.CharacterId == 0 || target.SessionId == context.Session.Id)
+                    if (!delegateLeader && target is null)
+                        rejectMessage = "该成员已不在攻坚队中，请刷新后重试。";
+                    else if (delegateLeader && (target is null || target.CharacterId == 0 || target.SessionId == context.Session.Id))
                     {
                         rejectMessage = "请委任本攻坚队的其他成员。";
                         target = null;
@@ -1097,6 +1097,7 @@ public static partial class Client110BakalRaidModule
                         {
                             // 0/1/2/3: 分队分配（0=移回待编队, 1=红队, 2=黄队, 3=绿队；兼容 Action=2 的 11..34 编码）
                             case 0 or 1 or 2 or 3 when !delegateLeader:
+                            case > 5 when req.ValueRaw <= 3: // Legacy aliases use the same color-only payload.
                             {
                                 byte? parsedParty = req.ValueRaw switch
                                 {
@@ -1130,8 +1131,13 @@ public static partial class Client110BakalRaidModule
                                 }
                                 else if (party != oldParty)
                                 {
+                                    // Allocate while the member still belongs to the source party.
+                                    // Otherwise the old slot can hide the only opening, assigning
+                                    // slot zero twice and breaking live roster serialization.
+                                    byte slot = party == 0 ? (byte)0
+                                        : raid.AllocatePartySlot(party, nowUnixSec: _clock.GetUtcNow().ToUnixTimeSeconds());
                                     target.PartyIndex = party;
-                                    target.PartySlot = party == 0 ? (byte)0 : raid.AllocatePartySlot(party, nowUnixSec: _clock.GetUtcNow().ToUnixTimeSeconds());
+                                    target.PartySlot = slot;
                                     if (oldParty is >= 1 and <= 3)
                                         raid.ReindexPartySlots(oldParty);
                                     if (party is >= 1 and <= 3)
@@ -1196,43 +1202,8 @@ public static partial class Client110BakalRaidModule
                                 rejectMessage = "无法踢出团长本人。";
                                 break;
                             default:
-                                if (req.ValueRaw <= 3)
-                                {
-                                    byte party = (byte)req.ValueRaw;
-                                    if (emitLivePartyUpdates && party == 0)
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "攻坚进行中无法将成员移回待编队。";
-                                    }
-                                    else if (emitLivePartyUpdates
-                                        && ((oldParty is >= 1 and <= 3 && raid.Parties[oldParty - 1].ActiveDungeonId != 0)
-                                            || (party is >= 1 and <= 3 && raid.Parties[party - 1].ActiveDungeonId != 0)))
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "当前或目标小队正在副本作战，暂无法调整编队。";
-                                    }
-                                    else if (party != 0 && party != oldParty && raid.CountMembersInParty(party) >= MaxPartyMembers)
-                                    {
-                                        mutated = false;
-                                        rejectMessage = "目标小队已满 4 人，请选择其他小队。";
-                                    }
-                                    else if (party != oldParty)
-                                    {
-                                        target.PartyIndex = party;
-                                        target.PartySlot = party == 0 ? (byte)0 : raid.AllocatePartySlot(party, nowUnixSec: _clock.GetUtcNow().ToUnixTimeSeconds());
-                                        if (oldParty is >= 1 and <= 3)
-                                            raid.ReindexPartySlots(oldParty);
-                                        if (party is >= 1 and <= 3)
-                                            raid.ReindexPartySlots(party);
-                                        if (emitLivePartyUpdates)
-                                        {
-                                            if (oldParty is >= 1 and <= 3)
-                                                oldPartySnap = CapturePartyProjectionLocked(raid, oldParty);
-                                            if (party is >= 1 and <= 3)
-                                                newPartySnap = CapturePartyProjectionLocked(raid, party);
-                                        }
-                                    }
-                                }
+                                mutated = false;
+                                rejectMessage = "无效的小队编号。";
                                 break;
                         }
 
@@ -2214,6 +2185,8 @@ public static partial class Client110BakalRaidModule
         public async ValueTask<RouteResult> HandleSymbolAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var req = Client110BakalRaidPackets.ReadSymbol(packet.Body);
+            if (req.KeyRaw == SymbolHardOpening)
+                return new("Client110BakalSymbolIgnored", "Palace opening is server controlled");
             byte[]? n570 = null;
             byte[]? dmgN2294 = null;
             bool isPartyDamageSymbol = false;

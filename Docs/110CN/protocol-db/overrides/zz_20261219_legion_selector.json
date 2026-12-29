@@ -1,0 +1,49 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x11ac9a0",
+      "name": "ReadLegionSelectorUsedEntries",
+      "class_or_module": "Legion",
+      "summary_cn": "军团选择页按卡片对应的军团类型读取 N2262 已入场次数。每行 20 字节，只读取首个 U16。",
+      "key_offsets": "0x11AC9CA 按页面 +0x138 + 0xC8×序号读军团类型，检查 101～103。0x11AC9DA 从 RVA 0xB498E78 读取管理器指针。0x11AC9E6 调用 0x1843EB0 从管理器 +0x20 复制 84 字节，0x11AC9F3 的 0FB70488 读取行首。",
+      "related_opcodes": [
+        "N2262"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1027c97e80aa5e7bd46554e9d097be67a35d8975bee3db7b48e7d61e18a6813a，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.6 x64。PVF 2026.12.18-live.3。仅静态检查，未观察客户端行为。"
+    },
+    {
+      "rva": "0x11ae0d0",
+      "name": "RenderLegionSelectorCells",
+      "class_or_module": "Legion",
+      "summary_cn": "选择页左边的军团卡片用上限减已用次数，格式参数只有入场余量和上限。",
+      "key_offsets": "0x11AE541 取入场上限，0x11AE54F 调用 0x11AC9A0，0x11AE556 做减法，0x11AE565 和 0x11AE568 传入上限与余量，0x11AE56F 调用 0x5A04E70。0x11AE617 的 FF9010020000 给 [RDI+R13+0x128] 赋文本，ESI 是入场余量，R13 是序号×0xC8。配套 ui/channel/legionslotcell.xui 中 weeklyCountValueTxt 为动态文本。",
+      "related_opcodes": [
+        "N2262"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1027c97e80aa5e7bd46554e9d097be67a35d8975bee3db7b48e7d61e18a6813a，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.6 x64。PVF 2026.12.18-live.3。仅静态检查，未观察客户端行为。"
+    },
+    {
+      "rva": "0x11aedf0",
+      "name": "RenderLegionSelectorDetails",
+      "class_or_module": "Legion",
+      "summary_cn": "右边选中军团的详情下方同样显示剩余入场次数。奖励图标没有在该计数行传入每阶段领奖数。",
+      "key_offsets": "0x11AF005 取上限，0x11AF00D 从 [RSI+0x4A8] 取选中序号，0x11AF016 调用 0x11AC9A0，0x11AF01D 做减法，0x11AF02C、0x11AF02F 设置两个数值，0x11AF037 格式化。0x11AF074 的 FF9010020000 给 [RSI+0x490] 赋文本，EDI 是入场余量。按 0x11AF221、0x11AF22D 的着色顺序和 legionslot.xui，推断 +0x480 和 +0x490 分别为 playCount 和 playCountValue，待实机验收。",
+      "related_opcodes": [
+        "N2262"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1027c97e80aa5e7bd46554e9d097be67a35d8975bee3db7b48e7d61e18a6813a，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.6 x64。PVF 2026.12.18-live.3。仅静态检查，未观察客户端行为。"
+    },
+    {
+      "rva": "0x11b0300",
+      "name": "ShowCurrentLegionRewardHint",
+      "class_or_module": "Legion",
+      "summary_cn": "现有详情提示从军团管理器查询当前对象，随后调用奖励说明。未发现选择页军团卡片直接使用此提示。",
+      "key_offsets": "0x11B0351 调用 0x18427F0，0x11B0379 调用虚表 +0x2A8。三份对应虚表项为 0x11D69A0、0xE2D740、0xABBDC0，最后一项再调 0xABB8C0。",
+      "related_opcodes": [
+        "N2262"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1027c97e80aa5e7bd46554e9d097be67a35d8975bee3db7b48e7d61e18a6813a，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.6 x64。PVF 2026.12.18-live.3。仅静态检查，未观察客户端行为。"
+    }
+  ]
+}

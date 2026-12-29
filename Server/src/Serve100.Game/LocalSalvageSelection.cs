@@ -10,6 +10,9 @@ public sealed record LocalSalvageSelection(Guid Operation, LocalCommerceOwnerSco
     public static bool Eligible(LocalCharacter character, LocalItemAsset item,int? rarity=null)
         => ProtectionReason(character,item,rarity) is null;
 
+    public static string? ProtectionReason(LocalCharacter character, LocalItemAsset item, LocalAssetsSnapshot assets)
+        => LocalItemQuickSlots.OpenInventory(item,assets) ? ProtectionReason(character,item) : "背包格未开放";
+
     // Old gifts retain restriction flags rather than the box ID. Only the isolated flag
     // can be relaxed, with a verified 110 epic recipe. Never change the stored item.
     private static bool LegacyGiftEpic(LocalItemAsset item,int? rarity) =>
@@ -70,7 +73,7 @@ public sealed record LocalSalvageSelection(Guid Operation, LocalCommerceOwnerSco
         var items=LocalItemRules.All(before).Where(x=>x.Location==0).ToDictionary(x=>x.Slot);
         for(int i=0;i<Instances.Length;i++)
             if(!items.TryGetValue(request.Slots[i],out var item) || item.InstanceId!=Instances[i]
-                || !Eligible(character,item,item.Attributes.DisjointRestricted?catalog.InspectSalvage(item.Template.TemplateId)?.Rarity:null))
+                || !LocalItemQuickSlots.OpenInventory(item,before) || !Eligible(character,item,item.Attributes.DisjointRestricted?catalog.InspectSalvage(item.Template.TemplateId)?.Rarity:null))
                 return false;
         return true;
     }

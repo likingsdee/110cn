@@ -14,8 +14,10 @@ internal static class Client110BattlePassAndAttendanceTests
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
         yield return ("110CN BattlePass permanent N108, Repeat arg=3, N1851 claimableCount/weeklyCap, ClaimAll, C1772 community and C507(243)", BattlePass110FullRulesAndWire);
+        yield return ("110CN raid repeats keep per-member reward limits and unresolved attempt protection", RepeatRaidEntry);
         yield return ("110CN server weekly quotas, permanent diamond and daily CERA", WeeklyAndOnlineBenefits);
         yield return ("110CN Daily Attendance 2370 (N1198/C1288), HoneyTime 313 (N1294/C680 45B/7B), Weekly 2208 (N1084/C1107/C681 45B/47B) and EventCenter (C2153/N2451)", AttendanceAndEventCenterRulesAndWire);
+        yield return ("110CN online time publishes only on commit, preserves rejected intervals and splits the 06:00 reset", OnlineTimeCommit);
         yield return ("110CN Daily Attendance 2370 auto-send on town entry, Sunday double attend, N108 MMDD double days and N1198 highlight fields", DailyAttendance2370AutoSendAndSundayDouble);
         yield return ("110CN C507(149) AccountCargoUpgrade voucher and C507(308) FatigueMileage + N2171 4B rules and wire", ActivityRewardsAction149And308RulesAndWire);
         yield return ("110CN real Script.pvf probe for BattlePass 50-level weekly caps and 2370/313/2208 .evt catalogs", RealPvfProbe);
@@ -148,6 +150,29 @@ internal static class Client110BattlePassAndAttendanceTests
         return Task.CompletedTask;
     }
 
+    private static Task RepeatRaidEntry()
+    {
+        var policy = new LocalRaidRewardResetPolicy("test", "source", 1, 2, 6, DayOfWeek.Thursday, true, false);
+        LocalRaidRewardResetPolicy Admit(int day, int week, bool accountFull = false, bool repeat = true)
+            => LocalRaidRewardRules.AdmissionPolicy(policy, repeat, accountFull, day, week, 0, 0);
+        Check.True(!Admit(0, 1).EntryOnly && !LocalRaidRewardRules.Freeze(policy).Contains("EntryOnly"));
+        Check.True(Admit(1, 1).EntryOnly && Admit(0, 2).EntryOnly && Admit(0, 0, true).EntryOnly);
+        Check.Throws<InvalidDataException>(() => Admit(0, 2, repeat: false));
+        Check.Throws<InvalidDataException>(() => LocalRaidRewardRules.AdmissionPolicy(policy, true, false, 0, 0, 1, 0));
+        var saved = System.Text.Json.JsonSerializer.Deserialize<LocalRaidRewardResetPolicy>(LocalRaidRewardRules.Freeze(Admit(0, 2)))!;
+        Check.True(saved.EntryOnly && saved with { EntryOnly = false } == policy);
+
+        var helper = new LocalRaidRewardMemberResult(new("helper", 1, 1, 110, 0), 1, 0, true, new([], new(), []))
+            { DailyRewardAlreadyEarned = saved.EntryOnly };
+        var fresh = helper with { Member = new("fresh", 2, 1, 110, 0), DailyRewardAlreadyEarned = Admit(0, 0).EntryOnly };
+        var raid = Guid.NewGuid();
+        var completion = new LocalRaidRewardCompletion(raid, 1, 1, 1, 1, 1, "source", "receipt", "counter", "entropy",
+            DateTimeOffset.UnixEpoch, [helper, fresh], "phase");
+        Check.True(!LocalRaidRewardRules.HasPending(new(raid, "helper", 1, [completion], ImmutableHashSet<byte>.Empty)));
+        Check.True(LocalRaidRewardRules.HasPending(new(raid, "fresh", 2, [completion], ImmutableHashSet<byte>.Empty)));
+        return Task.CompletedTask;
+    }
+
     private static Task WeeklyAndOnlineBenefits()
     {
         var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.FromHours(8));
@@ -185,22 +210,10 @@ internal static class Client110BattlePassAndAttendanceTests
                      Client110WeeklyContent.DuskyIsland, Client110WeeklyContent.PreBakal, Client110WeeklyContent.Bakal })
         {
             var working = assets;
-            bool raid = content is Client110WeeklyContent.PreBakal or Client110WeeklyContent.Bakal;
-            int maximum = raid ? 4 : 6;
-            var attempt = Guid.NewGuid();
-            for (int n = 0; n < maximum; n++)
-            {
-                string request = $"bakal:entry:{attempt:N}:{working.CharacterId}";
-                var receipt = Client110WeeklyLimits.PlanEntry(working, content, week, n == 0 ? request : "test")!;
-                working = LocalReceiptChanges.Add(working, receipt);
-            }
-            Check.True(Client110WeeklyLimits.PlanEntry(working, content, week, "next") is null);
-            Check.Equal((ushort)maximum, Client110WeeklyLimits.Entries(working, content, week).Used);
-            Check.Equal((ushort)0, Client110WeeklyLimits.Entries(working, content, Client110WeeklyLimits.Week(now.AddDays(7))).Used);
+            // Existing entry receipts remain readable for legacy flip accounting, not admission.
             if (content == Client110WeeklyContent.Bakal)
             {
-                working = LocalReceiptChanges.Add(working, new($"direct-reward:bakal:rollback-ticket:{attempt:N}:{working.CharacterId}", "{}", "{}"));
-                Check.Equal((ushort)3, Client110WeeklyLimits.Entries(working, content, week).Used);
+                working = LocalReceiptChanges.Add(working, new($"weekly-entry:{(byte)content}:{week}:0", "{}", "{}"));
                 var oldKey = $"bakal-raid:15:{now.ToUnixTimeSeconds()}:flip:{working.CharacterId}";
                 var oldAssets = LocalReceiptChanges.Add(working, new("direct-reward:" + oldKey, "{}", "{}"));
                 var mail = LocalMailboxState.Empty;
@@ -236,10 +249,11 @@ internal static class Client110BattlePassAndAttendanceTests
         foreach (var activity in new[] { open, raidContent })
         {
             Check.True(Client110WeeklyLimits.Rewards(mixed, activity, week, 0).NextKey is null);
-            for (int i = 0; i < 4; i++)
-                mixed = LocalReceiptChanges.Add(mixed, Client110WeeklyLimits.PlanEntry(mixed, activity, week, "test")!);
-            Check.True(Client110WeeklyLimits.PlanEntry(mixed, activity, week, "test") is null);
         }
+        foreach (ushort used in new ushort[] { 0, 1, 2 })
+            Check.True(LocalServerNoticePackets.Announcement(Client110WeeklyLimits.BakalSummary(used)).Length > 0);
+        Check.True(Client110WeeklyLimits.BakalSummary(2).Contains("0/2", StringComparison.Ordinal));
+        Check.True(Client110WeeklyLimits.BakalSummary(1).Contains("不限入场次数", StringComparison.Ordinal));
         Check.Equal((ushort)0, Client110WeeklyLimits.Rewards(mixed, open, Client110WeeklyLimits.Week(now.AddDays(7)), 0).Used);
         var gae = Client110AdvancedDungeonWeeklyState.Empty;
         var gaeWeek = Client110AdvancedDungeonWeeklyRules.CurrentWeek(now);
@@ -387,6 +401,31 @@ internal static class Client110BattlePassAndAttendanceTests
         Check.True((pWeekBonus.Next.Weekly2208.TotalClaimedMask & (1u << 2)) != 0, "2-week total reward bitmap must use bit 2");
         Check.True(LocalItemRules.All(pWeekBonus.Assets).Any(i => i.Template.TemplateId == 490031248u));
 
+        var weeklyState = pWeekBonus.Next;
+        var weeklyAssets = Materialize(pWeekBonus.Assets);
+        for (int week = 2; week <= 6; week++)
+        {
+            var date = now.AddDays((week - 1) * 7);
+            for (int clear = 0; clear < 4; clear++)
+                weeklyState = Client110AttendanceEventsRules.Plan(account, weeklyAssets, weeklyState,
+                    new(30, Client110AttendanceOperation.Weekly2208DungeonClear), catalog, null, templates, date).Next;
+            var normal = Client110AttendanceEventsRules.Plan(account, weeklyAssets, weeklyState,
+                new(31, Client110AttendanceOperation.Weekly2208Attend), catalog, null, templates, date);
+            weeklyState = normal.Next;
+            weeklyAssets = Materialize(normal.Assets);
+            Check.Equal(week + 1, weeklyState.Weekly2208.TotalAttendedWeeks);
+            Check.Equal(week + 1, weeklyState.Weekly2208.AttendedWeekIndices.Distinct().Count());
+        }
+        Check.Equal(254u, weeklyState.Weekly2208.WeeklyClaimedMask);
+        var oldMarks = weeklyState with
+        {
+            Weekly2208 = weeklyState.Weekly2208 with { WeeklyClaimedMask = 126, AttendedWeekIndices = [1, 2, 3, 4, 5, 6] }
+        };
+        var repaired = Client110AttendanceEventsRules.NormalizeForTime(oldMarks, catalog, null, now.AddDays(35));
+        Check.Equal(254u, repaired.Weekly2208.WeeklyClaimedMask);
+        Check.Equal(7, repaired.Weekly2208.TotalAttendedWeeks);
+        Check.Equal(weeklyState.Weekly2208.TotalClaimedMask, repaired.Weekly2208.TotalClaimedMask);
+
         var pSpecial = Client110AttendanceEventsRules.Plan(
             account, Materialize(pWeekBonus.Assets), pWeekBonus.Next,
             new Client110AttendanceEventsCommand(22, Client110AttendanceOperation.Weekly2208ClaimSpecial),
@@ -418,6 +457,81 @@ internal static class Client110BattlePassAndAttendanceTests
         Check.True(ecPlan.Next.EventCenter.DismissedRedDots.Contains(2370u));
 
         return Task.CompletedTask;
+    }
+
+    private sealed class AttendanceStore : IClient110AttendanceEventsStore
+    {
+        public Client110AttendanceEventsState? Current;
+        public Task<Client110AttendanceEventsState?> ReadClient110AttendanceEventsAsync(LocalAccountSnapshot account, CancellationToken token)
+            => Task.FromResult(Current);
+        public ValueTask<IPreparedLocalAssetsWrite> PrepareClient110AttendanceEventsAsync(LocalAccountSnapshot account,
+            LocalAssetsSnapshot before, Client110AttendanceEventsPlan plan, CancellationToken token)
+            => ValueTask.FromResult<IPreparedLocalAssetsWrite>(new Write(this, account, before, plan.Next));
+
+        private sealed class Write(AttendanceStore store, LocalAccountSnapshot account,
+            LocalAssetsSnapshot assets, Client110AttendanceEventsState next) : IPreparedLocalAssetsWrite
+        {
+            public LocalAccountSnapshot ProposedAccount => account;
+            public LocalAssetsSnapshot ProposedAssets => assets;
+            public void Commit() => store.Current = next;
+            public void Dispose() { }
+        }
+    }
+
+    private static async Task OnlineTimeCommit()
+    {
+        var start = new DateTimeOffset(2026, 12, 7, 5, 40, 0, TimeSpan.FromHours(8));
+        var now = start;
+        var (account, before, templates) = BuildSampleActor(now);
+        var catalog = Client110AttendanceEventCatalogData.Empty with
+        {
+            HoneyTime313 = new([new(900, new(490033728, 1))], [])
+        };
+        var store = new AttendanceStore();
+        var assets = new Client110BakalRaidTests.InMemoryBakalMailStore();
+        assets.Seed(account, before);
+        var executor = new Client110AttendanceEventsExecutor(assets, store, catalog, null, templates, new FoundationExecutor(), () => now);
+        var states = ImmutableDictionary<Type, IModuleState>.Empty.Add(typeof(LocalAccountSnapshot), account)
+            .Add(typeof(LocalAssetsSnapshot), before);
+        async Task<Client110AttendanceEventsOutcome> Execute(int second, bool claim = false, bool abandon = false)
+        {
+            now = start.AddSeconds(second);
+            var request = new Client110AttendanceEventsCommand(1, claim
+                ? Client110AttendanceOperation.HoneyTime313Claim : Client110AttendanceOperation.HoneyTime313Sync, 1, 0);
+            var effect = await executor.ExecuteAsync(request, new(account.OwnerGuid, new(true, 0, null, states)), default);
+            using var write = effect.Prepared;
+            var outcome = (Client110AttendanceEventsOutcome)(write?.Success ?? effect).Outcome!;
+            if (!abandon)
+            {
+                Check.True(write?.Commit() is null);
+                foreach (var state in outcome.StateChanges)
+                    states = states.SetItem(state.GetType(), state);
+            }
+            return outcome;
+        }
+
+        Check.True((await Execute(0)).Accepted);
+        Check.True(!(await Execute(899, claim: true)).Accepted);
+        Check.Equal(900, (await Execute(900, abandon: true)).State.HoneyTime313.DailyOnlineSeconds);
+        Check.Equal(0, store.Current!.HoneyTime313.DailyOnlineSeconds);
+        Check.Equal(900, (await Execute(900)).State.HoneyTime313.DailyOnlineSeconds);
+        Check.Equal(900, (await Execute(900)).State.HoneyTime313.DailyOnlineSeconds);
+        Check.True(!(await Execute(1260, claim: true)).Accepted);
+        var after = (await Execute(1260)).State.HoneyTime313;
+        Check.Equal(60, after.DailyOnlineSeconds);
+        Check.Equal(1, after.PeriodDays);
+        Check.Equal(0u, after.DailyClaimedMask);
+        var elapsed = states[typeof(Client110AttendanceClock)] as Client110AttendanceClock;
+        Check.Equal(0, elapsed!.Elapsed(account with { Epoch = account.Epoch + 1 }, now.AddMinutes(20)));
+        var yesterday = Client110AttendanceEventsRules.NormalizeForTime(null, catalog, null, start);
+        var weekly = Client110AttendanceEventsRules.Plan(account, before, yesterday,
+            new(2, Client110AttendanceOperation.Weekly2208DungeonClear),
+            catalog with { Weekly2208 = new(7, 4, 1, 3, [], [], null) }, null, null, now);
+        Check.Equal(1, weekly.Next.Weekly2208.DungeonClearCount);
+        Check.Equal(yesterday.HoneyTime313, weekly.Next.HoneyTime313);
+        var split = Client110AttendanceEventsRules.NormalizeForTime(weekly.Next, catalog, null, now, 1260);
+        Check.Equal(60, split.HoneyTime313.DailyOnlineSeconds);
+        Check.Equal(1, split.HoneyTime313.PeriodDays);
     }
 
     private static Task DailyAttendance2370AutoSendAndSundayDouble()
@@ -762,6 +876,7 @@ internal static class Client110BattlePassAndAttendanceTests
                 if (pid == 490714196u)
                 {
                     Check.True(pDef.PreserveStack, "490714196 must preserve stack");
+                    Check.True(pDef.Client110QuickSlotRoar, "490714196 must use its verified automatic quick-slot effect");
                     Check.Equal(1u, pPlan.Assets.Items.Single(i => i.Template.TemplateId == pid).Count);
                 }
                 else

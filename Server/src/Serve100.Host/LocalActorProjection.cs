@@ -10,6 +10,23 @@ public static class LocalActorProjection
     internal static Func<string, IReadOnlyList<ushort>, CancellationToken, Task<IReadOnlyDictionary<ushort, uint>>>? Client110RosterWeaponSkinsResolver;
     internal static Func<ILocalClient110GrowthCatalog?>? Client110GrowthCatalogResolver;
     internal static Func<ILocalPetHatchCatalog?>? Client110PetHatchCatalogResolver;
+    internal static Client110AccountFlagCatalog? Client110FlagCatalog;
+    internal static Func<LocalAccountSnapshot, LocalActiveCollectBoxView?>? Client110ActiveCollectBoxResolver;
+
+    private static bool ResolveClient110BlackDiamond(
+        RouteContext recipient,
+        SessionSnapshot subject,
+        LocalAccountSnapshot account,
+        LocalCharacterView character)
+    {
+        if (!recipient.Client110Bridge)
+            return character.BlackDiamond;
+        bool duel = LocalSkillBuilds.IsDuel(subject.Get<LocalChannelState>());
+        if (duel)
+            return false;
+        return character.BlackDiamond
+            || LocalPremiumRules.IsBlackDiamondActive(account.Premium, DateTimeOffset.UtcNow);
+    }
 
     internal static (uint PocketGold, ushort AvatarCount, ushort CreatureCount) ComputeClient110PocketCounts(
         LocalAccountSnapshot? account,
@@ -26,9 +43,7 @@ public static class LocalActorProjection
         int creatures = 0;
         foreach (var row in character.Gameplay.SpecialAssets.Items)
         {
-            if (row.Attributes.ExpiresAt is { } exp && exp > 0 && exp <= nowSec)
-                continue;
-            if (row.Template.ResourceExpiration is { } resExp && resExp > 0 && resExp <= nowSec)
+            if (LocalFixedExpirationPolicy.IsExpired(row, nowSec))
                 continue;
 
             if (row.Avatar is not null && row.Location is 1 or 3)
@@ -102,9 +117,16 @@ public static class LocalActorProjection
         {
             var bonuses=account.MarriageBonuses;
             var skinSnap=recipient.Client110Bridge?subject.Get<Client110SkinStorageSnapshot>():null;
-            uint partyFrame=skinSnap is not null&&skinSnap.CharacterId==character.Id&&skinSnap.Character.PartyFrame!=Client110SkinStorageRules.DefaultPartyFrame
+            bool hasSkin=skinSnap is not null&&skinSnap.CharacterId==character.Id;
+            uint partyFrame=hasSkin&&skinSnap!.Character.PartyFrame!=Client110SkinStorageRules.DefaultPartyFrame
                 ?skinSnap.Character.PartyFrame:character.PartyFrameId;
-            uint weaponSkin=skinSnap is not null&&skinSnap.CharacterId==character.Id&&skinSnap.Character.WeaponSkin!=0
+            uint partyRequestFrame=hasSkin&&skinSnap!.Character.PartyRequestFrame!=Client110SkinStorageRules.DefaultRequestFrame
+                ?skinSnap.Character.PartyRequestFrame:character.PartyRequestFrameId;
+            uint characterInfoBg=hasSkin&&skinSnap!.Character.CharacterInfoBg!=Client110SkinStorageRules.DefaultCharacterInfoBg
+                ?skinSnap.Character.CharacterInfoBg:character.CharacterInfoBgId;
+            uint partyListFrame=hasSkin&&skinSnap!.Character.PartyListFrame!=Client110SkinStorageRules.DefaultPartyListFrame
+                ?skinSnap.Character.PartyListFrame:character.PartyListFrameId;
+            uint weaponSkin=hasSkin&&skinSnap!.Character.WeaponSkin!=0
                 ?skinSnap.Character.WeaponSkin:character.WeaponSkinId;
             character=character with {AdventureName=account.Adventure.Name,
                 MarriageBonuses=bonuses==null?null:new(bonuses.RingLevel,bonuses.RoomScore),
@@ -112,12 +134,16 @@ public static class LocalActorProjection
                     ?ResolveClient110Fame(account,account.Selected,subject.Get<LocalAssetsSnapshot>())
                     :character.Fame,
                 PartyFrameId=partyFrame,
-                WeaponSkinId=weaponSkin};
+                PartyRequestFrameId=partyRequestFrame,
+                CharacterInfoBgId=characterInfoBg,
+                PartyListFrameId=partyListFrame,
+                WeaponSkinId=weaponSkin,
+                BlackDiamond=ResolveClient110BlackDiamond(recipient,subject,account,character)};
         }
         var decorated = Bind(recipient, LocalUniqueAvatarActionModule.Decorate(recipient,subject,
             LocalDisguiseModule.Decorate(subject, character)));
         return recipient.Client110Bridge
-            ? Client110EntryPackets.Mode0(decorated)
+            ? ProjectClient110Mode0(subject, decorated)
             : LocalEntryPackets.Mode0(decorated, recipient.NativeTownProfile140);
     }
     public static byte[] Mode1(RouteContext context,LocalCharacterView character,bool full=false,LocalAssetsSnapshot? assets=null)
@@ -128,16 +154,55 @@ public static class LocalActorProjection
         =>recipient.Client110Bridge
             ?Client110EntryPackets.Mode1(Bind(recipient,WithActorDetails(subject,owner,character)))
             :LocalEntryPackets.Mode1(Bind(recipient,WithActorDetails(subject,owner,character)),full:true);
-    internal static byte[] Client110Mode0(RouteContext recipient,SessionSnapshot subject,LocalCharacterView character)
+    internal static byte[] Client110Mode0(RouteContext recipient,SessionSnapshot subject,LocalCharacterView character,byte? channelOverride=null)
+    {
+        var decorated=DecorateClient110Actor(recipient,subject,character,includeDetails:false,owner:Guid.Empty,channelOverride);
+        return ProjectClient110Mode0(subject, decorated);
+    }
+    private static byte[] ProjectClient110Mode0(SessionSnapshot subject, LocalCharacterView actor)
+    {
+        var account = subject.Get<LocalAccountSnapshot>();
+        return account?.Selected?.Id == actor.Id
+            ? Client110EntryPackets.Mode0(actor, account.Client110GameOptions.AsSpan(),
+                Client110AccountFlagModule.ResolveView(account.Adventure, Client110FlagCatalog))
+            : Client110EntryPackets.Mode0(actor);
+    }
+    internal static byte[] Client110Mode3(RouteContext recipient,SessionSnapshot subject,Guid owner,LocalCharacterView character,byte? channelOverride=null)
+    {
+        var decorated=DecorateClient110Actor(recipient,subject,character,includeDetails:true,owner:owner,channelOverride);
+        return ProjectClient110Mode3(subject, owner, decorated);
+    }
+    private static byte[] ProjectClient110Mode3(SessionSnapshot subject, Guid owner, LocalCharacterView actor)
+    {
+        var account = subject.Get<LocalAccountSnapshot>();
+        var activeBox = account?.Selected?.Id == actor.Id && account.OwnerGuid == owner
+            ? Client110ActiveCollectBoxResolver?.Invoke(account)
+            : null;
+        return Client110EntryPackets.Mode3(actor, activeBox);
+    }
+    private static LocalCharacterView DecorateClient110Actor(
+        RouteContext recipient,
+        SessionSnapshot subject,
+        LocalCharacterView character,
+        bool includeDetails,
+        Guid owner,
+        byte? channelOverride)
     {
         var account=subject.Get<LocalAccountSnapshot>();
         if(account?.Selected?.Id==character.Id)
         {
             var bonuses=account.MarriageBonuses;
             var skinSnap=subject.Get<Client110SkinStorageSnapshot>();
-            uint partyFrame=skinSnap is not null&&skinSnap.CharacterId==character.Id&&skinSnap.Character.PartyFrame!=Client110SkinStorageRules.DefaultPartyFrame
+            bool hasSkin=skinSnap is not null&&skinSnap.CharacterId==character.Id;
+            uint partyFrame=hasSkin&&skinSnap!.Character.PartyFrame!=Client110SkinStorageRules.DefaultPartyFrame
                 ?skinSnap.Character.PartyFrame:character.PartyFrameId;
-            uint weaponSkin=skinSnap is not null&&skinSnap.CharacterId==character.Id&&skinSnap.Character.WeaponSkin!=0
+            uint partyRequestFrame=hasSkin&&skinSnap!.Character.PartyRequestFrame!=Client110SkinStorageRules.DefaultRequestFrame
+                ?skinSnap.Character.PartyRequestFrame:character.PartyRequestFrameId;
+            uint characterInfoBg=hasSkin&&skinSnap!.Character.CharacterInfoBg!=Client110SkinStorageRules.DefaultCharacterInfoBg
+                ?skinSnap.Character.CharacterInfoBg:character.CharacterInfoBgId;
+            uint partyListFrame=hasSkin&&skinSnap!.Character.PartyListFrame!=Client110SkinStorageRules.DefaultPartyListFrame
+                ?skinSnap.Character.PartyListFrame:character.PartyListFrameId;
+            uint weaponSkin=hasSkin&&skinSnap!.Character.WeaponSkin!=0
                 ?skinSnap.Character.WeaponSkin:character.WeaponSkinId;
             character=character with
             {
@@ -147,16 +212,20 @@ public static class LocalActorProjection
                     ?ResolveClient110Fame(account,account.Selected,subject.Get<LocalAssetsSnapshot>())
                     :character.Fame,
                 PartyFrameId=partyFrame,
-                WeaponSkinId=weaponSkin
+                PartyRequestFrameId=partyRequestFrame,
+                CharacterInfoBgId=characterInfoBg,
+                PartyListFrameId=partyListFrame,
+                WeaponSkinId=weaponSkin,
+                BlackDiamond=ResolveClient110BlackDiamond(recipient,subject,account,character)
             };
         }
-        byte channel=recipient.ChannelId is >=0 and <=byte.MaxValue?(byte)recipient.ChannelId:(byte)0;
-        var decorated=LocalUniqueAvatarActionModule.Decorate(recipient,subject,LocalDisguiseModule.Decorate(subject,character)) with
+        var baseView=includeDetails?WithActorDetails(subject,owner,character):character;
+        byte channel=channelOverride??(recipient.ChannelId is >=0 and <=byte.MaxValue?(byte)recipient.ChannelId:(byte)0);
+        return LocalUniqueAvatarActionModule.Decorate(recipient,subject,LocalDisguiseModule.Decorate(subject,baseView)) with
         {
             ServerGroup=(byte)Client110ChannelDirectoryPackets.DefaultServerGroup,
             Channel=channel
         };
-        return Client110EntryPackets.Mode0(decorated);
     }
     internal static byte[] Client110PeerMode1(RouteContext recipient,SessionSnapshot subject,Guid owner,LocalCharacterView character)
     {
@@ -169,12 +238,10 @@ public static class LocalActorProjection
         return Client110EntryPackets.Mode1(decorated);
     }
     public static byte[] Mode3(RouteContext context,LocalCharacterView character)
-        =>context.Client110Bridge
-            ?Client110EntryPackets.Mode3(Bind(context,WithActorDetails(context,character)))
-            :LocalEntryPackets.Mode3(Bind(context,WithActorDetails(context,character)));
+        =>Mode3(context,context.Session.Snapshot,context.Session.Id,character);
     public static byte[] Mode3(RouteContext recipient,SessionSnapshot subject,Guid owner,LocalCharacterView character)
         =>recipient.Client110Bridge
-            ?Client110EntryPackets.Mode3(Bind(recipient,WithActorDetails(subject,owner,character)))
+            ?ProjectClient110Mode3(subject,owner,Bind(recipient,WithActorDetails(subject,owner,character)))
             :LocalEntryPackets.Mode3(Bind(recipient,WithActorDetails(subject,owner,character)));
     private static LocalCharacterView WithActorDetails(RouteContext context,LocalCharacterView character,LocalAssetsSnapshot? assets=null)
         =>WithActorDetails(context.Session.Snapshot,context.Session.Id,character,assets);
@@ -198,10 +265,16 @@ public static class LocalActorProjection
             DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         character=character with
         {
+            AttackTypes=LocalSkillBuilds.IsDuel(snapshot.Get<LocalChannelState>()) && account.Selected.Gameplay.DuelSkills is {} duel
+                ?Client110SkillsMailPackets.AttackTypes(duel.CommandLocks.GetValueOrDefault().AsSpan())
+                :character.AttackTypes,
             EquipmentSpecificity=ResolveClient110EquipmentSpecificity(account.Selected,currentAssets),
             PocketGold=pocketGold,
             PocketAvatarCount=pocketAvatars,
-            PocketCreatureCount=pocketCreatures
+            PocketCreatureCount=pocketCreatures,
+            CrystalContractSelection=LocalPremiumRules.Remaining(account.Premium,LocalPremiumRules.Crystal,DateTimeOffset.UtcNow)>0
+                ?account.Selected.Gameplay.CrystalContractSelection
+                :byte.MaxValue
         };
         return currentAssets is not null
             ?LocalWeiyangProjection.Decorate(character,currentAssets):character;

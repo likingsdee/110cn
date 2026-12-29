@@ -1,0 +1,44 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x149550",
+      "name": "integer_vector_grow_insert",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "四字节元素序列扩容。RCX 为序列，RDX 为插入位置，R8 指向输入元素。以插入位置减原首指针并算术右移 2 得偏移，按新首指针和偏移确定写入地址。比较旧尾位置，分支复制原元素，最后经 0x1544a0 更新指针。",
+      "related_opcodes": [],
+      "key_offsets": "0x14956d 4d8be8 0x149570 4c8bf2 0x149573 488bf9 0x149576 488b5108 0x14957a 4d8bfe 0x14957d 4c2bfa 0x149580 49c1ff02 0x149584 488b4110 0x149588 482bc2 0x14958b 48c1f802 0x1495a2 4c8d6001 0x1495d8 e873bf0000 0x1495e8 4e8d3cb8 0x1495ec 418b4d00 0x1495f0 41890f 0x1495fe 4d3bf0 0x149601 750a 0x149606 e87502e006 0x149613 e86802e006 0x149626 e85502e006 0x149638 e863ae0000 0x14964f c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1544a0",
+      "name": "integer_vector_update_storage",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "四字节元素序列的存储更新。对旧首指针是否为空分支。以传入的新首指针、元素数、容量分别写回 +8、+0x10、+0x18。空序列首次插入一个值且容量为 1 时，后两项均为新首指针加 4。",
+      "related_opcodes": [],
+      "key_offsets": "0x1544b4 488bd9 0x1544b7 498bf1 0x1544ba 488b4908 0x1544be 498be8 0x1544c1 488bfa 0x1544c4 4885c9 0x1544c7 7431 0x1544f5 e846a98f05 0x1544fa 488d04af 0x1544fe 48897b08 0x154507 48894310 0x15450b 488d04b7 0x154514 48894318 0x154522 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x155550",
+      "name": "integer_vector_allocate_storage",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "0x149550 请求分配元素存储，按元素个数乘 4 算字节数。核对了单个元素路径，分配接口返回的寄存器状态不代表调用方的原始参数。",
+      "related_opcodes": [],
+      "key_offsets": "0x15555e 483bd0 0x155561 7750 0x155563 488d0c9500000000 0x15556b 4881f900100000 0x155572 722a 0x1555a7 e914e58a05",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_insert_argument",
+      "title": "太古化身普通输入的空序列插入位置",
+      "domain": "skill",
+      "sequence_summary": "原生输入通过施放检查后将序列清零，调用 0x5a03ac0 分配代理。0x168460c 重新读取序列尾，空序列的尾和容量尾均为零。0x1684627 调用 0x149550 时 RCX 为序列地址，RDX 为刚读取的尾指针，R8 指向整数零。首次插入经 0x1544a0 写回存储边界，后续可请求 182。",
+      "pitfalls": "RDX 在分配调用后没有保值保证。只检查输入元素的值或直接模拟序列追加，会漏掉插入位置不正确的问题。离线回放使用替代分配和零长度复制，只检查分配槽内写入与调用参数，不能确定测试机实际崩溃地址。",
+      "related_opcodes": [],
+      "related_rvas": ["0x16844d0","0x149550","0x155550","0x1544a0","0x40645c0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

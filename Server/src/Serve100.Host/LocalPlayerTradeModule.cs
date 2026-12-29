@@ -57,7 +57,7 @@ public sealed partial class LocalPlayerTradeModule(ILocalSocialTransferStore sto
                         ||LocalInformNoticeModule.Opcodes.Contains(packet.Opcode)
                         ||context.Client110Bridge&&(Client110BridgeModule.ObservedNoReplyOpcodes.Contains(packet.Opcode)
                             ||packet.Opcode==Client110PreferencePackets.UiLayoutSaveOpcode
-                            ||packet.Opcode is 140 or 415 or 666 or 798 or 1438 or 1526 or 1527 or 1528 or 1529 or 1531 or 1676 or 1786 or 1841 or 1842 or 1907 or 2078 or Client110PartyPackets.ConnectReportOpcode);
+                            ||packet.Opcode is 140 or 415 or 666 or 798 or 1438 or 1526 or 1527 or 1528 or 1529 or 1531 or 1676 or 1786 or 1841 or 1842 or 1907 or 2078 or Client110PartyPackets.ConnectReportOpcode or Client110PartyPackets.ExpandingPartyUserInfoOpcode);
                     if(!background||module.LivePeer(context,active) is null)
                         await module.CancelAsync(context,active.TradeId,token);
                 }
@@ -252,7 +252,7 @@ public sealed partial class LocalPlayerTradeModule(ILocalSocialTransferStore sto
             Require(request.Count>0,"Player trade quantity is empty");
             var source=LocalItemRules.All(assets).SingleOrDefault(r=>r.Location==request.SourceList&&r.Slot==request.SourceSlot);
             Require(source is not null&&source.Template.TemplateId==request.SourceInstance,"Player trade source item changed");
-            if(LocalPlayerTradeRules.OfferRejection(source!,count,policy,Now) is {} reason)throw new Rejected(reason,showNotice:true);
+            if(LocalPlayerTradeRules.OfferRejection(assets,source!,count,policy,Now) is {} reason)throw new Rejected(reason,showNotice:true);
             var repeated=trade.Offers.SingleOrDefault(o=>o.Source.InstanceId==source!.InstanceId);
             // Native C19 sends slot 0 for automatic item placement. Gold uses the separate source-slot-0 branch above.
             if(destination is 0 or ushort.MaxValue)

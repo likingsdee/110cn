@@ -58,9 +58,11 @@ public sealed class LocalDeathLifecycle(IConnectionLifecycle inner,ILocalOculusC
     private async Task Run(RouteContext context,CancellationToken token)
     {
         var projectionGate=LocalSessionProjectionGate.For(context.Session);
+        Client110VillageElevator? village=null;
         var opened=_time.GetUtcNow();
         long fatigueDay=LocalProgressionRules.DayKey(opened);
         long nextTraceCheck=context.Client110Bridge?NextTraceReset(opened):long.MaxValue;
+        long nextItemLockExpireCheck=0;
         static long NextTraceReset(DateTimeOffset now)=>LocalCashPurchaseLimits.Resolve(
             LocalCashPurchasePeriod.Weekly,now,null,LocalValorTraceTrade.WeeklyResetDay).Reset;
         using var timer=new PeriodicTimer(TimeSpan.FromMilliseconds(250));
@@ -69,16 +71,31 @@ public sealed class LocalDeathLifecycle(IConnectionLifecycle inner,ILocalOculusC
             while(await timer.WaitForNextTickAsync(token))
             {
                 var now=_time.GetUtcNow();
+                long nowUnix=now.ToUnixTimeSeconds();
                 long currentDay=LocalProgressionRules.DayKey(now);
-                if(now.ToUnixTimeSeconds()>=nextTraceCheck)
+                if(nowUnix>=nextTraceCheck)
                 {
                     await projectionGate.WaitAsync(token);
                     try
                     {
                         bool refreshed=await Client110AssetsSkillsModule.RefreshValorTracesAsync(context,0,now,commerce?.ValorTraceTrade,token);
-                        nextTraceCheck=refreshed?NextTraceReset(now):now.ToUnixTimeSeconds()+5;
+                        nextTraceCheck=refreshed?NextTraceReset(now):nowUnix+5;
                     }
                     finally{projectionGate.Release();}
+                }
+                if(context.Client110Bridge&&nowUnix>=nextItemLockExpireCheck)
+                {
+                    var lockSnap=context.Session.Snapshot;
+                    if(LocalItemLockRules.HasExpiredUnlock(lockSnap.Get<LocalAccountSnapshot>(),lockSnap.Get<LocalAssetsSnapshot>(),nowUnix))
+                    {
+                        await projectionGate.WaitAsync(token);
+                        try
+                        {
+                            bool settled=await Client110AssetsSkillsModule.SettleExpiredItemLocksAsync(context,0,now,token);
+                            nextItemLockExpireCheck=settled?0:nowUnix+2;
+                        }
+                        finally{projectionGate.Release();}
+                    }
                 }
                 if(!context.Client110Bridge&&currentDay>fatigueDay)
                 {
@@ -100,6 +117,22 @@ public sealed class LocalDeathLifecycle(IConnectionLifecycle inner,ILocalOculusC
                 if(!context.Client110Bridge&&evildomChallenge is not null&&await evildomChallenge.TickAsync(context,token))continue;
                 if(raids is not null)await raids.TickAsync(context,token);
                 var snapshot=context.Session.Snapshot;
+                if(context.Client110Bridge&&snapshot.Get<LocalDungeonState>() is
+                    {Phase:LocalDungeonPhase.Ready,Scene.MapId:16408,VillageElevator:{} elevator} villageRun)
+                {
+                    if(village?.RunId!=villageRun.RunId)village=new(villageRun.RunId);
+                    if(village.Due(elevator,_time.GetUtcNow()))
+                    {
+                        await projectionGate.WaitAsync(token);
+                        try
+                        {
+                            snapshot=context.Session.Snapshot;
+                            if(snapshot.Get<LocalDungeonState>() is {} current)
+                                await village.ProjectAsync(context,current,_time.GetUtcNow(),token);
+                        }
+                        finally{projectionGate.Release();}
+                    }
+                }
                 var luckClock=snapshot.Get<LocalDungeonLuckClock>();
                 var account=snapshot.Get<LocalAccountSnapshot>();
                 if(guildDungeons is not null&&snapshot.Get<LocalDungeonState>() is {} guildRun&&(guildRun.GuildParty?.Matches(guildRun)==true||LocalOperationHopeAdmission.IsSharedCombatRun(guildRun)))

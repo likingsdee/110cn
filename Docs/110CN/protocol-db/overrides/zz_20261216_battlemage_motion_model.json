@@ -1,0 +1,54 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x2a3d4f0",
+      "name": "mage_flash_smash_motion",
+      "class_or_module": "女法师 / 闪击碎霸",
+      "summary_cn": "117 的 +0x168。+0x260 中的角色引用非空且 0x4f69b00 返回 1 时，以 369 调 +0x3c0 取动作，否则取 63。引用有效时可调用 0x4071520。后续还有以 0x4f69230 判断的分支，不能用这两项动作选择推出施放中允许 397。",
+      "related_opcodes": [],
+      "key_offsets": "0x2a3d53f ff9068030000 0x2a3d54e 498b8c2460020000 0x2a3d55c 4885c9 0x2a3d55f 7459 0x2a3d561 e89ac55202 0x2a3d566 3c01 0x2a3d568 7550 0x2a3d56e 41b871010000 0x2a3d57b ff90c0030000 0x2a3d5be 41b83f000000 0x2a3d5cb ff90c0030000 0x2a3d638 48837c247000 0x2a3d63e 0f844a040000 0x2a3d673 e8a83e6301 0x2a3d6ae e87dbb5202 0x2a3d72d e8cec35202 0x2a3d734 0f85d1000000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f69a70",
+      "name": "mage_check_actor_effect_12c90",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "接收者 +0x12c90 不为空时查询该对象的虚表 +0x178，返回值按非零转为真。117 自身输入和 321 输入有该判断，不能把它等同于 0x4f69b00 对 (182,397) 的形态查询。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f69a74 488b89902c0100 0x4f69a7b 4885c9 0x4f69a7e 7414 0x4f69a83 ff9078010000 0x4f69a89 84c0 0x4f69a8b 7407 0x4f69a8d b001 0x4f69a94 32c0 0x2a3cae9 e882cf5202 0x2a3caf0 0f85da000000 0x23cafc7 e8a4eab902 0x23cafce 0f85b4020000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f69230",
+      "name": "mage_check_pair_83_247",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "以 (83,247) 调 0x4858360，要求结果存在且 0x406cbb0 返回正数才尾跳 0x35b7510。117 选动作之后的一处判断用到它，与 (182,397) 查询分开。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f69236 ba53000000 0x4f6923b 41b8f7000000 0x4f69241 e81af18eff 0x4f69249 4885c0 0x4f69251 e85a3910ff 0x4f69256 85c0 0x4f69262 e9a9e264fe 0x2a3d6ae e87dbb5202 0x2a3d6e0 baf7000000 0x2a3d6f4 ba0b000000 0x2a3d6f9 e88229fe01",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_skill_common_type_tables",
+      "title": "太古化身、炫纹簇、闪击碎霸的类型关系",
+      "domain": "skill",
+      "sequence_summary": "0x4062440 装设主表 0x84d4830。397、321、117 构造后主表依次为 0x78fb558、0x7c5b448、0x7e83e90。四组主表及次表前的 RTTI 定位器均对应本组同一类型，对象内偏移分别为 0、0x18、0x20、0x30。三个派生类型描述符依次为 0xb0cb180、0xb0defe8、0xb0e6e70，各自后续八项层次记录与 0xb05dc98 的层次一致。",
+      "pitfalls": "依据构造指令、类型描述符和表项交叉定位。类型地址不是可编译的类声明。+0x260 在 117 与 397 对象上用途不同。各函数名为本地语义标注，未获得原始 C++ 类名。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4062440","0x1682050","0x23cac70","0x2a3c980"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    },
+    {
+      "flow_id": "client110_mage_twinkle_motion_conditions",
+      "title": "闪击碎霸自身施放与按形态选动作",
+      "domain": "skill",
+      "sequence_summary": "117 通过构造时的类型查询保存 +0x260。自身输入先查该关联的 0x4f69a70，再按自身 +0x258 标志决定是否进入状态检查。输入结果为 -1 时退出，0x40740d0 非零时有清标志并请求 105 的路径。397 自身输入对最终结果比较 1。117 的动作选择另查 0x4f69b00。资源表保留空项后，63 对应 nnNewSwing_Body，369 对应 Precencia/TwinkleSmash。",
+      "pitfalls": "117 已有形态动作不意味着可以在 117 期间启动变身。397 的解除参数还需第二个有符号整数，0x1686376 比较是否大于零并写 +0x2f2。321 的首项为 1 时只清 +0x2b0 的低字节，不能与首项为 0 时的两字节写合并。",
+      "related_opcodes": [],
+      "related_rvas": ["0x2a3c980","0x2a3cad0","0x4f69a70","0x2a3d4f0","0x4f69b00","0x4f69230","0x16844d0","0x1686260","0x23cd1c0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

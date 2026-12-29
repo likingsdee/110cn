@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
@@ -19,7 +20,10 @@ public sealed class TcpServer : IAsyncDisposable
     private readonly IConnectionLifecycle? _lifecycle;
     private readonly LocalAradConquestService? _aradConquest;
     private readonly CloudTunnelAdmission? _cloudAdmission;
+#if !CLIENT110_ONLY
     private readonly CloudDirectAdmission? _cloudDirectAdmission;
+#endif
+    private LocalAdventureDirectory? AdventureDirectory {get;}
     private readonly Client110DirectAdmission? _client110DirectAdmission;
     private readonly bool _ownsPlayers;
     public LocalPlayerConnections Players {get;}
@@ -27,13 +31,17 @@ public sealed class TcpServer : IAsyncDisposable
     private readonly LocalExpertJobShopProjection? _expertShops;
     private readonly LocalPartyModule? _parties;
     private readonly LocalPartyDungeonHost? _partyDungeons;
+#if !CLIENT110_ONLY
     private readonly LocalEvildomWarHost? _evildomWar;
     private readonly LocalEvildomChallengeHost? _evildomChallenge;
+#endif
     private readonly LocalPartyUdpIdentifyServer? _udpIdentify;
     private readonly LocalPartyRelaySourceDirectory _relaySources=new();
     private readonly LocalPartyUdpRelay? _udpRelay;
     private readonly LocalPartyPeerRoutes? _peerRoutes;
     private readonly LocalPartyTcpRelayServer? _tcpRelay;
+    internal long PartyTcpDroppedWrites => _tcpRelay?.DroppedWrites ?? 0;
+    internal long PartyUdpSendErrors => _udpRelay?.SendErrors ?? 0;
     private readonly LocalPartyWorld? _partyWorld;
     private readonly Client110BakalRaidModule.Client110BakalRaidCoordinator? _bakalRaid;
     private readonly TimeProvider _clock;
@@ -41,6 +49,13 @@ public sealed class TcpServer : IAsyncDisposable
     private readonly string _runId;
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<string,Connection> _connections = new();
+    internal bool HasActiveDungeon()
+    {
+        // Enumerate without copying the connection list or constructing route contexts.
+        foreach (var pair in _connections)
+            if (pair.Value.ProtectsDungeon) return true;
+        return false;
+    }
     internal IReadOnlyList<RouteContext> OnlineGameContexts()=>_connections.Values
         .Where(connection=>connection.IsOnlineGame).Select(connection=>connection.Context()).ToArray();
     internal RouteContext? FindOnlineGameContext(Guid sessionId)
@@ -140,14 +155,16 @@ public sealed class TcpServer : IAsyncDisposable
     public bool NativeChannelInformation { get; }
     public bool NativeTownProfile140 {get;}
     private ILocalSkillCatalog? SkillCatalog {get;}
-    private LocalAdventureDirectory? AdventureDirectory {get;}
     public ILocalPetNameCatalog? PetNames { get; }
     private readonly ILocalUniqueAvatarActionCatalog? _client110AvatarActions;
     public TcpServer(ServerOptions options, RouteRegistry routes, IDiagnosticSink diagnostics, ILogger log,
         Func<GameSession>? sessionFactory = null, IConnectionLifecycle? lifecycle = null, string? runId = null,bool nativePartyNotices=false,bool nativeChannelInformation=false,
         ILocalPetNameCatalog? petNames=null,bool nativeTownProfile140=false,CloudTunnelAdmission? cloudAdmission=null,
         LocalPartyWorld? partyWorld=null,bool socialTownPresence=false,LocalPartyDungeonCoordinator? partyDungeons=null,
-        CloudDirectAdmission? cloudDirectAdmission=null,LocalPlayerConnections? playerConnections=null,
+#if !CLIENT110_ONLY
+        CloudDirectAdmission? cloudDirectAdmission=null,
+#endif
+        LocalPlayerConnections? playerConnections=null,
         LocalBlackExileModule? raids=null,LocalEvildomWarHost? evildomWar=null,LocalEvildomChallengeHost? evildomChallenge=null,ILocalSkillCatalog? skillCatalog=null,
         LocalExpertJobShopModule? expertShops=null,LocalAdventureDirectory? adventureDirectory=null,LocalAradConquestService? aradConquest=null,
         Client110DirectAdmission? client110DirectAdmission=null,
@@ -162,8 +179,12 @@ public sealed class TcpServer : IAsyncDisposable
         _sessionFactory=sessionFactory ?? (()=>new GameSession(options.SessionQueueCapacity,new FoundationExecutor()));
         _lifecycle=lifecycle;
         _aradConquest=aradConquest;
-        AdventureDirectory=adventureDirectory;
         _cloudAdmission=cloudAdmission;
+#if CLIENT110_ONLY
+        if(!options.Client110BridgeEnabled||options.CloudDirectEnabled!=(client110DirectAdmission is not null)
+            ||(cloudAdmission is not null&&client110DirectAdmission is not null))
+            throw new InvalidOperationException("110CN listeners require matching admission and explicit direct configuration");
+#else
         bool hasDirectAdmission=cloudDirectAdmission is not null||client110DirectAdmission is not null;
         if(options.CloudDirectEnabled!=hasDirectAdmission
             ||(cloudAdmission is not null&&hasDirectAdmission)
@@ -172,6 +193,10 @@ public sealed class TcpServer : IAsyncDisposable
             ||(cloudDirectAdmission is not null&&options.Client110BridgeEnabled))
             throw new InvalidOperationException("Direct cloud listeners require exclusive matching admission and explicit direct configuration");
         _cloudDirectAdmission=cloudDirectAdmission;
+        _evildomWar=evildomWar;
+        _evildomChallenge=evildomChallenge;
+#endif
+        AdventureDirectory=adventureDirectory;
         _client110DirectAdmission=client110DirectAdmission;
         _ownsPlayers=playerConnections is null;Players=playerConnections??new(options.MaximumConnections);
         if(Players.MaximumConnections!=options.MaximumConnections)
@@ -182,10 +207,11 @@ public sealed class TcpServer : IAsyncDisposable
         _expertShops=expertShops is null?null:new LocalExpertJobShopProjection(expertShops);
         if(partyDungeons is not null&&partyWorld is null)throw new ArgumentException("Shared dungeons require their existing party owner");
         _partyDungeons=partyDungeons is null?null:new LocalPartyDungeonHost(partyWorld!,partyDungeons);
-        _evildomWar=evildomWar;
-        _evildomChallenge=evildomChallenge;
         bool nativePeers=options.NativeP2pEnabled&&nativePartyNotices&&nativeChannelInformation;
-        _udpIdentify=partyDungeons is not null||evildomWar is not null||evildomChallenge is not null||nativePeers
+        _udpIdentify=partyDungeons is not null||nativePeers
+#if !CLIENT110_ONLY
+            ||evildomWar is not null||evildomChallenge is not null
+#endif
             ?new LocalPartyUdpIdentifyServer(options):null;
         _partyWorld=partyWorld;
         _bakalRaid=bakalRaid;
@@ -228,6 +254,10 @@ public sealed class TcpServer : IAsyncDisposable
                 _advertisedRelay=new(IPAddress.Parse(_options.NativeP2pAdvertisedAddress),_tcpRelay.Port);
                 _log.LogInformation("PartyRelayReady {Address} TCP {Port} UDP {FirstPort} count {PortCount}",
                     _advertisedRelay.Address,_advertisedRelay.Port,_options.NativePartyUdpRelayFirstPort,_options.NativePartyUdpRelayPortCount);
+            }
+            else if(_options.Client110BridgeEnabled&&!_options.NativePartyRelayEnabled&&(_partyWorld is not null||_options.NativeP2pEnabled))
+            {
+                _log.LogWarning("PartyRelayDisabled Client110Bridge=True NativePartyRelayEnabled=False; 110CN party P2P arbitration has no TCP/UDP relay fallback");
             }
             var endpoints=new[]{(TransportKind.Channel,_options.ChannelPort,0),(TransportKind.Game,_options.GamePort,19)}
                 .Concat(_options.AdditionalGameChannels.Select(c=>(TransportKind.Game,c.Value,c.Key)));
@@ -280,6 +310,13 @@ public sealed class TcpServer : IAsyncDisposable
                     running.Task=RunConnectionAsync(running);
                 }
                 catch(Exception ex) when(_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException or ObjectDisposedException) {break;}
+                catch(SocketException ex) when(socket==null && connection==null && session==null && !ownsSlot && IsBenignAcceptReset(ex))
+                {
+                    // Windows surfaces a peer RST already in the accept queue as the next AcceptAsync
+                    // error. The gateway readiness probe connects and closes immediately; that must not
+                    // cancel every listener while the sockets remain bound.
+                    _log.LogDebug(ex,"AcceptResetIgnored {Transport}",kind);
+                }
                 catch(Exception ex)
                 {
                     if(socket==null && connection==null && session==null && !ownsSlot)throw; // Listener failure, not one rejected admission.
@@ -304,6 +341,8 @@ public sealed class TcpServer : IAsyncDisposable
         catch(Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
         catch(Exception ex) { _stop.Cancel();_log.LogError(ex,"ListenerFailed {Transport}",kind);throw; }
     }
+    private static bool IsBenignAcceptReset(SocketException error)
+        =>error.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted;
     private async Task RunConnectionAsync(Connection c)
     {
         Exception? failure=null;
@@ -390,7 +429,9 @@ public sealed class TcpServer : IAsyncDisposable
     {
         private readonly TcpServer _server;
         private readonly Socket _socket;
+#if !CLIENT110_ONLY
         private System.Net.Security.SslStream? _stream;
+#endif
         private readonly TransportKind _kind;
         private readonly int _channelId;
         private readonly uint _nativePeerKey;
@@ -404,7 +445,7 @@ public sealed class TcpServer : IAsyncDisposable
         private sealed record Correlation(string TraceId,string? RequestTraceId,byte? RequestClass,ushort? RequestOpcode,ushort? RequestSequence,
             DiagnosticSessionState? BeforeState=null);
         private sealed record FrameEnvelope(byte[] Raw,Correlation Correlation,DiagnosticSessionState? State=null,Func<bool>? Guard=null,Action? OnSent=null,
-            FrameEnvelope[]? Batch=null,TaskCompletionSource? Receipt=null,CancellationToken SendToken=default);
+            FrameEnvelope[]? Batch=null,TaskCompletionSource? Receipt=null,CancellationToken SendToken=default,long ReceivedAt=0);
         private readonly Channel<FrameEnvelope> _received, _outbound;
         private readonly FrameAccumulator _frames;
         private readonly string? _localEndpoint,_remoteEndpoint;
@@ -480,6 +521,8 @@ public sealed class TcpServer : IAsyncDisposable
         private int _dispatchQueuedPackets;
         public bool IsClosing=>Volatile.Read(ref _canceled)!=0 || _closed.IsCancellationRequested;
         public bool IsOnlineGame=>_kind==TransportKind.Game&&!IsClosing&&_session.Snapshot.Active;
+        public bool ProtectsDungeon => _kind == TransportKind.Game && !IsClosing
+            && ReceiptMaintenanceWindow.Protects(_session.Snapshot);
         private sealed record AradPresence(string Account,long Epoch,ushort Character,LocalAradPresenceClock Clock,DateTimeOffset? Checkpoint);
         private volatile AradPresence? _aradPresence;
         private DateTimeOffset? AradOnlineSince=>AradOnlineFrom(DateTimeOffset.UtcNow,System.Diagnostics.Stopwatch.GetTimestamp());
@@ -751,9 +794,12 @@ public sealed class TcpServer : IAsyncDisposable
             try
             {
                 byte[][]? prefetchedFrames=null;
+#if !CLIENT110_ONLY
                 if(_server._cloudDirectAdmission is {} direct)
                     (_stream,_authenticatedAccount)=await direct.AuthenticateAsync(_socket,_closed.Token);
-                else if(_server._client110DirectAdmission is {} direct110 && _kind==TransportKind.Game)
+                else
+#endif
+                if(_server._client110DirectAdmission is {} direct110 && _kind==TransportKind.Game)
                 {
                     var admitted=await direct110.AuthenticateAsync(_socket,_frames,_channelId,_server._udpIdentify?.Endpoint,_server._options.MaximumFrameBytes,_closed.Token);
                     _authenticatedAccount=admitted.Account;
@@ -770,16 +816,7 @@ public sealed class TcpServer : IAsyncDisposable
                 if(_server._udpRelay is not null&&_kind==TransportKind.Game&&PeerAddress is not null)
                     _server._relaySources.Add(_session.Id,PeerAddress);
                 await Trace([],"Connected",_remoteEndpoint);
-                if(prefetchedFrames is not null)
-                {
-                    foreach(var raw in prefetchedFrames)
-                    {
-                        var envelope=new FrameEnvelope(raw,ReceivedCorrelation(raw));
-                        await Trace(envelope.Raw,"Received",correlation:envelope.Correlation);
-                        await _received.Writer.WriteAsync(envelope,_closed.Token);
-                    }
-                }
-                receive=ReceiveAsync();send=SendAsync();monitor=MonitorPeerAsync();dispatch=OpenAndDispatchAsync();
+                receive=ReceiveAsync(prefetchedFrames);send=SendAsync();monitor=MonitorPeerAsync();dispatch=OpenAndDispatchAsync();
                 Task completed=await System.Threading.Tasks.Task.WhenAny(receive,dispatch,send,monitor,_session.Completion);
                 await completed;
             }
@@ -819,7 +856,9 @@ public sealed class TcpServer : IAsyncDisposable
                         correlation:pendingSend.Correlation,state:pendingSend.State).AsTask());
                 }
                 await Cleanup("DispatchJoin",()=>dispatch,true);await Cleanup("PeerMonitorJoin",()=>monitor,true);
+#if !CLIENT110_ONLY
                 if(_stream is not null)await Cleanup("TlsDispose",()=>_stream.DisposeAsync().AsTask());
+#endif
                 await Cleanup("OwnerJoin",()=>_session.Completion);
                 if(_server._aradConquest is {} conquest&&_session.UncertainCommit==null&&_conquestClose is {} end&&AradOnlineFrom(end.Utc,end.Stamp) is {} from
                     &&_session.Snapshot.Get<LocalAccountSnapshot>() is {} closing&&LocalAradConquestService.Active(closing))
@@ -838,10 +877,12 @@ public sealed class TcpServer : IAsyncDisposable
                         await Trace(_dispatchRaw,"CommitOutcomeUnknown",detail,payload:_dispatchPayload,correlation:_dispatchCorrelation,exception:fault.Cause);
                     });
                 }
+#if !CLIENT110_ONLY
                 if(_server._evildomWar is {} war&&_kind==TransportKind.Game)
                     await Cleanup("EvildomWarClosed",()=>war.CloseAsync(Context(),CancellationToken.None));
                 if(_server._evildomChallenge is {} challenge&&_kind==TransportKind.Game)
                     await Cleanup("EvildomChallengeClosed",()=>challenge.CloseAsync(Context(),CancellationToken.None));
+#endif
                 if(_server._parties is {} parties&&_kind==TransportKind.Game)
                     await Cleanup("PartyClosed",()=>parties.ClosedAsync(Context(),CancellationToken.None));
                 if(_server._lifecycle!=null)await Cleanup("LifecycleClosed",()=>_server._lifecycle.ClosedAsync(_kind,_session).AsTask());
@@ -879,22 +920,38 @@ public sealed class TcpServer : IAsyncDisposable
                 await _server._lifecycle.OpenedAsync(_kind,new(_session,QueueSendAsync,
                     (outcome,detail)=>Trace([],outcome,detail)){AradOnlineSince=AradOnlineSince,ChannelId=_channelId,AuthenticatedAccount=_authenticatedAccount,AdvertisedAddress=_server._options.AdvertisedAddress,NativePartyNotices=_server.NativePartyNotices,NativeChannelInformation=_server.NativeChannelInformation,NativeChannelInformationPreSent=_n1PreSent,Client110Bridge=_server._options.Client110BridgeEnabled,Client110AvatarActions=_server._client110AvatarActions,PetNames=_server.PetNames,SkillCatalog=_server.SkillCatalog,NativeTownProfile140=_server.NativeTownProfile140,NativePeerKey=_nativePeerKey,RelaySources=_server._relaySources,PeerRoutes=_server._peerRoutes,GamePeerAddress=PeerAddress,UdpIdentify=_server._udpIdentify,TcpRttMs=()=>TcpRttProbe.TryGetMinRttMs(_socket),NativeTcpRelayEndpoint=PeerAddress is null?null:_server._advertisedRelay,IsNativePartyTcpRegistered=()=>_server.IsNativePartyTcpRegistered(_nativePeerKey,_session.Id),NativePeerIdentify=_server._udpIdentify?.Endpoint,OnlinePeers=_server.OnlineGameContexts,FindOnlinePeer=_server.FindOnlineGameContext,TrySendBatch=TryQueueBatch,TrySendProjection=TryQueueProjection,
                         Players=_server.Players,SendCompletedAsync=QueueSendCompletedAsync},_closed.Token);
-                _closed.Token.ThrowIfCancellationRequested();_server.Players.Admit(_playerBinding!);
+                _closed.Token.ThrowIfCancellationRequested();
+                if(!_server.Players.TryAdmitOpened(_playerBinding!))return;
             }
             if(_kind==TransportKind.Game)_server._socialPresence?.ConnectionOpened(_channelId);
             await DispatchAsync();
         }
-        private async Task ReceiveAsync()
+        private async Task ReceiveAsync(byte[][]? prefetchedFrames)
         {
             byte[] buffer=new byte[_server._options.ReceiveChunkBytes];
             try
             {
                 while(true)
                 {
-                    int count=_stream is null?await _socket.ReceiveAsync(buffer,SocketFlags.None,_closed.Token)
-                        :await _stream.ReadAsync(buffer,_closed.Token);
-                    if(count==0) { _frames.Complete();return; }
-                    var batch=_frames.Push(buffer.AsSpan(0,count)).Select(raw=>new FrameEnvelope(raw,ReceivedCorrelation(raw))).ToArray();
+                    // Admission may read more complete frames than fit in the bounded queue.
+                    // Let the receive pump wait for dispatch while preserving wire order.
+                    IReadOnlyList<byte[]> frames;
+                    if(prefetchedFrames is not null)
+                    {
+                        frames=prefetchedFrames;
+                        prefetchedFrames=null;
+                    }
+                    else
+                    {
+                        int count=
+#if !CLIENT110_ONLY
+                            _stream is not null ? await _stream.ReadAsync(buffer,_closed.Token) :
+#endif
+                            await _socket.ReceiveAsync(buffer,SocketFlags.None,_closed.Token);
+                        if(count==0) { _frames.Complete();return; }
+                        frames=_frames.Push(buffer.AsSpan(0,count));
+                    }
+                    var batch=frames.Select(raw=>new FrameEnvelope(raw,ReceivedCorrelation(raw),ReceivedAt:Stopwatch.GetTimestamp())).ToArray();
                     foreach(var frame in batch) await Trace(frame.Raw,"Received",correlation:frame.Correlation);
                     for(int i=0;i<batch.Length;i++)
                     {
@@ -922,9 +979,11 @@ public sealed class TcpServer : IAsyncDisposable
         {
             try
             {
+                long lastQueueWarning=0;
                 while(await WaitForRequestAsync())
                 {
                     if(!_received.Reader.TryRead(out var frame))continue;
+                    long dispatchedAt=Stopwatch.GetTimestamp();
                     byte[] raw=frame.Raw;
                     FramePayload? payload=null;
                     bool pickupBatch=false;
@@ -948,8 +1007,12 @@ public sealed class TcpServer : IAsyncDisposable
                             :ProjectPayload(packet);
                         await Trace(raw,"DispatchStarted",payload:payload);
                         bool partyCommand=_server._parties?.Handles(packet)==true;
+#if CLIENT110_ONLY
+                        const bool warCommand=false, challengeCommand=false;
+#else
                         bool warCommand=_server._evildomWar?.Handles(packet,_channelId)==true;
                         bool challengeCommand=_server._evildomChallenge?.Handles(packet,_channelId)==true;
+#endif
                         if(!_server._routes.TryGet(packet.Key,out var handler)&&!partyCommand&&!warCommand&&!challengeCommand)
                         {
                             await Trace(raw,"UnsupportedOpcode","PENDING; no reply sent",payload:payload);
@@ -1074,9 +1137,14 @@ public sealed class TcpServer : IAsyncDisposable
                         RouteResult result;
                         try
                         {
+#if !CLIENT110_ONLY
                             var warResult=_server._evildomWar is {} war?await war.HandleAsync(packet,context,_closed.Token):null;
                             var challengeResult=warResult is null&&_server._evildomChallenge is {} challenge?await challenge.HandleAsync(packet,context,_closed.Token):null;
-                            result=warResult??challengeResult??(_server._parties is {} parties&&packet.Transport==TransportKind.Game
+                            result=warResult??challengeResult??
+#else
+                            result=
+#endif
+                                (_server._parties is {} parties&&packet.Transport==TransportKind.Game
                                 ?await parties.HandleAsync(packet,handler,context,_closed.Token)
                                 :await handler.HandleAsync(packet,context,_closed.Token));
                         }
@@ -1090,7 +1158,9 @@ public sealed class TcpServer : IAsyncDisposable
                             result=new("LocalPartyDungeonRejected",refusal.Message);
                         }
                         ObserveAradPresence();
+#if !CLIENT110_ONLY
                         if(!_server._options.Client110BridgeEnabled&&_server._evildomWar is {} counters)await counters.SyncCountersAsync(packet,context,_closed.Token);
+#endif
                         if(packet.Class==1&&packet.Opcode==19)_appearance.MoveCompleted();
                         if(_kind==TransportKind.Game&&beforeDispatch.Get<LocalAccountSnapshot>() is {} priorAdventure
                             &&_session.Snapshot.Get<LocalAccountSnapshot>() is {} afterAdventure&&priorAdventure.Epoch==afterAdventure.Epoch
@@ -1107,16 +1177,18 @@ public sealed class TcpServer : IAsyncDisposable
                                         await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient,0,LocalAdventurePackets.ProfileNotice,
                                             packet.Sequence,Client110AccountFlagModule.BuildProfile110(afterAdventure,ack:false,mode:1)),_closed.Token);
                                 }
+#if !CLIENT110_ONLY
                                 else if(_server.AdventureDirectory is {} directory&&afterAdventure.Adventure.Name!=null
                                     &&priorAdventure.Adventure.Points0!=afterAdventure.Adventure.Points0)
                                     await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient,0,LocalAdventurePackets.ProfileNotice,
                                         packet.Sequence,LocalAdventureModule.Profile(afterAdventure,directory,false)),_closed.Token);
+#endif
                                 if(priorAdventure.Adventure.Level!=afterAdventure.Adventure.Level
                                     ||priorAdventure.Adventure.LevelExperience!=afterAdventure.Adventure.LevelExperience
                                     ||priorAdventure.Adventure.CapsuleCharge!=afterAdventure.Adventure.CapsuleCharge)
                                     await LocalAdventureEconomyModule.SendProgressAsync(context,afterAdventure,packet.Sequence,_closed.Token);
                             }
-                            if(!_server._options.Client110BridgeEnabled&&_server.AdventureDirectory is {} challenges)
+                            if(_server.AdventureDirectory is {} challenges)
                                 await LocalAdventureModule.SendChallengeLevelChangesAsync(context,priorAdventure,afterAdventure,challenges,packet.Sequence,_closed.Token);
                         }
                         _appearance.CheckScene(context);
@@ -1157,6 +1229,24 @@ public sealed class TcpServer : IAsyncDisposable
                     finally
                     {
                         _requestCorrelation.Value=null;
+                        long finishedAt=Stopwatch.GetTimestamp();
+                        if(frame.ReceivedAt!=0 && finishedAt-frame.ReceivedAt>=Stopwatch.Frequency &&
+                            (finishedAt-dispatchedAt>=Stopwatch.Frequency || lastQueueWarning==0 ||
+                                finishedAt-lastQueueWarning>=Stopwatch.Frequency))
+                        {
+                            // Log the slow handler once, not every packet queued behind it.
+                            lastQueueWarning=finishedAt;
+                            try
+                            {
+                                _server._log.LogWarning(
+                                    "DispatchDelay {Connection} {Opcode} QueueMs={QueueMs} HandlerMs={HandlerMs} Pending={Pending}",
+                                    Id,frame.Correlation.RequestOpcode,
+                                    (long)Stopwatch.GetElapsedTime(frame.ReceivedAt,dispatchedAt).TotalMilliseconds,
+                                    (long)Stopwatch.GetElapsedTime(dispatchedAt,finishedAt).TotalMilliseconds,
+                                    _received.Reader.CanCount?_received.Reader.Count:-1);
+                            }
+                            catch(Exception error){_server.RecordDiagnosticFailure(error);}
+                        }
                         for(int index=0;index<pickupFrames.Count;index++)
                             if(!pickupCompleted.Contains(index)&&!ReferenceEquals(pickupFrames[index].Frame.Raw,raw))
                                 await Trace(pickupFrames[index].Frame.Raw,"CanceledDuringPickupBatch",
@@ -1411,6 +1501,9 @@ public sealed class TcpServer : IAsyncDisposable
             catch(SocketException ex) { await TraceSocketEnd([],ex,PacketDirection.ServerToClient); }
             finally
             {
+                // Dispatch may be awaiting a later frame already removed from the
+                // channel. Preserve any completed write or failure from this batch.
+                foreach(var frame in pending)frame.Receipt?.TrySetCanceled();
                 Interlocked.Exchange(ref _outboundPendingBytes,0);
                 Cancel();
             }
@@ -1428,40 +1521,31 @@ public sealed class TcpServer : IAsyncDisposable
         private static int CoalesceTownMoveFrames(List<FrameEnvelope> pending)
         {
             if(pending.Count<2)return 0;
-            // 游戏协议 NOTI 22（9B 城镇位置）与 NOTI 546（15B 城镇移动动作）：16B 头 + 至少 9B 体（[16..18]=actorId, [22]=grid）。
-            // 同批次内对同一远端 actorId 连续未发出的纯中途移动帧只保留最新一帧；若前帧是停步(grid==5)或带特殊视觉状态，则不覆盖丢失。
-            Dictionary<ushort,int>? lastIndexByActor=null;
+            // Only a plain, intermediate step can be superseded. Never bridge a
+            // receipt, a scene transition, or the actor's own removal.
+            Dictionary<ushort,(int Index,ushort Opcode)>? steps=null;
             bool[]? dropped=null;
             int removed=0;
             for(int i=0;i<pending.Count;i++)
             {
                 var frame=pending[i];
-                if(frame.Receipt is not null||frame.OnSent is not null||frame.SendToken.CanBeCanceled)
-                    continue;
-                var raw=frame.Raw;
-                if(raw.Length<18||raw[0]!=0)
-                    continue;
-                ushort op=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(1,2));
-                bool isMoveOp=op==LocalEntryPackets.PositionOpcode||op==Client110SocialPackets.MotionNoticeOpcode;
-                if(!isMoveOp)
-                    continue;
-                ushort actorId=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(16,2));
-                lastIndexByActor??=new Dictionary<ushort,int>(4);
-                if(lastIndexByActor.TryGetValue(actorId,out int prior))
+                if(frame.Receipt is not null||frame.OnSent is not null||frame.SendToken.CanBeCanceled
+                    ||!LocalSocialPresencePackets.TryClassifyTownUpdate(frame.Raw,out var actor,out var opcode,out var replaceable))
                 {
-                    var priorRaw=pending[prior].Raw;
-                    ushort priorOp=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(priorRaw.AsSpan(1,2));
-                    // 仅合并同类可覆盖的纯走步帧：保留带非零 VisualState 的 N546 动作帧（加密后体长不可直读，仅对明文或同 opcode 走步安全判断）。
-                    // 注意 raw 在 TcpServer 队列里已是加密后的线帧，只读未加密的 16B 头 + 明文检查不可依赖 [22]；
-                    // 改为仅合并同 opcode(N22) 且对 N546 保持最新帧合并（因每条 N546 自带最新完整坐标+方向+速度+状态）。
-                    if(priorOp==op)
-                    {
-                        dropped??=new bool[pending.Count];
-                        dropped[prior]=true;
-                        removed++;
-                    }
+                    steps?.Clear();
+                    continue;
                 }
-                lastIndexByActor[actorId]=i;
+                if(steps is not null&&steps.Remove(actor,out var prior)&&prior.Opcode==opcode)
+                {
+                    dropped??=new bool[pending.Count];
+                    dropped[prior.Index]=true;
+                    removed++;
+                }
+                if(replaceable)
+                {
+                    steps??=new(4);
+                    steps[actor]=(i,opcode);
+                }
             }
             if(removed==0)return 0;
             int write=0;
@@ -1475,17 +1559,27 @@ public sealed class TcpServer : IAsyncDisposable
             int timeoutMs=_server._options.SendWriteTimeoutMilliseconds;
             if(timeoutMs<=0)
             {
-                if(_stream is null)return await _socket.SendAsync(slice,SocketFlags.None,_closed.Token);
-                await _stream.WriteAsync(slice,_closed.Token);
-                return slice.Length;
+#if !CLIENT110_ONLY
+                if(_stream is not null)
+                {
+                    await _stream.WriteAsync(slice,_closed.Token);
+                    return slice.Length;
+                }
+#endif
+                return await _socket.SendAsync(slice,SocketFlags.None,_closed.Token);
             }
             using var writeTimeout=CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
             writeTimeout.CancelAfter(timeoutMs);
             try
             {
-                if(_stream is null)return await _socket.SendAsync(slice,SocketFlags.None,writeTimeout.Token);
-                await _stream.WriteAsync(slice,writeTimeout.Token);
-                return slice.Length;
+#if !CLIENT110_ONLY
+                if(_stream is not null)
+                {
+                    await _stream.WriteAsync(slice,writeTimeout.Token);
+                    return slice.Length;
+                }
+#endif
+                return await _socket.SendAsync(slice,SocketFlags.None,writeTimeout.Token);
             }
             catch(OperationCanceledException) when(!_closed.IsCancellationRequested&&writeTimeout.IsCancellationRequested)
             {

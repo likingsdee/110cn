@@ -201,10 +201,11 @@ public sealed partial class LocalEquipmentCraftCatalog : ILocalEquipmentCraftCat
                 ?1:Integer("minimum level",isClient110?0:1,isClient110?110:100);
             int grade=isClient110 && string.IsNullOrWhiteSpace(CommerceResourceTexts.Section(text,"grade"))
                 ?0:Integer("grade",0,255);
+            var history=slot==12 && text.Contains("[buff option]",StringComparison.Ordinal)
+                ? _resources.PreviousSoloWeaponHashes(path) : default;
             return new(id,_resources.Hash(path),type,slot,minLevel,grade,Integer("rarity",0,7))
             {
-                PreviousWeaponResourceHash=slot==12 && text.Contains("[buff option]",StringComparison.Ordinal)
-                    ? _resources.PreviousSoloWeaponHash(path) : null,
+                PreviousWeaponResourceHash=history.Original,FirstSoloWeaponResourceHash=history.FirstSolo,
                 CanReinforce=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("upgrade"),
                 CanAmplify=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("amplify upgrade"),
                 CanForge=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("separate upgrade"),CanRemodel=canRemodel,

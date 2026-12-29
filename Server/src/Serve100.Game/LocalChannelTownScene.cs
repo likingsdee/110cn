@@ -15,6 +15,9 @@ public sealed record LocalChannelTownScene(Guid Owner,long Epoch,ushort Characte
         =>CaptureTown(context.Snapshot,context.SessionId,account);
 
     public static LocalChannelTownScene? CaptureTown(SessionSnapshot snapshot,Guid sessionId,LocalAccountSnapshot account)
+        =>CaptureTown(snapshot,sessionId,account,false);
+
+    internal static LocalChannelTownScene? CaptureTown(SessionSnapshot snapshot,Guid sessionId,LocalAccountSnapshot account,bool campService)
     {
         var channel=snapshot.Get<LocalChannelState>();
         if(!LocalEntryRules.Owns(account,sessionId)||account.Selected is not {} character
@@ -33,7 +36,19 @@ public sealed record LocalChannelTownScene(Guid Owner,long Epoch,ushort Characte
             ||snapshot.Get<LocalFateState>()?.Current(account)==true
             ||snapshot.Get<LocalArcadeState>() is {Closed:false} arcade&&arcade.BelongsTo(account))return null;
         var raid=snapshot.Get<LocalRaidState>();
-        if(raid?.Current(account,channel)==true&&raid.Phase is LocalRaidPhase.Preparing or LocalRaidPhase.Running)return null;
+        if(raid?.Current(account,channel)==true&&raid.Phase is LocalRaidPhase.Preparing or LocalRaidPhase.Running)
+        {
+            // Only the repair/NPC purchase caller can opt in. A shared camp
+            // is not a general town for inventory, trading or other features.
+            if(!campService||raid is not {Phase:LocalRaidPhase.Running,RaidType:6 or 7,Mode:LocalRaidMode.Normal or LocalRaidMode.Hard}
+                ||snapshot.Get<LocalRaidSharedPlayerProjection>() is not {Runtime:{Phase:LocalRaidSharedRuntimePhase.Running} runtime} view
+                ||view.Identity.OwnerGuid!=sessionId||view.Identity.Uid!=character.Id||view.Identity.Epoch!=account.Epoch
+                ||view.Identity.SelectionGeneration!=channel.SelectionGeneration||view.Raid?.RaidId!=raid.RaidId
+                ||runtime.RaidId!=raid.RaidId||runtime.Stage.Scope.RaidType!=raid.RaidType
+                ||!LocalRaidLobbyRules.SameArea(point,runtime.Reservation.Lobby.WaitingPoint)
+                ||view.Run?.Members.Any(m=>m.Identity==view.Identity&&m.Life!=LocalRaidSharedMemberLife.Exited)==true
+                ||LocalRaidSharedSettlementGate.Pending(runtime))return null;
+        }
         var oculus=snapshot.Get<LocalOculusState>();
         if(oculus?.Current(account,channel)==true&&oculus.Phase is LocalOculusPhase.Starting or LocalOculusPhase.Running)return null;
         var scene=new LocalChannelTownScene(account.OwnerGuid,account.Epoch,character.Id,point)

@@ -42,9 +42,67 @@ internal static partial class RaidMechanicsTests
         b=b with {Symbols=plan.Deltas.ToImmutableDictionary(d=>d.Key,d=>d.After).Add(202,15)};
         return(b,new(b.Scope,[23],Ship:plan.After));
     }
+    private static void OzmaAltarTimers()
+    {
+        var altar=new StageDungeonId(100000598);
+        var other=new StageDungeonId(100000601);
+        StageTimerKey Key(int kind)=>new(StageTimerFamily.Ordinary,kind,altar.Value);
+        StageDungeonDefinition Dungeon(StageDungeonId id)=>new(id,null,null,StageDungeonState.Open,1,null,null,null,null,At);
+        var otherKey=new StageTimerKey(StageTimerFamily.Ordinary,3,other.Value);
+        var source=Program(7,new StageSetDungeonState(altar,StageDungeonState.Closed,At),
+            new StageReserveDungeonState(altar,StageDungeonState.Open,90,At),
+            new StageSetTimer(Key(1),90,At),new StageSetTimer(Key(3),30,At),new StageSetTimer(Key(4),35,At),
+            new StageSetTimer(otherKey,30,At));
+        var phase=source.Stages[0];
+        var expires=new StageRule(1,new StageTimerEndedEvent(Key(3),At),[],
+            [new StageSetDungeonState(other,StageDungeonState.Closed,At)],At);
+        source=source with {Stages=[phase with {Dungeons=[Dungeon(altar),Dungeon(other)],Rules=phase.Rules.Add(expires)},
+            source.Stages[1] with {Dungeons=[Dungeon(other)]}]};
+        foreach(var (mode,solo) in new[]{(LocalRaidMode.Normal,true),(LocalRaidMode.Normal,false),(LocalRaidMode.Guide,true)})
+        {
+            var p=source with {Mode=mode};
+            bool extend=mode==LocalRaidMode.Normal;
+            var state=Before(p);
+            var snapshot=new LocalRaidMechanicsSnapshot(state.Scope,solo?[23]:[23,24]);
+            const long hz=1000,start=123000;
+            var clock=LocalRaidClockUnits.LocalSeconds(p,hz);
+            StageExecutionPlan Step(StageOwnerFact fact,int seconds)
+            {
+                var planner=new LocalRaidMechanicsPlanner(p,state,snapshot,Guid.NewGuid(),hz,1000+seconds);
+                var deps=Dependencies(planner) with {ClockUnits=clock};
+                var plan=new StageRuntimeKernel().Plan(p,state,new(state.Scope,state.Version,start+seconds*hz,planner.EvidenceId,fact),deps);
+                snapshot=planner.Materialize(plan,deps);
+                state=plan.After;
+                return plan;
+            }
+            var opened=Step(new StageOwnerMapEntered(Map),0);
+            int seconds=extend?180:30;
+            Check.Equal(start+seconds*hz,state.Timers[Key(3)].DueTick);
+            Check.Equal(state.Timers[Key(3)],opened.OrderedRequests.OfType<StageTimerScheduledRequest>().Single(x=>x.Timer.Key==Key(3)).Timer);
+            Check.Equal(start+(seconds+5)*hz,state.Timers[Key(4)].DueTick);
+            Check.Equal(start+(extend?180:90)*hz,state.Timers[Key(1)].DueTick);
+            Check.Equal(state.Timers[Key(1)].DueTick,state.DeferredStates.Single().DueTick);
+            Check.Equal(start+30*hz,state.Timers[otherKey].DueTick);
+            var vulnerable=state with {Symbols=state.Symbols.SetItem(207,0)};
+            Check.True(LocalRaidSharedSourceServices.KhazanWindow(vulnerable,start+(seconds-1)*hz));
+            Check.True(!LocalRaidSharedSourceServices.KhazanWindow(vulnerable,start+seconds*hz));
+            Check.True(!LocalRaidSharedSourceServices.KhazanWindow(vulnerable with {Symbols=vulnerable.Symbols.SetItem(207,1)},start+hz));
+            Check.True(!LocalRaidSharedSourceServices.KhazanWindow(vulnerable with {Timers=vulnerable.Timers.Remove(Key(3))},start+hz));
+            Step(new StageClockFact(),seconds-1);
+            Check.Equal(StageDungeonState.Closed,state.Dungeons[altar]);
+            Check.Equal(StageDungeonState.Open,state.Dungeons[other]);
+            Step(new StageClockFact(),seconds);
+            Check.Equal(StageDungeonState.Closed,state.Dungeons[other]);
+            Check.Equal(extend?StageDungeonState.Open:StageDungeonState.Closed,state.Dungeons[altar]);
+            Step(new StageClockFact(),extend?185:90);
+            Check.Equal(StageDungeonState.Open,state.Dungeons[altar]);
+            Check.True(state.Timers.IsEmpty && state.DeferredStates.IsEmpty);
+        }
+    }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
         var cases=new List<(string,Action)>();
+        cases.Add(("Ozma altar keeps Khazan vulnerable for 180 seconds solo and in parties, guide timers stay native",OzmaAltarTimers));
         cases.Add(("Raid mechanic coverage includes the declared next phase without authorizing its current execution",()=>{
             var init=new StageOzmaInitSanity(100,At);var future=new StageOzmaSanityFullRecovery(At with {StartLine=3,EndLine=4});
             var p=Program(7,init);

@@ -10,6 +10,7 @@ namespace Serve100.Tests;
 
 internal static class PotionTests
 {
+    internal const string PotionTcpCase="Potion native44 TCP success old source ordering replay refusal rollback and reconnect";
     internal static readonly string Hash=new('A',64);
     internal static LocalItemTemplate Template(uint id)=>new(id,LocalItemKind.Stackable,65,120,ushort.MaxValue,99,0,1,ushort.MaxValue,Hash);
     internal static string Text(string effect="[hp recovery]\n`+` 180 1000 `myself`\n",string group="[cooltime group]\n0\n")=>
@@ -42,7 +43,7 @@ internal static class PotionTests
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
-        yield return("Potion native44 TCP success old source ordering replay refusal rollback and reconnect",CommerceIntegrationTests.PotionTcp);
+        yield return(PotionTcpCase,CommerceIntegrationTests.PotionTcp);
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
@@ -53,6 +54,8 @@ internal static class PotionTests
         yield return("Potion SQLite recovery debit shared cooldown exact deadline replay reconnect and restart",Lifecycle);
         yield return("Potion committed revival resets ordinary cooldown preserves maintained groups and fences duplicate revival",RevivalCooldown);
         yield return("Potion dungeon return clears non-maintained combat cooldowns while preserving 1/1/1 and town cooldowns",DungeonReturnCooldownMaintenance);
+        yield return("110CN element attack flasks consume only in a loaded dungeon",ElementAttackPotion);
+        yield return("110CN throw consumables parse types 1-3 with dungeon scope unlimited flag and reject unsupported actions",ThrowConsumablePotion);
         yield return("Potion scene source identity expiry cancellation and SQL rollback keep all facts",Guards);
         yield return("Potion dungeon permission rejects town other mode unloaded scene and preserves cooldown through SQLite rollback and reconnect",DungeonScope);
         yield return("Oculus six exact native stat potions preserve raw values self duration and closed acquisition permissions",OculusStatResources);
@@ -359,6 +362,80 @@ internal static class PotionTests
         await f.F.Reconnect(Guid.NewGuid());f.Run=null;f.Replay=null;
         await f.Apply(LocalPotionStatus.Rejected,f.Request(10,323));
     }
+    private static Task ThrowConsumablePotion()
+    {
+        var bomb=Template(10002001);
+        string script="[name]\n`Synthetic throw bomb`\n[usable job]\n`[all]`\n[/usable job]\n[minimum level]\n1\n[attach type]\n`[free]`\n"
+            +"[stackable type]\n`[throw]` 2\n[cool time]\n5000\n[cooltime group]\n12\n[cooltime maintenance]\n1 1\n";
+        var parsed=LocalPvfPotionCatalog.Parse(bomb,script,isClient110:true);
+        Check.True(parsed is {Client110ClientEffect:true,Client110DungeonOnly:true,Client110TownOnly:false,
+            PreserveStack:false,CooldownMilliseconds:5000,CooldownGroup:12u,KeepCooldownOnRevival:true,KeepCooldownOnDungeonReturn:true});
+
+        var unlimited=LocalPvfPotionCatalog.Parse(Template(10002002),script.Replace("`[throw]` 2","`[throw]` 3")+"[unlimited waste]\n1\n",isClient110:true);
+        Check.True(unlimited is {Client110ClientEffect:true,Client110DungeonOnly:true,PreserveStack:true});
+
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(bomb,script,isClient110:false));
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(bomb,script+"[summon apc]\n100\n",isClient110:true));
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(bomb,script.Replace("`[throw]` 2","`[throw]` 4"),isClient110:true));
+        return Task.CompletedTask;
+    }
+
+    private static Task ElementAttackPotion()
+    {
+        const long now=1_800_000_000_000L;
+        var fire=Template(10329185);
+        string script="[name]\n`火蜥蜴药水`\n[usable job]\n`[all]`\n[/usable job]\n[minimum level]\n1\n[attach type]\n`[trade delete]`\n"
+            +"[stackable type]\n`[waste]`\n\t5\n[item group name]\n`potion`\n[cool time]\n10000\n[cooltime group]\n10\n[stack limit]\n1000\n"
+            +"[element attack posion]\n\t`fire`\n\t0\t60000\t`party`\n\t1000\t0\n";
+        var definition=LocalPvfPotionCatalog.Parse(fire,script,isClient110:true);
+        Check.True(definition is {Client110ClientEffect:true,Client110DungeonOnly:true,Client110TownOnly:false,
+            CooldownMilliseconds:10000,CooldownGroup:10u});
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(fire,script,isClient110:false));
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(fire,script.Replace("`fire`","`earth`"),true));
+        var dark=LocalPvfPotionCatalog.Parse(Template(10329184),script.Replace("`fire`","`dark`").Replace("`party`","`myself`").Replace("1000 0","0 0"),true);
+        Check.True(dark.Client110DungeonOnly);
+
+        var stats=new LocalCharacterStats(ImmutableDictionary<string,long>.Empty.Add("hp_max",3000).Add("mp_max",2000));
+        LocalQuestDefinition UseQuest(ushort id,string objective,params int[] data)=>new(id,LocalQuestKind.ClientAction,0,data.ToImmutableArray(),"use-stackable",
+            40,110,-1,-1,0,"guide",0,[],[],[],[],[],[],[],[],null){Client110Verified=true,ObjectiveType=objective};
+        var useQuest=UseQuest(9166,"use stackable",10329185,10329186);
+        var otherQuest=UseQuest(9167,"level up",10329185);
+        var questCatalog=new StackableQuestCatalog(useQuest,otherQuest);
+        LocalActiveQuest Open(LocalQuestDefinition quest)=>new(quest.Hash,[1u],ImmutableHashSet<string>.Empty);
+        var character=new LocalCharacter(6,0,"DuskyRunner",0,110,0,1,stats,38,1,0,0,0,0,Hash)
+        {
+            Gameplay=LocalGameplayProfile.Empty with
+            {
+                Initialized=true,
+                Progression=LocalProgressionState.Empty with {Hp=2500,Mp=1800},
+                Quests=new(ImmutableDictionary<ushort,LocalActiveQuest>.Empty.Add(useQuest.Id,Open(useQuest)).Add(otherQuest.Id,Open(otherQuest)),
+                    ImmutableDictionary<ushort,byte>.Empty)
+            }
+        };
+        var owner=Guid.NewGuid();
+        var account=new LocalAccountSnapshot("cloud:1",owner,1,LocalEntryPhase.TownReady,[character],character);
+        var source=new LocalItemAsset(Guid.NewGuid(),fire,5,0,65,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var assets=new LocalAssetsSnapshot(owner,1,character.Id,character.Revision,[]){Items=[source]};
+        var room=new LocalDungeonRoom(0,0,1,[]);
+        var run=new LocalDungeonState(owner,1,character.Id,LocalDungeonPhase.Ready,1,[],new(4000,1,0,0,0,room))
+            {RunId=Guid.NewGuid(),Room=room,InitializedRooms=ImmutableHashSet.Create(((byte)0,(byte)0))};
+        var use=new LocalPotionUseCommand(1,65,0,0x11,fire.TemplateId);
+        Check.Throws<InvalidDataException>(()=>LocalPotionRules.Plan(account,assets,use,definition,now));
+        var applied=LocalPotionRules.Plan(account,assets,use,definition,now,run);
+        Check.Equal(4u,applied.Assets.Items.Single().Count);
+        Check.Equal(now+10000,applied.Character.Gameplay.PotionCooldowns["group:10"]);
+        Check.Equal(1u,applied.Character.Gameplay.Quests.Active[useQuest.Id].Remaining[0]);
+        var unrelated=LocalQuestsRules.RecordClient110StackableUse(applied.Character,questCatalog,1);
+        Check.True(ReferenceEquals(unrelated,applied.Character));
+        var progressed=LocalQuestsRules.RecordClient110StackableUse(applied.Character,questCatalog,fire.TemplateId);
+        Check.Equal(0u,progressed.Gameplay.Quests.Active[useQuest.Id].Remaining[0]);
+        Check.Equal(1u,progressed.Gameplay.Quests.Active[otherQuest.Id].Remaining[0]);
+        Check.True(ReferenceEquals(LocalQuestsRules.RecordClient110StackableUse(progressed,questCatalog,10329186),progressed));
+        var after=account with {Selected=applied.Character,Characters=[applied.Character]};
+        Check.Throws<InvalidDataException>(()=>LocalPotionRules.Plan(after,applied.Assets,use with {Sequence=2,NativeReference=0x12},definition,now+9999,run));
+        return Task.CompletedTask;
+    }
+
     private static async Task DungeonReturnCooldownMaintenance()
     {
         const long now=1_800_000_000_000L;
@@ -568,6 +645,12 @@ internal static class PotionTests
         {var write=await actual.PrepareTownSceneGameplayChangeAsync(expected,before,character,next,scene,token);var fault=Next;Next=Fault.None;return new Write(this,write,fault);}
         public Fault Next;public int Calls,Disposals;public IOException Cause {get;}=new("Synthetic uncertain potion COMMIT");
         public Task<LocalAssetsSnapshot> ReadAssetsAsync(LocalAccountSnapshot expected,CancellationToken token)=>actual.ReadAssetsAsync(expected,token);
+        public LocalAssetsSnapshot? LastReadHint {get;private set;}
+        public Task<LocalAssetsSnapshot> ReadAssetsAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot? previous,CancellationToken token)
+        {
+            LastReadHint=previous;
+            return actual.ReadAssetsAsync(expected,previous,token);
+        }
         public ValueTask<IPreparedLocalAssetsWrite> PrepareAssetsAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot before,LocalAssetsSnapshot next,CancellationToken token)=>actual.PrepareAssetsAsync(expected,before,next,token);
         public async ValueTask<IPreparedLocalAssetsWrite> PreparePetCareAsync(LocalAccountSnapshot expected,LocalAssetsSnapshot before,LocalPetCarePlan plan,CancellationToken token)
         {var write=await actual.PreparePetCareAsync(expected,before,plan,token);var fault=Next;Next=Fault.None;return new Write(this,write,fault);}
@@ -682,5 +765,11 @@ internal static class PotionTests
         items.Prepare([10312869U,490015879U,10313638U]);
         Check.True(new uint[]{10312869,490015879,10313638}.All(id=>items.GetPotion(id) is null));
         return Task.CompletedTask;
+    }
+    private sealed class StackableQuestCatalog(params LocalQuestDefinition[] quests) : ILocalQuestCatalog
+    {
+        public LocalQuestDefinition? Get(ushort id)=>quests.FirstOrDefault(quest=>quest.Id==id);
+        public ImmutableArray<LocalQuestDefinition> All=>quests.ToImmutableArray();
+        public uint ExperienceReward(LocalQuestDefinition quest,byte level)=>0;
     }
 }

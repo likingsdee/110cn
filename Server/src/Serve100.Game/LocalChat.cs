@@ -4,7 +4,16 @@ using System.Text.RegularExpressions;
 namespace Serve100.Game;
 
 public sealed record LocalChatAuthorizeCommand : SessionCommand;
-public sealed record LocalChatMegaphoneCommand(ushort Sequence,byte Kind,uint Slot,string Text,string LinkProof="",byte LinkCount=0) : SessionCommand;
+public readonly record struct LocalChatSpeakerIdentity(string Account,long Epoch,ushort Character,uint Created,long? Selection)
+{
+    public bool Matches(LocalAccountSnapshot account,SessionSnapshot snapshot)=>
+        account.Account==Account&&account.Epoch==Epoch&&account.Selected is {} actor
+        &&actor.Id==Character&&actor.Created==Created&&snapshot.Get<LocalChannelState>()?.SelectionGeneration==Selection;
+}
+public sealed record LocalChatMegaphoneCommand(ushort Sequence,byte Kind,uint Slot,string Text,string LinkProof="",byte LinkCount=0) : SessionCommand
+{
+    public LocalChatSpeakerIdentity? Speaker {get;init;}
+}
 public sealed record LocalChatReplay(Guid Owner,long Epoch,ushort Character,long Selection,LocalChatMegaphoneCommand Request) : IModuleState;
 public sealed record LocalChatOutcome(string Status,LocalAccountSnapshot Account,LocalAssetsSnapshot? Assets=null,
     bool Apply=false,string? Reason=null,LocalChatReplay? Replay=null) : IModuleOutcome
@@ -14,15 +23,17 @@ public sealed record LocalChatOutcome(string Status,LocalAccountSnapshot Account
 }
 public static class LocalChatRules
 {
-    // C416 from the matching client wrapped its item label in DEL DEL [label] DEL.
-    private static readonly Regex ItemLabel=new(@"\x7f\x7f\[[^\p{Cc}]+\]\x7f",RegexOptions.CultureInvariant);
+    // 110CN client (0x1441d2e80) skips one leading DEL at index 0 and wraps each item label
+    // in DEL [label] DEL (so message-start links appear as DEL DEL [label] DEL, followed by
+    // DEL [label2] DEL for adjacent/subsequent links). Legacy tests may also use DEL DEL [label] DEL.
+    private static readonly Regex ItemLabel=new(@"\x7f{1,2}\[([^\p{Cc}]+)\]\x7f",RegexOptions.CultureInvariant);
 
     public static bool ValidMessage(string text,byte linkCount)
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>255)return false;
         if(linkCount==0||!text.Contains('\u007f'))return !text.Any(char.IsControl);
         int labels=0;
-        var visible=ItemLabel.Replace(text,match=>{labels++;return match.Value[3..^2];});
+        var visible=ItemLabel.Replace(text,match=>{labels++;return match.Groups[1].Value;});
         return labels==linkCount&&!visible.Any(char.IsControl);
     }
     public static bool Ready(SessionSnapshot snapshot)
@@ -59,6 +70,10 @@ public sealed class LocalChatExecutor(ILocalEntryStore entry,ILocalAssetsStore s
         if(command is not (LocalChatAuthorizeCommand or LocalChatMegaphoneCommand))return await inner.ExecuteAsync(command,context,token);
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         CommandEffect Result(string status,string? reason=null)=>new("LocalChat",new LocalChatOutcome(status,account,Reason:reason));
+        // The 110CN host prepares resources before submitting the debit. The player
+        // may have selected again while that work or an earlier command was pending.
+        if(command is LocalChatMegaphoneCommand { Speaker: { } speaker } && !speaker.Matches(account,context.Snapshot))
+            return Result("Rejected","发言角色已变化，请重新发送。");
         if(!LocalEntryRules.Owns(account,context.SessionId))throw new LocalEntryLeaseException();
         if(account.Selected is null)await entry.ValidateLocalOwnerAsync(account,token);
         else await entry.ValidateLocalCharacterAsync(account,token);

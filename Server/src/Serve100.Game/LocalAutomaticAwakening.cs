@@ -27,7 +27,7 @@ public static class LocalAutomaticAwakeningRules
             for(int rank=1;rank<=fixedCap;rank++)if(skill.Cost(rank,profile.Quests)!=0)return 0;
             return checked((byte)fixedCap);
         }
-        if(!profile.Initialized||profile.Progression.GrowType>>4<2||!skill.Active||!skill.OrdinarySp
+        if(!profile.Initialized||profile.Progression.GrowType>>4<2||!skill.OrdinarySp
             ||!skill.SecondFitness.Contains(2)||skill.QuestDiscount is not {} discount
             ||!discount.Amounts.Any(n=>n>0)||profile.Quests.Cleared.GetValueOrDefault(discount.QuestId)==0
             ||!skill.Available(profile))return 0;
@@ -55,7 +55,7 @@ public static class LocalAutomaticAwakeningRules
             if(previous is not null)rows[rows.FindIndex(s=>s.Id==definition.Id)]=previous with {Level=rank};
             else
             {
-                ushort slot=LocalSkillsRules.Allocate(used,true,job);used.Add(slot);rows.Add(new(definition.Id,rank,slot));
+                ushort slot=LocalSkillsRules.Allocate(used,definition.Active,job);used.Add(slot);rows.Add(new(definition.Id,rank,slot));
             }
         }
         if(rows is null)return profile;
@@ -65,7 +65,7 @@ public static class LocalAutomaticAwakeningRules
     private static bool ForeignFreeRank(LocalSkillDefinition skill,LocalGameplayProfile profile,byte rank)
     {
         int branch=profile.Progression.GrowType&15;
-        if(profile.Progression.GrowType>>4<2||branch>5||skill.FreeLevel>0||!skill.Active||!skill.OrdinarySp
+        if(profile.Progression.GrowType>>4<2||branch>5||skill.FreeLevel>0||!skill.OrdinarySp
             ||!skill.SecondFitness.Contains(2)||skill.SecondMaximum.IsEmpty||skill.QuestDiscount is not {} discount
             ||!discount.Amounts.Any(n=>n>0)||profile.Quests.Cleared.GetValueOrDefault(discount.QuestId)==0)return false;
         int primary=skill.GrowMaximum.Length==1?skill.GrowMaximum[0]:branch<skill.GrowMaximum.Length?skill.GrowMaximum[branch]:0;
@@ -85,6 +85,23 @@ public static class LocalAutomaticAwakeningRules
         // an existing duel page does not receive its +5 learning allowance.
         var profile=LocalSkillMasterRules.Expire(account,original,catalog,now);
         bool master=LocalPremiumRules.Remaining(account.Premium,LocalPremiumRules.SkillMaster,now)>0;
+        // 旧版全任务券可能先完成三觉，漏掉卷轴任务及其级联折扣。只修复有用券记录且整条三觉链已完成的存档。
+        var quests=profile.Quests;
+        if(character.Level>=110&&profile.Progression.GrowType>>4==3
+            &&profile.QuestTicketCooldowns.ContainsKey(10319239)
+            &&quests.Cleared.GetValueOrDefault((ushort)6413)==0
+            &&quests.Cleared.GetValueOrDefault((ushort)12313)==0
+            &&!quests.Active.ContainsKey(6413)&&!quests.Active.ContainsKey(12313)
+            &&new ushort[]{12301,6420,6421,6422,6423}.All(id=>quests.Cleared.GetValueOrDefault(id)>0))
+        {
+            // 按本职业技能资源退还实际支付的折扣差额，不重发卷轴或其他实物奖励。
+            var effects=profile.Skills.Concat(profile.SkillStyles?.Other.Skills??[])
+                .Concat(profile.DuelSkills?.Skills??[]).Select(s=>s.Id).Distinct()
+                .Where(id=>catalog.Get(character.Job,id) is {OrdinarySp:true,QuestDiscount.QuestId:6413})
+                .Select(id=>new LocalSkillQuestEffect(character.Job,id,true,false)).ToImmutableArray();
+            var repaired=profile with {Quests=quests with {Cleared=quests.Cleared.SetItem(12313,1).SetItem(6413,1)}};
+            profile=LocalSkillsRules.ApplyQuestEffects(character.Job,character.Level,profile,repaired,effects,catalog,master);
+        }
         var current=RestorePage(character.Job,character.Level,profile,catalog,master);
         if(profile.SkillStyles is {} styles)
         {

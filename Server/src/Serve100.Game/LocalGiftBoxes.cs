@@ -64,6 +64,7 @@ public sealed record LocalGiftBoxDefinition(LocalItemTemplate Template,int Selec
     public byte StarterWeaponStat=>Client110Verified && Template.TemplateId is >=499911011 and <=499911014
         ? (byte)(Template.TemplateId-499911010) : (byte)0;
     public ushort StarterWeaponBase {get;init;}
+    public bool ArcherOnly { get; init; }
     public LocalGiftBoxUsagePolicy? Usage { get; init; }
     public LocalClient110OptionLevelRule? OptionLevelRule { get; init; }
     public ushort RequestOpcode=>OneShotEquipmentBox?(ushort)507:RandomUse || SelectionCount>=0?(ushort)160:(ushort)510;
@@ -90,6 +91,13 @@ public static partial class LocalGiftBoxRules
             && saved is {ResourceHash:FirstLotteryHash,StackLimit:1000}
                 or {ResourceHash:BeforeContradictionRateHash or BeforeDarkEyeHash or BeforeCrystalBundleHash or BeforeSoulSourceHash,StackLimit:99999})
             saved=saved with {StackLimit=current.StackLimit,ResourceHash=current.ResourceHash};
+        // Only the two published five-stone boxes may use their exact ten-stone successors.
+        // Compare a copy so rejection leaves the original instance, binding and locks intact.
+        if(saved.TemplateId==current.TemplateId &&
+            ((saved.TemplateId,saved.ResourceHash,current.ResourceHash) is
+                (499911251,"8D39D2B6E159C9F4EDF47D0EB92C3500C761534829C8C82500D074B7620FAB19","29259D1C4B5376BF26C9F69CF9ECA7C2FF32C5C98184964F643305B0ECD2E4A4") or
+                (499911252,"B85C427A15ED7901541F7AD07E38B86F5BD0D50A2DB85F61BDDABFD7C6853543","A46DB9C0A84FF49533110A6F2970EA92DE70403D5AC75C19F42DD30E95A1A838")))
+            saved=saved with {ResourceHash=current.ResourceHash};
         return LocalItemRules.SameBoxSourceTemplate(saved,current);
     }
 
@@ -113,6 +121,7 @@ public static partial class LocalGiftBoxRules
         if(openCount>1 && (!definition.RandomUse || definition.Usage is not null))
             throw Reject(LocalGiftFailure.RequestType,"This gift does not support batch use");
         CheckSource(source,character,now.ToUnixTimeSeconds(),definition.MaximumLevel,definition.UsableFrom,allowArcher:definition.Template.ArcherPermitted);
+        if(definition.ArcherOnly && character.Job!=16) throw Reject(LocalGiftFailure.Job,"Gift box requires an archer");
         LocalItemTradeRules.ValidateState(source);
         if(!MatchesGiftSource(source.Template,definition.Template) || !LocalItemRules.OrdinaryCore(source)
             || !LocalItemQuickSlots.OpenInventory(source,before))
@@ -287,11 +296,14 @@ public static partial class LocalGiftBoxRules
                             grant=grant with {Attributes=grant.Attributes with {Enchantment=reward.Enchantment},Raw119=raw.ToImmutableArray()};
                         }
                         var optionRule=reward.OptionLevelRule??definition.OptionLevelRule;
-                        if(growth110 is not null && optionRule is {} rule)
+                        if(growth110 is not null)
                         {
                             bool isSeon110=template.MinimumLevel>=110;
-                            if(growth110.RollOptionLevel(rule,isSeon110,random) is {} rolledLevel
-                                && LocalClient110GrowthRules.BuildSeededOptions(template,growth110,rolledLevel) is {} seededOptions)
+                            int? rolledLevel=optionRule is {} rule
+                                ?growth110.RollOptionLevel(rule,isSeon110,random)
+                                :1;
+                            if(rolledLevel is {} targetLevel
+                                && LocalClient110GrowthRules.BuildSeededOptions(template,growth110,targetLevel) is {} seededOptions)
                             {
                                 grant=grant with {Attributes=grant.Attributes with {Epic110Options=seededOptions}};
                             }

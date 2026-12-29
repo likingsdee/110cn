@@ -9,6 +9,12 @@ internal static partial class LocalPlayerTradeTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B87 trade final plan rejects an unopened sender stack",()=>Run(()=>ClosedOffer(false)));
+        yield return("110CN B87 trade final plan rejects an unopened counteroffer",()=>Run(()=>ClosedOffer(true)));
+        yield return("110CN B18 trade auction-only offers are refused in the quote and bilateral plan",()=>Run(AuctionOnlyOffer));
+        yield return("110CN B18 trade historical fixed expiry preserves the exact delivered item and spends one trade",()=>Run(()=>SuppressedExpiry(true,false)));
+        yield return("110CN B18 trade historical relative expiry honors the full suppression policy at quotation",()=>Run(()=>SuppressedExpiry(false,false)));
+        yield return("110CN B18 trade final checks honor suppressed deadlines on either side and enforce active limits",()=>Run(()=>SuppressedExpiry(false,true)));
         yield return("Weiyang player trade preserves sealed jade and compass facts across dedicated inventories",()=>Run(WeiyangTransfer));
         yield return("Player trade full and split items retain frozen facts with atomic gold and zero recipient fee",()=>Run(Exchange));
         yield return("Player trade rejects bound locked stale and unsupported offers without changing either participant",()=>Run(Rejects));
@@ -19,6 +25,7 @@ internal static partial class LocalPlayerTradeTests
         yield return("Player trade accepts sealed equipment, merges stacks into existing slot, and permits Archer gear",()=>Run(SealedEquipmentAndStackMerge));
         yield return("Player trade supports clear/color cube shared materials in fixed slots 363..374 with merge and full transfer",()=>Run(SharedCubeMaterialsTrade));
         yield return("Player trade accepts finite-trade sealed equipment with Epic110Options and advances trade count",()=>Run(FiniteSealedEquipmentTrade));
+        yield return("110CN traded cards and beads keep verified levels and exhausted trades through sibling mail",()=>Run(UpgradedSiblingMail));
     }
     private static Task Run(Action action){action();return Task.CompletedTask;}
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -92,18 +99,154 @@ internal static partial class LocalPlayerTradeTests
                 legacy with {Raw119=legacy.Raw119.SetItem(89,1)},1,policy,at.ToUnixTimeSeconds()));
         }
     }
+    private static void UpgradedSiblingMail()
+    {
+        const long now=1_770_000_000;
+        foreach(bool card in new[]{true,false})
+        foreach(byte level in new byte[]{1,2})
+        {
+            var template=Stack with {MonsterCard=card,PvfGiftItem=true,TradePolicy=new(1,true,Stack.ResourceHash),AccountAfterFirstTrade=true};
+            var policy=new Policy{Rule=LocalMailAttachmentRule.TradeLimit,Prepared=template,
+                AllowClient110ExtendedMail=true,TradeEnchantLevels=[0,1,2]};
+            var item=Item(1) with {Template=template,Attributes=new(0,0){TradeState=new(0,1,true,template.ResourceHash),EnchantUpgradeCount=level},
+                Raw119=new byte[119].ToImmutableArray().SetItem(18,level)};
+            var buyer=Participant(2,"cloud:2",10000);
+            var trade=LocalPlayerTradeRules.Plan(Participant(1,"cloud:1",0,item),buyer,
+                new(Guid.NewGuid(),[new(3,item,1)],[],0,0,now),policy);
+            var assets=trade.RecipientNext.Assets!;
+            var traded=assets.Items.Single();
+            Check.Equal(1,traded.Attributes.TradeState!.Completed);
+            var sibling=Participant(3,"cloud:2",0).Account.Selected! with {StorageSlot=1};
+            var account=buyer.Account with {Selected=trade.RecipientNext.Character,Characters=[trade.RecipientNext.Character,sibling]};
+            var send=new LocalPlayerMailSendCommand(1,sibling.Name,0,[new(0,traded.Slot,template.TemplateId,1)],"card");
+            var plan=LocalPlayerMailRules.Plan(account,assets,send,policy,now,Guid.NewGuid());
+            LocalPlayerMailValidation.ValidatePlan(account,assets,plan);
+            var escrow=plan.Recipient.Gameplay.Mailbox.Mails.Single().Attachments.Single();
+            Check.True(LocalItemRules.Same(traded,escrow.Asset));
+            var receiving=account with {Selected=plan.Recipient,Characters=[plan.Sender,plan.Recipient]};
+            var claimed=LocalMailboxRules.ClaimIntoInventory(receiving,assets with {CharacterId=sibling.Id,Items=[]},[escrow.ClaimId]);
+            var received=claimed.Assets.Items.Single();
+            Check.True(LocalItemRules.Same(traded,received));
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(received,1,policy,now));
+            Check.Throws<LocalPlayerMailRejectedException>(()=>LocalPlayerMailRules.PlanToRecipient(account,assets,
+                account with {Account="cloud:3"},sibling.Id,send,policy,now,Guid.NewGuid()));
+            Check.Throws<LocalPlayerMailRejectedException>(()=>LocalPlayerMailRules.Plan(account,
+                assets with {Items=[traded with {Raw119=traded.Raw119.SetItem(18,0)}]},send,policy,now,Guid.NewGuid()));
+            var unsupported=new Policy{Rule=LocalMailAttachmentRule.TradeLimit,Prepared=template,AllowClient110ExtendedMail=true};
+            Check.Throws<LocalPlayerMailRejectedException>(()=>LocalPlayerMailRules.Plan(account,assets,send,unsupported,now,Guid.NewGuid()));
+        }
+    }
+
     internal sealed class Policy : ILocalPlayerMailPolicy
     {
         public LocalMailAttachmentRule Rule=LocalMailAttachmentRule.Free;
+        public bool AllowClient110ExtendedMail {get;init;}
+        public ImmutableArray<byte> TradeEnchantLevels {get;init;}=[];
+        public bool AuctionOnly {get;set;}
         public bool Timed;
         public LocalItemTemplate? Prepared;
         public LocalItemTemplate? TradeTemplate(uint id)=>Prepared?.TemplateId==id?Prepared:null;
         public long GoldCarryLimit(byte level)=>10000000;
         public long ItemWeight(uint id)=>1;
-        public LocalPlayerMailAttachmentPolicy? Attachment(uint id)=>new(id,new string('A',64),Rule,Timed);
+        public LocalPlayerMailAttachmentPolicy? Attachment(uint id)=>new(id,new string('A',64),Rule,Timed)
+            {TradeOnlyAuction=AuctionOnly,TradeEnchantLevels=TradeEnchantLevels};
     }
     internal static LocalItemTemplate Stack=>new(110,LocalItemKind.Stackable,121,176,ushort.MaxValue,100,0,1,ushort.MaxValue,new string('A',64));
     internal static LocalItemAsset Item(uint count,ushort slot=121)=>new(Guid.NewGuid(),Stack,count,0,slot,new(0,0),ImmutableArray.CreateRange(new byte[119]),[]);
+    private static void ClosedOffer(bool reverse)
+    {
+        var source=Item(8,153);
+        var owner=Participant(1,"cloud:1",10000,source);
+        var peer=Participant(2,"cloud:2",5000);
+        var policy=new Policy();
+        ImmutableArray<LocalPlayerTradeOffer> offers=[new(3,source,4)];
+        var proof=new LocalPlayerTradeProof(Guid.NewGuid(),reverse?[]:offers,reverse?offers:[],100,200,1770000000);
+        LocalSocialTransferPlan Plan(ushort expansion)
+        {
+            var side=owner with {Assets=owner.Assets! with {BagExpansion=expansion}};
+            return reverse?LocalPlayerTradeRules.Plan(peer,side,proof,policy):LocalPlayerTradeRules.Plan(side,peer,proof,policy);
+        }
+        var expanded=Plan(8);
+        proof.Validate(expanded,policy);
+        Check.Equal(4u,(reverse?expanded.RecipientNext:expanded.SenderNext).Assets!.Items.Single().Count);
+        Check.Throws<InvalidDataException>(()=>Plan(0));
+        Check.Equal(8u,owner.Assets!.Items.Single().Count);
+        Check.True(owner.Account.Selected!.Gameplay.PlayerTradeReceipts.IsEmpty);
+    }
+
+    private static void AuctionOnlyOffer()
+    {
+        const long at=1770000000;
+        var template=Stack with {TemplateId=490711283,PvfGiftItem=true,TradePolicy=new(1,true,Stack.ResourceHash),AccountAfterFirstTrade=true};
+        var source=Item(2) with {Template=template,Attributes=new(0,0){TradeState=LocalItemTradeRules.NewState(template)}};
+        var policy=new Policy{Prepared=template,Rule=LocalMailAttachmentRule.TradeLimit,AllowClient110ExtendedMail=true};
+        var sender=Participant(1,"cloud:1",2000,source);
+        var other=Participant(2,"cloud:2",3000);
+        var proof=new LocalPlayerTradeProof(Guid.NewGuid(),[new(3,source,1)],[],500,0,at);
+        var quote=LocalPlayerTradeRules.Plan(sender,other,proof,policy);
+        policy.AuctionOnly=true;
+        Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(source,1,policy,at));
+        Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.Plan(sender,other,proof,policy));
+        Check.Throws<InvalidDataException>(()=>proof.Validate(quote,policy));
+        Check.Equal(2000L,sender.Assets!.Gold);
+        Check.Equal(0,sender.Assets.Items.Single().Attributes.TradeState!.Completed);
+    }
+
+    private static void SuppressedExpiry(bool fixedDate,bool commitOnly)
+    {
+        bool all=LocalFixedExpirationPolicy.DisableAllItemExpirations,fixedOnly=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=false;
+            LocalFixedExpirationPolicy.DisableFixedExpirations=false;
+            const long at=1770000000,end=at+3600;
+            var template=Stack with {PvfGiftItem=true,TradePolicy=new(1,true,Stack.ResourceHash),AccountAfterFirstTrade=true,
+                ResourceExpiration=fixedDate?end:null,RelativeLifetimeSeconds=fixedDate?0u:3600u};
+            var grant=LocalGiftBoxRules.Grant(template,2,DateTimeOffset.FromUnixTimeSeconds(at));
+            var source=Item(2) with {Template=template,Attributes=grant.Attributes,Raw119=grant.Raw119};
+            var offers=ImmutableArray.Create(new LocalPlayerTradeOffer(3,source,2));
+            var policy=new Policy{Prepared=fixedDate?template with {ResourceExpiration=null}:template,
+                Timed=!fixedDate,AllowClient110ExtendedMail=true,Rule=LocalMailAttachmentRule.TradeLimit};
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(source,2,policy,end));
+            Check.Throws<LocalPlayerTradeItemExpiredException>(()=>LocalPlayerTradeProof.RequireUnexpired(offers,[],end));
+            LocalFixedExpirationPolicy.DisableFixedExpirations=true;
+            if(!fixedDate)
+            {
+                Check.Throws<LocalPlayerTradeItemExpiredException>(()=>LocalPlayerTradeProof.RequireUnexpired([],offers,end));
+                LocalFixedExpirationPolicy.DisableAllItemExpirations=true;
+            }
+            if(commitOnly)
+            {
+                LocalPlayerTradeProof.RequireUnexpired(offers,[],end);
+                LocalPlayerTradeProof.RequireUnexpired([],offers,end);
+                LocalFixedExpirationPolicy.DisableAllItemExpirations=false;
+                Check.Throws<LocalPlayerTradeItemExpiredException>(()=>LocalPlayerTradeProof.RequireUnexpired([],offers,end));
+                return;
+            }
+            var plan=LocalPlayerTradeRules.Plan(Participant(1,"cloud:1",0,source),Participant(2,"cloud:2",0),
+                new(Guid.NewGuid(),offers,[],0,0,end),policy);
+            var received=plan.RecipientNext.Assets!.Items.Single();
+            Check.Equal(source.InstanceId,received.InstanceId);
+            Check.Equal(end,received.Attributes.ExpiresAt!.Value);
+            Check.True(LocalItemRules.Bytes(source.Raw119,received.Raw119));
+            Check.Equal(1,received.Attributes.TradeState!.Completed);
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(received,1,policy,end));
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(source with {Raw119=Item(2).Raw119},2,policy,end));
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(source with {Attributes=source.Attributes with {Locked=true}},2,policy,end));
+            if(!fixedDate)
+            {
+                var mixed=template with {ResourceExpiration=end,RelativeLifetimeSeconds=60};
+                policy.Prepared=mixed;
+                Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(source with {Template=mixed},2,policy,at));
+            }
+        }
+        finally
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=all;
+            LocalFixedExpirationPolicy.DisableFixedExpirations=fixedOnly;
+        }
+    }
+
     private static void UseReceivedGift()
     {
         var at=DateTimeOffset.UtcNow;

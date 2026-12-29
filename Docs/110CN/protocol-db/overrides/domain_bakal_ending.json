@@ -41,6 +41,24 @@
   ],
   "functions": [
     {
+      "rva": "0x39ac910",
+      "name": "RaidState_ApplyAndUpdateMovie",
+      "class_or_module": "RaidMovie",
+      "summary_cn": "N574 先解析状态和子状态，再取当前攻坚队。0x39ac995 附近检查当前对象，找不到攻坚队时会提前返回。希洛克的非 3 状态可经 0x39ad1ee 关闭影片，状态 3 可经 0x39ad869 启动影片。无翻牌列表时也要在移除攻坚队前发出结束影片的状态通知。",
+      "related_opcodes": ["N574", "N578", "N588", "C651"],
+      "key_offsets": "攻坚队对象 +0x28，当前 ID +0x20，主状态 raid+0x34，子状态 raid+0x3C",
+      "verified_source": "DNF.exe D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309 静态核对 0x39ac910、0x39ad1bd、0x39ad742、0x39ad869。客户端实测待验。"
+    },
+    {
+      "rva": "0x4439de0",
+      "name": "RaidMovie_OnSkipDialogResult",
+      "class_or_module": "RaidMovie",
+      "summary_cn": "攻坚影片跳过对话框返回 0 时以 true 调用 0x37d9df0，影片模式允许时发送 C651(1)。取消或关闭传 false。确认回调清理对话框状态，服务端应单独结束该玩家的影片展示。希洛克最终结算后仍可收到 C651，不能仅依靠攻坚队当前成员表分发。",
+      "related_opcodes": ["C651", "N586", "N574"],
+      "key_offsets": "0x37d9b50 检查影片 +0x589 及播放窗 0x642，0x443a0a0 打开确认框，窗口 +0x580 标记确认中",
+      "verified_source": "DNF.exe D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309 静态核对 0x4439de0、0x37d9df0、0x37d9b50，110CN 希洛克最终无牌结算后服务端日志中的 C651。"
+    },
+    {
       "rva": "0x37d9b20",
       "name": "RaidMovie_RequestCloseFromRaidState",
       "class_or_module": "RaidMovie",

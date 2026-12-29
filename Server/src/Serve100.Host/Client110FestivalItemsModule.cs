@@ -73,17 +73,19 @@ public static partial class Client110FestivalItemsModule
         ILocalExpertJobCatalog? expertJobs = null,
         ILocalDisguiseCatalog? disguises = null,
         Action<uint, uint>? prepareEpicDesign = null,
+        Func<uint, LocalRidingPotionDefinition?>? ridingPotions = null,
         Action<IEnumerable<uint>>? prepareArtifactTicket = null)
     {
         var collectHandler = new CollectBoxHandler(catalog, collectBoxes, clock);
         var disguiseFollowUpHandler = new DisguiseFollowUpHandler();
+        var potionHandler = new PotionHandler(experienceItems, quests, unlockSpecialChannelQuests, expertJobs, disguises, prepareArtifactTicket);
         return new Dictionary<ushort, IFrameHandler>
         {
-            [Client110FestivalItemsPackets.DisassembleOpcode] = new DisassembleHandler(battlePass),
-            [Client110FestivalItemsPackets.PotionOpcode] = new PotionHandler(experienceItems, quests, unlockSpecialChannelQuests, expertJobs, disguises, prepareArtifactTicket),
+            [Client110FestivalItemsPackets.DisassembleOpcode] = new DisassembleHandler(battlePass, quests, unlockSpecialChannelQuests),
+            [Client110FestivalItemsPackets.PotionOpcode] = potionHandler,
             [211] = disguiseFollowUpHandler,
             [212] = disguiseFollowUpHandler,
-            [Client110FestivalItemsPackets.UpgradeOpcode] = new Upgrade80Handler(prepareCraft),
+            [Client110FestivalItemsPackets.UpgradeOpcode] = new Upgrade80Handler(prepareCraft, quests, unlockSpecialChannelQuests),
             [Client110FestivalItemsPackets.QualityBoxOpcode] = new QualityBoxHandler(Client110FestivalItemsPackets.QualityBoxOpcode),
             [Client110FestivalItemsPackets.AvatarEmblemOpcode] = new AvatarEmblemHandler(quests, unlockSpecialChannelQuests),
             [Client110FestivalItemsPackets.PurifyOpcode] = new Purify204Handler(prepareCraft),
@@ -91,10 +93,10 @@ public static partial class Client110FestivalItemsModule
             [Client110FestivalItemsPackets.TeleportOpcode] = new TeleportHandler(),
             [Client110FestivalItemsPackets.AuraTeleportOpcode] = new AuraTeleportHandler(),
             [Client110FestivalItemsPackets.PrivilegeTeleportOpcode] = new PrivilegeTeleportHandler(),
-            [Client110FestivalItemsPackets.BeadEnchantOpcode] = new BeadEnchantHandler(prepareCraft),
-            [Client110FestivalItemsPackets.ForgeOpcode] = new Forge430Handler(prepareCraft),
+            [Client110FestivalItemsPackets.BeadEnchantOpcode] = new BeadEnchantHandler(prepareCraft, quests, unlockSpecialChannelQuests),
+            [Client110FestivalItemsPackets.ForgeOpcode] = new Forge430Handler(prepareCraft, quests, unlockSpecialChannelQuests),
             [Client110FestivalItemsPackets.ItemActionOpcode] = new ItemAction507Handler(
-                battlePass, quests, unlockSpecialChannelQuests, battlePassExpCatalog, backgroundCatalog, epicOptionCrystalHandler, prepareAvatarConversion, preparePetSkin, monsterCollectionCatalog, skinStorageEnabled, attendanceCatalog, prepareEpicDesign),
+                battlePass, quests, unlockSpecialChannelQuests, battlePassExpCatalog, backgroundCatalog, epicOptionCrystalHandler, prepareAvatarConversion, preparePetSkin, monsterCollectionCatalog, skinStorageEnabled, attendanceCatalog, prepareEpicDesign, ridingPotions),
             [Client110FestivalItemsPackets.CashPackageOpenOpcode] = new CashPackage510Handler(catalog, commerce),
             [Client110FestivalItemsPackets.PetEvolutionOpcode] = new PetEvolution874Handler(preparePetEvolution),
             [Client110FestivalItemsPackets.EquipmentEmblemOpcode] = new EquipmentEmblemHandler(quests, unlockSpecialChannelQuests),
@@ -103,8 +105,8 @@ public static partial class Client110FestivalItemsModule
             [Client110FestivalItemsPackets.CollectBoxAddOpcode] = collectHandler,
             [Client110FestivalItemsPackets.CollectBoxRemoveOpcode] = collectHandler,
             [Client110FestivalItemsPackets.CollectBoxExtendOpcode] = collectHandler,
-            [Client110FestivalItemsPackets.TextureChangeOpcode] = new Texture1538Handler(prepareCraft),
-            [Client110FestivalItemsPackets.InheritanceOpcode] = new Inheritance1722Handler(prepareCraft),
+            [Client110FestivalItemsPackets.TextureChangeOpcode] = new Texture1538Handler(prepareCraft, quests, unlockSpecialChannelQuests),
+            [Client110FestivalItemsPackets.InheritanceOpcode] = new Inheritance1722Handler(prepareCraft, quests, unlockSpecialChannelQuests),
             [Client110FestivalItemsPackets.MythologyQualityBoxOpcode] = new QualityBoxHandler(Client110FestivalItemsPackets.MythologyQualityBoxOpcode),
             [Client110FestivalItemsPackets.RemodelOpcode] = new Remodel1734Handler(prepareCraft),
             [Client110FestivalItemsPackets.MythologySingleQualityBoxOpcode] = new QualityBoxHandler(Client110FestivalItemsPackets.MythologySingleQualityBoxOpcode),
@@ -127,10 +129,12 @@ public static partial class Client110FestivalItemsModule
         Client110FestivalCatalog catalog,
         ILocalCollectBoxes? collectBoxes,
         Func<DateTimeOffset> clock,
-        Func<LocalBattlePassDefinition?>? battlePass = null)
+        Func<LocalBattlePassDefinition?>? battlePass = null,
+        Client110DaphneShelf? daphne = null,
+        Client110SeriaShelf? seria = null)
     {
         var stamps = new ConditionalWeakTable<GameSession, EntryProjectionStamp>();
-        return (packet, context, result, token) => ProjectEntryAsync(packet, context, result, catalog, collectBoxes, clock, battlePass, stamps, token);
+        return (packet, context, result, token) => ProjectEntryAsync(packet, context, result, catalog, collectBoxes, clock, battlePass, stamps, token, daphne, seria);
     }
 
     private static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> EnumerateRoutes(
@@ -187,7 +191,9 @@ public static partial class Client110FestivalItemsModule
         Func<DateTimeOffset> clock,
         Func<LocalBattlePassDefinition?>? battlePass,
         ConditionalWeakTable<GameSession, EntryProjectionStamp> stamps,
-        CancellationToken token)
+        CancellationToken token,
+        Client110DaphneShelf? daphne = null,
+        Client110SeriaShelf? seria = null)
     {
         if (!context.Client110Bridge
             || result.Outcome is "LocalEntryAlreadyTownReady" or "LocalEntryTownSyncIgnored")
@@ -221,7 +227,18 @@ public static partial class Client110FestivalItemsModule
 
         var now = clock();
         uint? battlePassEndsAt = ResolveActiveBattlePassEndsAt(battlePass, now);
+        var assets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+        var currentAssets = assets is not null && assets.Owner == account.OwnerGuid && assets.Epoch == account.Epoch
+            && assets.CharacterId == character.Id
+            ? assets
+            : null;
         var activeEventIds = catalog.GetActiveEventIds();
+        bool showSeria = inTown && currentAssets is not null && !catalog.SeriaProducts.IsEmpty && seria?.Available == true;
+        if (showSeria)
+            activeEventIds = activeEventIds.Add(Client110SeriaStore.EventId);
+        bool showDaphne = inTown && currentAssets is not null && catalog.DaphneEnabled && daphne?.Available == true;
+        if (showDaphne)
+            activeEventIds = activeEventIds.Add(Client110DaphneStore.EventId);
         // Include all verified 110CN open_event flags so EventManager::isOpenEvent unlocks
         // all raid/legion/special channels 24x7 without open-day time restrictions.
         var endgameEvents = Client110FestivalItemsPackets.AlwaysOpenEndgameEventIds;
@@ -244,9 +261,13 @@ public static partial class Client110FestivalItemsModule
                 Client110FestivalItemsPackets.EventVisibility108(
                     combinedEventIds,
                     battlePassEndsAt,
-                    dailyAttendanceDoubleDaysMmdd: Client110FestivalItemsPackets.UpcomingSundayMmdd(now)),
+                    dailyAttendanceDoubleDaysMmdd: Client110FestivalItemsPackets.UpcomingSundayMmdd(now),
+                    seriaShopYear: showSeria ? now.ToOffset(TimeSpan.FromHours(8)).Year : null),
                 token);
         }
+
+        if (combinedEventIds.Contains(Client110DuskyEvent.Id) && character.Level >= 110)
+            await SendNoticeAsync(context, 2339, packet.Sequence, Client110DuskyEventModule.Notice(character.Gameplay.Dusky2666), token);
 
         var collectBoxBodies = BuildCollectBoxProjectionPackets(account, character, catalog, collectBoxes, now);
         for (int i = 0; i < collectBoxBodies.Count; i++)
@@ -255,11 +276,11 @@ public static partial class Client110FestivalItemsModule
                 collectBoxBodies[i], token);
         }
 
-        var assets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
-        var currentAssets = assets is not null && assets.Owner == account.OwnerGuid && assets.Epoch == account.Epoch
-            && assets.CharacterId == character.Id
-            ? assets
-            : null;
+        if (showSeria)
+            await seria!.ProjectAsync(context, packet.Sequence, character, currentAssets!, now, token);
+        if (showDaphne)
+            await daphne!.ProjectAsync(context, packet.Sequence, character, currentAssets!, now, token);
+
         var summer = LocalMidsummer2021Rules.ReadClient110State(currentAssets, account);
         bool lotteryEnabled = activeEventIds.Contains(Client110FestivalItemsPackets.FestivalLotteryEventId)
             || summer != LocalMidsummer2021State.Empty;
@@ -301,7 +322,10 @@ public static partial class Client110FestivalItemsModule
         private static bool HasResolvedPackage(ILocalCommerceCatalog? commerce, uint templateId)
         {
             if (commerce is null) return false;
-            if (commerce is LocalCommerceCatalog localCatalog) return localCatalog.HasCashPackage(templateId);
+            if (commerce is LocalCommerceCatalog localCatalog && localCatalog.HasCashPackage(templateId)) return true;
+            if ((commerce.FindGiftBox(templateId) ?? commerce.EnsureGiftBox(templateId)) is { RequestOpcode: Client110FestivalItemsPackets.CashPackageOpenOpcode })
+                return true;
+            if (commerce is LocalCommerceCatalog) return false;
             try { return commerce.ResolvePackage(templateId) is not null; }
             catch (InvalidDataException) { return false; }
         }
@@ -447,42 +471,6 @@ public static partial class Client110FestivalItemsModule
         ILocalDisguiseCatalog? disguises = null,
         Action<IEnumerable<uint>>? prepareArtifactTicket = null) : IFrameHandler
     {
-        private async ValueTask<RouteResult> ApplyArtifactTicketAsync(
-            LocalPotionUseRequest use, ushort sequence, RouteContext context, CancellationToken token)
-        {
-            const ushort opcode = Client110FestivalItemsPackets.PotionOpcode;
-            async ValueTask<RouteResult> Reject(string? reason)
-            {
-                await SendAckAsync(context, opcode, sequence, LocalPotionPackets.Rejected(use), token);
-                return new("Client110ArtifactTicketRejected", reason);
-            }
-
-            var snapshot = context.Session.Snapshot;
-            if (prepareArtifactTicket is null || context.NativeRequestIsNew == false || use.List != 0
-                || snapshot.Get<LocalAccountSnapshot>()?.Selected is not {} selected
-                || snapshot.Get<LocalAssetsSnapshot>() is not {} assets
-                || !LocalItemRules.All(assets).Any(x=>x.Location==0 && x.Slot==use.Slot && x.Template.TemplateId==use.TemplateId))
-                return await Reject("Invalid artifact ticket request");
-            uint[] targets = selected.Gameplay.SpecialAssets.Items.Where(LocalAvatarDrillRules.NeedsSocketLayout)
-                .Select(x=>x.Template.TemplateId).Distinct().ToArray();
-            if (targets.Length==0) return await Reject("No eligible artifact avatar");
-            try { await Task.Run(()=>prepareArtifactTicket(targets),token); }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or OverflowException)
-            { return await Reject(ex.Message); }
-
-            var command = new LocalAvatarDrillCommand(sequence,use.Slot,0,0)
-                { TicketSnapshot=(assets.Revision,assets.AccountRevision) };
-            var effect = await context.Session.SubmitAsync(command,token);
-            var result = effect.Outcome as LocalAvatarDrillOutcome ?? throw new ProtocolException("Missing drill outcome");
-            if (result.Result==LocalAvatarDrillStatus.LeaseLost) throw new ProtocolException("Retired drill owner");
-            if (result.Result!=LocalAvatarDrillStatus.Used) return await Reject(result.Reason);
-            var character = result.Account.Selected ?? throw new ProtocolException("Missing drill character");
-            var next = result.Assets ?? throw new ProtocolException("Missing ticket inventory");
-            await SendAllAsync(context,sequence,[(1,opcode,LocalPotionPackets.Accepted(use)),
-                (0,13,AvatarBagPacket188(character)),(0,13,OrdinaryBagPacket188(next))],token);
-            return new("Client110ArtifactTicketUsed", null);
-        }
-
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var use = Client110FestivalItemsPackets.ReadPotion110(packet.Body);
@@ -558,6 +546,48 @@ public static partial class Client110FestivalItemsModule
                 return new("Client110Disguise" + disguiseOutcome.Result, disguiseOutcome.Reason);
             }
 
+            return await ConsumeAsync(use, packet, context, token);
+        }
+
+        private async ValueTask<RouteResult> ApplyArtifactTicketAsync(
+            LocalPotionUseRequest use, ushort sequence, RouteContext context, CancellationToken token)
+        {
+            const ushort opcode = Client110FestivalItemsPackets.PotionOpcode;
+            async ValueTask<RouteResult> Reject(string? reason)
+            {
+                await SendAckAsync(context, opcode, sequence, LocalPotionPackets.Rejected(use), token);
+                return new("Client110ArtifactTicketRejected", reason);
+            }
+
+            var snapshot = context.Session.Snapshot;
+            if (prepareArtifactTicket is null || context.NativeRequestIsNew == false || use.List != 0
+                || snapshot.Get<LocalAccountSnapshot>()?.Selected is not {} selected
+                || snapshot.Get<LocalAssetsSnapshot>() is not {} assets
+                || !LocalItemRules.All(assets).Any(x=>x.Location==0 && x.Slot==use.Slot && x.Template.TemplateId==use.TemplateId))
+                return await Reject("Invalid artifact ticket request");
+            uint[] targets = selected.Gameplay.SpecialAssets.Items.Where(LocalAvatarDrillRules.NeedsSocketLayout)
+                .Select(x=>x.Template.TemplateId).Distinct().ToArray();
+            if (targets.Length==0) return await Reject("No eligible artifact avatar");
+            try { await Task.Run(()=>prepareArtifactTicket(targets),token); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or OverflowException)
+            { return await Reject(ex.Message); }
+
+            var command = new LocalAvatarDrillCommand(sequence,use.Slot,0,0)
+                { TicketSnapshot=(assets.Revision,assets.AccountRevision) };
+            var effect = await context.Session.SubmitAsync(command,token);
+            var result = effect.Outcome as LocalAvatarDrillOutcome ?? throw new ProtocolException("Missing drill outcome");
+            if (result.Result==LocalAvatarDrillStatus.LeaseLost) throw new ProtocolException("Retired drill owner");
+            if (result.Result!=LocalAvatarDrillStatus.Used) return await Reject(result.Reason);
+            var character = result.Account.Selected ?? throw new ProtocolException("Missing drill character");
+            var next = result.Assets ?? throw new ProtocolException("Missing ticket inventory");
+            await SendAllAsync(context,sequence,[(1,opcode,LocalPotionPackets.Accepted(use)),
+                (0,13,AvatarBagPacket188(character)),(0,13,OrdinaryBagPacket188(next))],token);
+            return new("Client110ArtifactTicketUsed", null);
+        }
+
+        private async ValueTask<RouteResult> ConsumeAsync(
+            LocalPotionUseRequest use, WirePacket packet, RouteContext context, CancellationToken token)
+        {
             var command = new LocalPotionUseCommand(packet.Sequence, use.Slot, use.List, use.NativeReference, use.TemplateId, use.Reserved)
             {
                 NativeRequestPosition = context.NativeRequestPosition,
@@ -594,15 +624,24 @@ public static partial class Client110FestivalItemsModule
                     if (use.List == 0)
                         bodies.Add((0, 14, ConsumableSlotDelta188(assets, use.Slot)));
                 }
-                else
+                else if (!outcome.PreservedQuickSlotRoar)
                 {
-                    // 普通药水与无限猫头鹰（51/2660234）均在 ACK 44 后紧跟 188B N14 单格更新：
-                    // 无限猫头鹰不扣堆叠，回推原数量可防止客户端 0x143fa85cd 本地假扣 1 个。
+                    // 自动斗神在原快捷格保留同一个实例，成功时只回 ACK44。
+                    // 普通药、猫头鹰及重放仍需按已提交的库存纠正数量。
                     bodies.Add((0, 14, ConsumableSlotDelta188(assets, use.Slot)));
                 }
 
                 if (outcome.Result == LocalPotionStatus.Used && outcome.WatcherGaugeChanged)
                     bodies.Add((0, LocalWatcherPackets.GaugeOpcode110, LocalWatcherPackets.Gauge(LocalWatcherGaugeRules.Read(character.Gameplay))));
+                if (outcome.Result == LocalPotionStatus.Used && outcome.QuestProgressChanged && quests is not null)
+                {
+                    bool inDungeon = context.Session.Snapshot.Get<LocalDungeonState>() is
+                    {
+                        Phase: LocalDungeonPhase.Loading or LocalDungeonPhase.Ready
+                    };
+                    bodies.Add((0, Client110QuestPackets.ActiveQuestsOpcode,
+                        Client110DungeonModule.BuildActiveQuestsN561(character, assets, quests, inDungeon)));
+                }
             }
 
             await SendAllAsync(context, packet.Sequence, bodies, token);
@@ -612,6 +651,7 @@ public static partial class Client110FestivalItemsModule
                 use.Slot,
                 use.List,
                 outcome.PetFed,
+                outcome.PreservedQuickSlotRoar,
                 OwlSummoned = outcome.OwlSummon is not null,
                 outcome.Reason,
                 Revision = outcome.Account.Selected?.Revision
@@ -776,6 +816,12 @@ public static partial class Client110FestivalItemsModule
                 byte[] stateBody = BuildSingleCollectBoxPacket(outcome.Account, character, request.Box, selectedBox, catalog, collectBoxes, clock());
                 await SendNoticeAsync(context, Client110FestivalItemsPackets.CollectBoxNoticeOpcode, packet.Sequence, stateBody, token);
                 await SendAckAsync(context, packet.Opcode, packet.Sequence, LocalCollectBoxPackets.Accepted(packet.Opcode, request), token);
+                if (outcome.Assets is { } boxAssets)
+                {
+                    uint boxFame = LocalActorProjection.ResolveClient110Fame(outcome.Account, character, boxAssets);
+                    await SendNoticeAsync(context, Client110EntryPackets.FameUpdateNoticeOpcode, packet.Sequence,
+                        Client110EntryPackets.FameUpdate(character.Id, boxFame), token);
+                }
             }
             else
             {

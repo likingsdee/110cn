@@ -22,6 +22,8 @@ public sealed partial class Client110GrowthCatalog
         ImmutableDictionary<uint, Client110FusionUpgradeRule> FusionUpgrades,
         ImmutableDictionary<uint, Client110FusionExchangeRule> FusionExchanges,
         ImmutableHashSet<uint> MistGearMaterials,
+        ImmutableArray<uint> MistGearCrystalAlternatives,
+        ImmutableDictionary<uint, uint> MistGearTicketTargets,
         ImmutableDictionary<uint, Client110FusionRecipe> FusionRecipes,
         ImmutableHashSet<uint> FusionSources,
         Client110CarvingRule? CarvingRule,
@@ -62,6 +64,8 @@ public sealed partial class Client110GrowthCatalog
 
     public Client110FusionExchangeRule? FindFusionExchange(uint exchangeType)
         => _equipmentBook.Value.FusionExchanges.GetValueOrDefault(exchangeType);
+
+    public ImmutableArray<uint> MistGearCrystalAlternatives => _equipmentBook.Value.MistGearCrystalAlternatives;
 
     public Client110FusionRecipe? FindFusionRecipe(uint donorTemplateId)
         => _equipmentBook.Value.FusionRecipes.GetValueOrDefault(donorTemplateId);
@@ -133,6 +137,8 @@ public sealed partial class Client110GrowthCatalog
                 ImmutableDictionary<uint, Client110FusionUpgradeRule>.Empty,
                 ImmutableDictionary<uint, Client110FusionExchangeRule>.Empty,
                 ImmutableHashSet<uint>.Empty,
+                [10336286u],
+                ImmutableDictionary<uint, uint>.Empty,
                 ImmutableDictionary<uint, Client110FusionRecipe>.Empty,
                 ImmutableHashSet<uint>.Empty,
                 null,
@@ -165,9 +171,11 @@ public sealed partial class Client110GrowthCatalog
 
         var fusionExchanges = ImmutableDictionary<uint, Client110FusionExchangeRule>.Empty;
         var mistGearMaterials = ImmutableHashSet<uint>.Empty;
+        var mistGearTicketTargets = ImmutableDictionary<uint, uint>.Empty;
         if (_resources.OptionalText("etc/epicitemexchange.etc") is { } exText)
         {
             mistGearMaterials = ParseMistGearBasicMaterials(exText);
+            mistGearTicketTargets = ParseMistGearTicketTargets(exText);
             if (_resources.OptionalText("etc/equipmentgrouping.etc") is { } grpText)
             {
                 var group6Armors = fusionRecipes.Values.Where(r => r.Group == 6).Select(r => r.DonorTemplateId);
@@ -183,7 +191,9 @@ public sealed partial class Client110GrowthCatalog
             bakalRules = ParseBakalWeaponRules(bakalText, normalLst, upgradeLst);
         }
 
-        return new(seonUpgrades, seonDowngrades, fusionUpgrades, fusionExchanges, mistGearMaterials, fusionRecipes, fusionSources, carvingRule, bakalRules);
+        var alternatives = ParseMistGearCrystalAlternatives(_resources.OptionalText("etc/detectionstone.etc") ?? "");
+        return new(seonUpgrades, seonDowngrades, fusionUpgrades, fusionExchanges, mistGearMaterials, alternatives, mistGearTicketTargets,
+            fusionRecipes, fusionSources, carvingRule, bakalRules);
     }
 
     // ======================== 1. 105→110 仙界装备升神 ========================
@@ -299,6 +309,33 @@ public sealed partial class Client110GrowthCatalog
         return result.ToImmutable();
     }
 
+    // 同一个 trans material list 还包含其他配方。仅取账绑扭曲的次元晶体对应的一段，保留原顺序。
+    public static ImmutableArray<uint> ParseMistGearCrystalAlternatives(string text)
+    {
+        var table = ExtractBlock(text, "trans material list");
+        var match = Regex.Match(table, @"(?is)\[default index\]\s*10336701\s*\[list\](.*?)\[/list\]");
+        var ids = ParseUInts(match.Groups[1].Value);
+        return ids.Append(10336286u).Where(id => id is not (0 or 10336701u)).Distinct().ToImmutableArray();
+    }
+
+    internal static ImmutableDictionary<uint, uint> ParseMistGearTicketTargets(string epicExchangeText)
+    {
+        // 成对读取券号和装备号。缺项、非数字或重复映射不可跳过，以免后续券号错位。
+        var fields = ExtractBlock(epicExchangeText, "ticket exchange")
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length % 2 != 0)
+            return ImmutableDictionary<uint, uint>.Empty;
+        var result = ImmutableDictionary.CreateBuilder<uint, uint>();
+        for (int i = 0; i < fields.Length; i += 2)
+        {
+            if (!uint.TryParse(fields[i], NumberStyles.None, CultureInfo.InvariantCulture, out uint ticket)
+                || !uint.TryParse(fields[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out uint target)
+                || ticket == 0 || target == 0 || !result.TryAdd(ticket, target))
+                return ImmutableDictionary<uint, uint>.Empty;
+        }
+        return result.ToImmutable();
+    }
+
     public static ImmutableHashSet<uint> ParseMistGearBasicMaterials(string epicExchangeText)
     {
         var builder = ImmutableHashSet.CreateBuilder<uint>();
@@ -381,10 +418,6 @@ public sealed partial class Client110GrowthCatalog
             }
 
             var (gold, rawMats) = ParseGoldAndMaterials(ExtractBlock(blk, "need item"), replaceMap);
-            string refusionRaw = ExtractBlock(blk, "refusion need item");
-            var (sepGold, sepMats) = string.IsNullOrWhiteSpace(refusionRaw)
-                ? (gold, rawMats)
-                : ParseGoldAndMaterials(refusionRaw, replaceMap);
 
             uint[] rarities = ParseUInts(ExtractBlock(blk, "designate item rarity"));
             uint[] levels = ParseUInts(ExtractBlock(blk, "designate item level"));
@@ -422,8 +455,10 @@ public sealed partial class Client110GrowthCatalog
                 isMistGear,
                 gold,
                 rawMats,
-                sepGold,
-                sepMats,
+                // 普通贴膜分离免费。[need item] 和 [refusion need item] 属于融合与再融合。
+                // 星辰提炼共用 C1739，保留其独立费用和部件返还。
+                isMistGear ? gold : 0,
+                isMistGear ? rawMats : [],
                 divReturnId);
         }
 

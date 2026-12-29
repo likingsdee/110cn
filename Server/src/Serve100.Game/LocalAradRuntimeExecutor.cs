@@ -9,6 +9,7 @@ public sealed record LocalAradRuntimeOutcome(ushort Error,LocalAccountSnapshot A
     LocalAradRoster? Roster=null,LocalAradBattleEnd? End=null,LocalAradReplay? Replay=null,bool Publish=false):IModuleOutcome
 {
     public string Status=>Error==0?"Accepted":"Rejected";
+    public bool SettledBattle {get;init;}
     public ImmutableArray<IModuleState> StateChanges=>Publish&&Assets!=null&&Replay!=null?[Account,Assets,Replay]:[];
 }
 public sealed class LocalAradRuntimeExecutor(ILocalAradStore store,ILocalAssetsStore assets,ILocalAradRosterProvider roster,
@@ -20,11 +21,10 @@ public sealed class LocalAradRuntimeExecutor(ILocalAradStore store,ILocalAssetsS
         if(command is not LocalAradRuntimeCommand action)return await inner.ExecuteAsync(command,context,token);
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         CommandEffect Fail(ushort error)=>new("LocalAradRuntime",new LocalAradRuntimeOutcome(error,account));
-        var run=context.Snapshot.Get<LocalDungeonState>();
+        bool sceneAllowed=LocalAradDailyRules.CanUseAradInDungeonBackground(account,context.Snapshot);
         if(!LocalEntryRules.Owns(account,context.SessionId)||account.Selected is not {} character
             ||account.Adventure.Name==null||account.AdventureEconomy is not {} shop
-            ||!LocalAradDailyRules.CanUseAradInLobby(account,context.Snapshot)
-            ||run?.Current(account)==true&&run.Phase!=LocalDungeonPhase.Idle)return Fail(3);
+            ||!sceneAllowed)return Fail(3);
         if(catalog.Regions.Count==0||economy.GradeWeights.IsEmpty||conquest.Zones.Count==0)return Fail(3);
         var before=await assets.ReadAssetsAsync(account,token);
         try
@@ -64,8 +64,12 @@ public sealed class LocalAradRuntimeExecutor(ILocalAradStore store,ILocalAssetsS
                 if(!result.Adventure.Same(write.ProposedAccount.Adventure))
                     throw new InvalidDataException("Prepared Arad account differs from the settled battle");
                 LocalPreparedGameplayProof.Validate(write,account with {Adventure=result.Adventure},before,character,before);
+                // A saved finish may be returned while only the daily/weekly state is refreshed.
                 var success=new CommandEffect("LocalAradRuntime",new LocalAradRuntimeOutcome(0,write.ProposedAccount,
-                    write.ProposedAssets,updatedRoster,result.End,replay,true));
+                    write.ProposedAssets,updatedRoster,result.End,replay,true)
+                {
+                    SettledBattle=action.Request.Opcode==1794 && account.Adventure.Arad.Battle is not null
+                });
                 return new("LocalAradRuntime",Prepared:new LocalDungeonPreparedEffect(write,success,Fail(3)));
             }
             catch {write.Dispose();throw;}

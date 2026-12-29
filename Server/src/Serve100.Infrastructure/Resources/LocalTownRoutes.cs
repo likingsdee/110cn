@@ -42,6 +42,8 @@ public sealed class LocalTownRoutes : ILocalTownRoutes
         _routes.AllowsTransition(character, from, to);
     public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested) =>
         _routes.ResolveTransition(character, from, requested);
+    public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested, LocalSceneTransition? previous) =>
+        _routes.ResolveTransition(character, from, requested, previous);
     public bool AllowsClient110SeonWarpGate(LocalCharacter character, LocalTownPoint from, LocalTownPoint to)
         => _routes.AllowsClient110SeonWarpGate(character, from, to);
 
@@ -59,6 +61,7 @@ public sealed class LocalTownRoutes : ILocalTownRoutes
     public LocalTownPoint? RoomEntry(LocalCharacter character) => _routes.RoomEntry(character);
     public LocalTownPoint? LoginRoomReturnPoint(LocalCharacter character) => _routes.LoginRoomReturnPoint(character);
     public int? DungeonGate(ushort town, ushort area) => _routes.DungeonGate(town, area);
+    public LocalTownPoint? DungeonGateReturnPoint(LocalCharacter character) => _routes.DungeonGateReturnPoint(character);
     /// <summary>Synthetic texts exercise the same catalog parser as production.</summary>
     public static LocalTownRoutes ParseCatalog(IReadOnlyDictionary<ushort, string> townDefinitions,
         IReadOnlyDictionary<string, string> maps, string? xui = null,IReadOnlyDictionary<uint,string>? npcDefinitions=null,

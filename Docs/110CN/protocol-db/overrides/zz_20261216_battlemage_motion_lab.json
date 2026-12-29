@@ -1,0 +1,117 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4fa6b60",
+      "name": "mage_random_pierce_motion",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "首项写入角色 +0x129f8，按 0、1、2、3 分支。0 的形态起手选 373 并清 +0x12abc。1 中重新查询形态，人形取 56，形态按 +0x12abc 的 0、1、2 分别取 374、433、434 并轮转，其他值保留默认 374 且此处不推进。2 取 57。3 再查形态，可选 375 或 58。索引对应本版女法师动作表。",
+      "related_opcodes": [],
+      "key_offsets": "0x4fa6baa 498b4808 0x4fa6bc2 8b01 0x4fa6bc4 41898424f8290100 0x4fa6c22 418b8c24f8290100 0x4fa6c2c 0f859d010000 0x4fa6d1a e8e12dfcff 0x4fa6d2b 3c01 0x4fa6d39 7534 0x4fa6d3b 41b875010000 0x4fa6d62 4589bc24bc2a0100 0x4fa6d6f 41b80c000000 0x4fa6dcf 83f901 0x4fa6dd2 0f8577070000 0x4fa6dfa 4533ff 0x4fa6e77 ba02000000 0x4fa6e82 448bc2 0x4fa6e88 ff90f0150000 0x4fa6f37 e8c42bfcff 0x4fa6f3c 3c01 0x4fa6f3e 0f858a010000 0x4fa6f44 bb76010000 0x4fa6f49 418b8424bc2a0100 0x4fa6f55 41c78424bc2a010001000000 0x4fa6f63 83f801 0x4fa6f68 41c78424bc2a010002000000 0x4fa6f74 bbb1010000 0x4fa6f7b 83f802 0x4fa6f80 4589bc24bc2a0100 0x4fa6f88 bbb2010000 0x4fa6f9d 448bc3 0x4fa6fa8 ff9030120000 0x4fa70de 41b838000000 0x4fa70ec ff9030120000 0x4fa754f 83f902 0x4fa7552 7528 0x4fa7564 448d4137 0x4fa7570 ff9030120000 0x4fa757c 83f903 0x4fa757f 0f85290a0000 0x4fa7635 e8c624fcff 0x4fa7643 7535 0x4fa7651 41b877010000 0x4fa765c 41ff9130120000 0x4fa76d1 41b83a000000 0x4fa76df ff9030120000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4073c10",
+      "name": "skill_forward_actor_parameters",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "技能虚表 +0x378 解析 +0x68、+0x70 关联的角色，转发 EDX、R8D 等参数到角色虚表 +0x15f0。321 两分支传 (2,2)，397 常规更新传 (0,0)。",
+      "related_opcodes": [],
+      "key_offsets": "0x4073c14 488b4168 0x4073c23 488b4170 0x4073c2d 4c8d50d0 0x4073c72 4c8b11 0x4073c85 41ff92f0150000 0x23cd296 ba02000000 0x23cd2aa 448bc2 0x23cd2be ff9078030000 0x23cd344 ba02000000 0x23cd358 448bc2 0x23cd36c ff9078030000 0x168630d 4533c0 0x1686310 33d2 0x1686315 ff9078030000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x47dc1c0",
+      "name": "character_update_4248_424c",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "候选角色表 0x8a14110 的 +0x15f0。把 EDX 和 R8D 分别写入 +0x4248 和 +0x424c。112 直接经该槽传 (2,2)。确认共用存储位置，字段业务含义及打断因果未确定。",
+      "related_opcodes": [],
+      "key_offsets": "0x47dc1f4 898168420000 0x47dc204 89816c420000 0x47dc20a 899148420000 0x47dc210 4489814c420000 0x47dc217 4489b160420000 0x47dc21e 4489b964420000 0x47dc225 e8767f1102 0x4fa6e77 ba02000000 0x4fa6e82 448bc2 0x4fa6e88 ff90f0150000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a774d0",
+      "name": "effect_attach_flag_paths",
+      "class_or_module": "效果对象",
+      "summary_cn": "形态对象表 0x84a0bb8 的 +0x138。0x4a77db5 有清标志路径，0x4a77e02 用 DL=1 调 +0x170，之后存在再次清零的分支。0x4a77f5f 查询 +0x4dc8 非零时可清零。未完整还原调用环境或后续状态。",
+      "related_opcodes": [],
+      "key_offsets": "0x1682bc1 4c8b9668020000 0x1682c3f 41b101 0x1682c42 498bca 0x1682c45 ff9038010000 0x4a77d95 80bf2c03000000 0x4a77da4 e8e7cbd1ff 0x4a77dab 741c 0x4a77db0 33d2 0x4a77db5 ff9070010000 0x4a77de1 ff9018030000 0x4a77de9 740f 0x4a77dfd b201 0x4a77e02 ff9070010000 0x4a77f5c 498bcf 0x4a77f5f e84c2cd3ff 0x4a77f64 84c0 0x4a77f66 740e 0x4a77f6b 33d2 0x4a77f70 ff9070010000 0x4a77f79 e89294e6ff 0x4a77fa4 ff9070010000 0x4a77fd8 ff9070010000 0x4a7801d ff9070010000 0x4a7804c ff9070010000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x47aabb0",
+      "name": "character_flag_4dc8",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "零扩展读取接收者 +0x4dc8 的字节。为 0 只跳过所查的一次清零，仍存在后续条件。",
+      "related_opcodes": [],
+      "key_offsets": "0x47aabb0 0fb681c84d0000 0x47aabb7 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48e1410",
+      "name": "character_flag_12ac",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "零扩展读取接收者 +0x12ac 的字节，效果关联后段可与 1 比较。",
+      "related_opcodes": [],
+      "key_offsets": "0x48e1410 0fb681ac120000 0x48e1417 c3 0x4a77f79 e89294e6ff 0x4a77f7e 3c01",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x40134e0",
+      "name": "skill_buffer_set_read_source",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "设置读取源指针 +0x18 并将 +0x20 的游标置零。397 的事件处理在读取四字节前调用。",
+      "related_opcodes": [],
+      "key_offsets": "0x40134e0 48895118 0x40134e4 c7412000000000 0x40134eb c3 0x1685b71 e86ad99802 0x1685b82 e869d79802",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x84ab70",
+      "name": "skill_buffer_reset_write_position",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "清零 +0x10 的写入游标。397 更新中在两次不同编号的调用前分别使用。",
+      "related_opcodes": [],
+      "key_offsets": "0x84ab70 c7411000000000 0x84ab77 c3 0x16868ae e8bd421cff 0x168691a e851421cff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1a4750",
+      "name": "read_dword_at_10",
+      "class_or_module": "公共字段读取",
+      "summary_cn": "读取接收者 +0x10 四字节。在 397 更新的缓冲区上下文中用作写入长度。",
+      "related_opcodes": [],
+      "key_offsets": "0x1a4750 8b4110 0x1a4753 c3 0x16868e0 e86bdeb1fe 0x16868e5 8bd8 0x1686906 448bcb 0x1686975 e8d6ddb1fe 0x168697a 8bd8 0x168699b 448bcb",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1a47b0",
+      "name": "read_pointer_at_08",
+      "class_or_module": "公共字段读取",
+      "summary_cn": "读取接收者 +8 的指针。397 更新的两次 0x48f03e0 调用前读取数据地址。",
+      "related_opcodes": [],
+      "key_offsets": "0x1a47b0 488b4108 0x1a47b4 c3 0x16868ee e8bddeb1fe 0x16868f3 4c8bc0 0x168690e e8cd9a2603 0x1686983 e828deb1fe 0x1686988 4c8bc0 0x16869a3 e8389a2603",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_pierce_finish_parameters",
+      "title": "连刺形态查询与动作 57 的后续参数",
+      "domain": "skill",
+      "sequence_summary": "0x4f7afd0 在 0x4f7d513 检查 57 和 +0x129f8。0x4f7d69b 与 0x4f7d9ac 两处查询 0x4f69b00，命中形态条件时追加整数 3，否则追加 2，各自继续请求 57。参数 2 还有满足时机后再请求 3 的路径。0x4fa6b60 的循环与收招分别检查形态。",
+      "pitfalls": "技能 112、请求 57、参数 2 或 3、动作表索引 57 或 375 不可互换。离线执行片段的输入为模拟状态，无法确定游戏中何时再次经过这些分支或是否命中。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4f69b00","0x1685620","0x4fa6b60"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，三份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F 与 1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    },
+    {
+      "flow_id": "client110_mage_precencia_shared_values",
+      "title": "太古化身、连刺和炫纹簇的共用角色参数",
+      "domain": "skill",
+      "sequence_summary": "112 的循环和 321 的起手可将相同的角色参数写为 (2,2)。397 常规更新在取动作 331 前写 (0,0)。397 的事件分支另外更新 +0xfe1c，再进入形态对象处理。对象虚表 +0x138 的实现有置位及多处清零，随后 +0x178 的返回值参与后续形态判断。",
+      "pitfalls": "不能由参数覆盖断言某次打断的唯一原因。只回放事件尾段不证明事件可独立交付。对象刚置位也可能随后清除。没有证明冷却、资源扣除、伤害或其他角色同步。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4fa6b60","0x23cd1c0","0x1686260","0x4073c10","0x47dc1c0","0x84ab70","0x1a4750","0x1a47b0","0x40134e0","0x1685b30","0x1682900","0x4a774d0","0x47aabb0","0x48e1410","0x4a814a0","0x1b2c550"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，三份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F 与 1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

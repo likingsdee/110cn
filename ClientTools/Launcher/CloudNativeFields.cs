@@ -31,7 +31,7 @@ internal static class CloudNativeFields
 
     internal static int SelfTest()
     {
-        foreach (var endpoint in new[] { ("127.0.0.1", "7001"), ("103.236.92.250", "7001"), ("203.123.123.123", "17001") })
+        foreach (var endpoint in new[] { ("127.0.0.1", "7001"), ("192.0.2.42", "7001"), ("203.123.123.123", "17001") })
         {
             byte[] original = Convert.FromHexString(Stubs.Login);
             byte[] stub = LoginStub(original, endpoint.Item1, endpoint.Item2);

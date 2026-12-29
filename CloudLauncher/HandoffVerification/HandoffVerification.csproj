@@ -7,7 +7,7 @@
   <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
  </PropertyGroup>
  <ItemGroup>
-  <Compile Include="../UI/LauncherUpdateHandoff.cs" Link="LauncherUpdateHandoff.cs" />
+  <Compile Include="../Shared/LauncherUpdateHandoff.cs" Link="LauncherUpdateHandoff.cs" />
   <Compile Include="../Verification/LauncherHandoffVerification.cs" Link="LauncherHandoffVerification.cs" />
  </ItemGroup>
 </Project>

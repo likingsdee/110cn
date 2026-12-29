@@ -28,7 +28,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomChallengeStore
                 member.Validate();var proposed=await PrepareGameplayChangeCore(member.Expected,member.Before,member.Character,member.Assets,null,token,sharedWrite:write);
                 results.Add(new(proposed.ProposedAccount,proposed.ProposedAssets){BattlePassProgress=proposed.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,results.ToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,results.ToImmutable());
         }
         catch(Exception error)
         {
@@ -52,7 +52,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomChallengeStore
                 _=LocalEvildomChallengeEntryRules.Committed(prepared.ProposedAccount,prepared.ProposedAssets,m.Definition,m.Context,m.SelectionGeneration);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.ToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.ToImmutable());
         }
         catch(Exception error)
         {
@@ -78,7 +78,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomChallengeStore
                 m.Proof.ValidateMaterialized(m.Expected,m.Before,prepared.ProposedAssets);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.ToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.ToImmutable());
         }
         catch(Exception error)
         {

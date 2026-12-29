@@ -1,0 +1,163 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4862ae0",
+      "name": "character_pair_lookup",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "角色技能登记的前置检查。将 EDX 与 R8D 分别保存到 EDI、ESI，依次与节点 +0x20、+0x24 作有符号比较。女法师调用方用 AL 决定是否走构造分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x4862af7 418bf0 0x4862afa 8bfa 0x4862b92 397820 0x4862b95 7c0f 0x4862b97 7f05 0x4862b99 397024 0x4862b9c 7c08",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x485d9e0",
+      "name": "character_pair_register",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "对象为空则返回。可达路径将 R8D、R9D 按原序和反序分别传给 this+0x10120、this+0x10138 上的同一操作。两个顺序不能混用。",
+      "related_opcodes": [],
+      "key_offsets": "0x485d9e0 4885d2 0x485d9e3 0f8438010000 0x485da07 418bf1 0x485da0a 418be8 0x485da0d 4c8bf1 0x485dacb 896c2420 0x485dacf 89742424 0x485dad3 498d8e20010100 0x485dada 4c8d442420 0x485dae4 e81710fefc 0x485dae9 89742428 0x485daed 896c242c 0x485daf1 498d8e38010100 0x485daf8 4c8d442428 0x485db05 e8f60ffefc 0x485db21 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4062440",
+      "name": "skill_pair_common_init",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "三条构造路径共用的初始化调用。R8D 保存到 R12D，调用方在三个样本中传入登记对的第二个值。",
+      "related_opcodes": [],
+      "key_offsets": "0x406246c 458be0 0x4f934ff 41b837000000 0x4f939ee 41b837010000 0x4f93b46 41b839010000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a38600",
+      "name": "mage_pair_112_skill_55_init",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "登记对 (112,55) 的构造路径，传入 55。初始化后主虚表 RVA 0x7e83140，+0x2c0 指向 0x2a398a0。对应女法师技能 55 天雷。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f934d7 ba70000000 0x4f934dc 448d42c7 0x4f934e3 e8f8f58cff 0x4f934ea 743e 0x4f934ff 41b837000000 0x4f9350b e8f050aafd 0x4f93515 41b937000000 0x4f9351b 458d4139 0x4f93525 e8b6a48cff 0x2a38624 4c8bf1 0x2a38627 e8149e6201 0x2a3862d 488d050cab4405 0x2a38634 498906",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a35110",
+      "name": "mage_pair_123_skill_311_init",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "登记对 (123,311) 的构造路径，传入 311。主虚表 RVA 0x7e80b28，+0x2c0 指向 0x147650。技能表 311 为 SummonKruta，不能按首列 123 将此构造路径当作炫纹融合。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f939c4 ba7b000000 0x4f939c9 41b837010000 0x4f939d2 e809f18cff 0x4f939d9 7440 0x4f939ee 41b837010000 0x4f939fa e81117aafd 0x4f93a04 41b937010000 0x4f93a0a 41b87b000000 0x4f93a16 e8c59f8cff 0x2a35123 488bd9 0x2a35126 e815d36201 0x2a3512c 488d05f5b94405 0x2a35133 488903",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a34840",
+      "name": "mage_pair_127_skill_313_init",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "登记对 (127,313) 的构造路径，传入 313。主虚表 RVA 0x7e80118，+0x2c0 指向 0x147650。技能表 313 为 SummonHeilrom，不能按首列 127 将此构造路径当作炫纹爆弹。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f93b1c ba7f000000 0x4f93b21 41b839010000 0x4f93b2a e8b1ef8cff 0x4f93b31 7440 0x4f93b46 41b839010000 0x4f93b52 e8e90caafd 0x4f93b5c 41b939010000 0x4f93b62 41b87f000000 0x4f93b6e e86d9e8cff 0x2a3485d 488bf9 0x2a34860 e8dbdb6201 0x2a34866 488d05abb84405 0x2a3486d 488907",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a398a0",
+      "name": "mage_thunder_calling_object_path",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "天雷路径将 26355、55 分别写入参数块 +0x10、+0x14，另用 55 调虚表 +0x2f8。技能 55 与对象 26355 在本版均指向 ThunderCalling。",
+      "related_opcodes": [],
+      "key_offsets": "0x2a39a94 c7442470f3660000 0x2a39a9c c744247437000000 0x2a39ac6 ba37000000 0x2a39ace ff90f8020000 0x2a39adf 488d4c2460 0x2a39ae4 e8879db701",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x448fa10",
+      "name": "character_action_request",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "女法师虚表候选 0x8a14110 的 +0x2698 指向此处。EDX 保存到 EBP，有条件间接调用并检查返回值，返回 -1 时跳过本处的 0x4819990。其余路径传递原编号。间接调用本身不能证明支持外部插件。",
+      "related_opcodes": [],
+      "key_offsets": "0x448fa33 8bea 0x448fa38 ff9060110000 0x448fa51 e88a310000 0x448fa5e e8bde7ffff 0x448fa68 807c245800 0x448fa6d 7511 0x448fa72 8bd5 0x448fa77 ff542450 0x448fa7b 83f8ff 0x448fa7e 7446 0x448fa97 8bd5 0x448fac1 e8ca9e3800",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4819990",
+      "name": "character_action_before_dispatch",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "保存动作编号和其他参数。遍历 this+0x10110 上的集合，对符合条件的项用虚表 +0x6d8 传递参数地址，循环后重新加载参数，再调用 0x48c9150。传入值与最终使用值可能不同。",
+      "related_opcodes": [],
+      "key_offsets": "0x4819990 44894c2420 0x4819995 4c89442418 0x481999a 89542410 0x48199a5 488b8110010100 0x48199bd 0f84ad000000 0x48199d2 488b4b38 0x48199de 4c8d8c2488000000 0x48199e6 4c8d842480000000 0x48199f3 488d542478 0x48199f8 ff90d8060000 0x4819a4f 483b9f10010100 0x4819a56 0f8567ffffff 0x4819a5c 448b8c2488000000 0x4819a64 4c8b842480000000 0x4819a6c 8b542478 0x4819aa9 e8a2f60a00",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48c9150",
+      "name": "character_action_dispatch",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "接收 0x4819990 的分派。EDX 保存到 ESI，存在将 ESI 写到 this+0xe6c 的两条路径。仅凭写入不能确认动作执行或命中。",
+      "related_opcodes": [],
+      "key_offsets": "0x48c9172 8bf2 0x48c9174 488bf9 0x48c9532 8bd6 0x48c9537 ff9058100000 0x48c9544 89b76c0e0000 0x48c954a 488d8f780e0000 0x48c955b 4d85ed 0x48c955e 75cc 0x48c9567 89b76c0e0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f67e10",
+      "name": "mage_count_type2_objects",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "向 0x4f64510 传递筛选值 2、-1、-1。炫纹融合输入分支传入空的输出序列，将返回值与技能 123 参数键 0 的结果比较。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f67e14 41b9ffffffff 0x4f67e1a c7442420ffffffff 0x4f67e22 458d4103 0x4f67e26 e8e5c6ffff 0x4f81862 33d2 0x4f81867 e8a465feff 0x4f8186c 8bf8 0x4f81874 ba7b000000 0x4f8187c 41ff91c01e0000 0x4f81889 33d2 0x4f8188b e8f0e7a9ff 0x4f81890 8bd8 0x4f81892 3bf8 0x4f81894 7c58 0x4f818ee 2bdf 0x4f818f0 b9f50d0000 0x4f818fd 448bcb 0x4f8190c e8cf9226fb",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f64510",
+      "name": "mage_filter_owned_objects",
+      "class_or_module": "女法师 / 技能分派",
+      "summary_cn": "跨展开记录。筛选路径比较对象虚表 +0x218 返回值与三个筛选值，并将 +0x520 的结果与传入的角色指针比较。RDX 为空时可跳过序列写入而累计数量。未证明此函数本身消耗炫纹。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f64529 4533f6 0x4f6452c 418bf9 0x4f6452f 4489b424c0000000 0x4f64537 418bf0 0x4f6453a 4c8bfa 0x4f6453d 4c8be9 0x4f64557 0f8481020000 0x4f645a5 8b9c24e0000000 0x4f64606 83feff 0x4f64611 ff9018020000 0x4f64617 3bc6 0x4f64619 7432 0x4f6461b 83ffff 0x4f64626 ff9018020000 0x4f6462c 3bc7 0x4f64630 83fbff 0x4f6463f ff9018020000 0x4f64645 3bc3 0x4f64653 ff9020050000 0x4f64659 493bc5 0x4f6465c 0f8540010000 0x4f64662 4d85ff 0x4f64665 0f8422010000 0x4f6478d 448bb424c0000000 0x4f64795 41ffc6 0x4f64798 4489b424c0000000 0x4f647be 418bc6 0x4f647de 33c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x45b3870",
+      "name": "passive_object_submit",
+      "class_or_module": "技能 / 被动对象",
+      "summary_cn": "被动对象提交分支。参数块 +0x85 为零时直接调用 0x45b3970，非零走 0x45b4b40。炫纹生成与炫纹爆弹的两处调用前均在 +0x84 写入双字节 0x0101。",
+      "related_opcodes": [],
+      "key_offsets": "0x45b388c 488be9 0x45b393a 488bcd 0x45b393d 80bd8500000000 0x45b3944 7407 0x45b3946 e8f5110000 0x45b394d e81e000000 0x4f52e03 66c78424d40000000101 0x4f52e0d 488d4c2450 0x4f52e12 e8590a66ff 0x4f71e7b 66c745040101 0x4f71e81 488d4d80 0x4f71e85 e8e61964ff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x45b4b40",
+      "name": "passive_object_submit_alternate",
+      "class_or_module": "技能 / 被动对象",
+      "summary_cn": "被动对象提交的非零分支内存在两处对 0x45b3970 的调用。仅说明可以到达已有对象处理路径，不能推断必然发包或对端可见。",
+      "related_opcodes": [],
+      "key_offsets": "0x45b4d57 0fb68385000000 0x45b4f3a e831eaffff 0x45b4f76 e8f5e9ffff",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_pair_identity",
+      "domain": "skill",
+      "title": "女法师登记序号与技能编号的区分",
+      "sequence_summary": "虚表候选 0x8a14110 的 +0x2308 指向 0x4f92db0。扫描函数范围 [0x4f92db0,0x4f95261)，109 组 0x4862ae0 查询及 0x485d9e0 登记的参数一致。第二列 109 个不同编号全部对应 mageskill.lst 条目。以 (112,55) 为例，构造传 55，后续提交对象 26355，二者名称均指向 ThunderCalling。另见 (105,117)、(140,321)、(181,396)、(182,397)。",
+      "pitfalls": "首列存在 -1，不可一律解释为技能号。技能 39、40、112、123、127、320、416 均未在本函数直接登记的第二列出现。不能按首列同号关联到战法，也不能由此推断没有其他入口。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f92db0","0x4862ae0","0x485d9e0","0x4062440","0x2a38600","0x2a35110","0x2a34840","0x2a398a0","0x45b3870"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    },
+    {
+      "flow_id": "client110_mage_action_requests",
+      "domain": "skill",
+      "title": "战法输入、对象数量检查与动作请求",
+      "sequence_summary": "虚表候选 0x8a14110 的 +0x698 指向 0x4f7afd0。技能 112、123、125、127 在各自的输入和校验分支通过后，调用 +0x2698 时 EDX 依次为 57、60、61、62。技能 123 先用 0x4f67e10 计数，结果小于参数键 0 的返回值时计算差值并走提示分支。正常请求可达 0x448fa10 → 0x4819990 → 0x48c9150。",
+      "pitfalls": "输入技能号与动作请求号分开核对。十进制 57 写成 0x39，不能把它当成十进制 39 的炫纹发射。动作请求后尚有判定与可变参数，未验证动作、命中、实际消耗或最终状态。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4a3aaf0","0x4a20080","0x4f67e10","0x4f64510","0x448fa10","0x4819990","0x48c9150"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    },
+    {
+      "flow_id": "client110_mage_passive_submit",
+      "domain": "skill",
+      "title": "炫纹与炫纹爆弹的被动对象提交路径",
+      "sequence_summary": "0x4f52870 和 0x4f71b30 的对象参数块 +0x85 均有写为 1 的调用点。0x45b3870 存在通向 0x45b4b40 和 0x45b3970 的两支。前者也有两处调用后者。",
+      "pitfalls": "既有对象处理流程涉及本地和组队路径，须分别验收。静态可达不能证明本次调用发送了消息，也不能证明另一端具有相同对象定义。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f52870","0x4f71b30","0x45b3870","0x45b4b40","0x45b3970"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    }
+  ]
+}

@@ -51,7 +51,9 @@ internal static class Client110EntrySyncPipeline
         Func<LocalBattlePassDefinition?>? battlePass = null,
         Func<DateTimeOffset>? clock = null,
         Client110GrowthSupportCatalogData? growthSupportCatalog = null,
-        ILocalExpertJobCatalog? expertJobs = null)
+        ILocalExpertJobCatalog? expertJobs = null,
+        IClient110AdvancedDungeonStore? elvenmereStore = null,
+        Client110SocialModule.TownAudience? skinAudience = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(mallGiftProjector);
@@ -74,7 +76,7 @@ internal static class Client110EntrySyncPipeline
                         enableAuctionState,
                         returnCatalog, achievementEnabled, stormCastleAdventureFame, adventureCollectionEnabled,
                         dungeonAndLifeStore, monsterCollectionCatalog, itemDictionaryBookmarkEnabled, skinStorageEnabled,
-                        attendanceCatalog, festivalCatalog, battlePass, clock, growthSupportCatalog, expertJobs));
+                        attendanceCatalog, festivalCatalog, battlePass, clock, growthSupportCatalog, expertJobs, elvenmereStore, skinAudience));
                 IFrameHandler guildWrapped = guildLifecycle is null && guildExtStore is null
                     ? gatedCore
                     : new GuildRestoreHandler(guildLifecycle, guildExtStore, guildStore, gatedCore);
@@ -133,7 +135,9 @@ internal static class Client110EntrySyncPipeline
         Func<LocalBattlePassDefinition?>? battlePass,
         Func<DateTimeOffset>? clock,
         Client110GrowthSupportCatalogData? growthSupportCatalog,
-        ILocalExpertJobCatalog? expertJobs) : IFrameHandler
+        ILocalExpertJobCatalog? expertJobs,
+        IClient110AdvancedDungeonStore? elvenmereStore,
+        Client110SocialModule.TownAudience? skinAudience) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -212,7 +216,11 @@ internal static class Client110EntrySyncPipeline
                 await Client110AchievementModule.ProjectAsync(packet, effectiveContext, token);
             if (adventureCollectionEnabled && (LocalEntryModule.IsInitialTownProjection(result)
                 || beforeAccount?.Phase != LocalEntryPhase.TownReady))
-                await Client110AdventureCollectionModule.ProjectTownAsync(effectiveContext, packet.Sequence, token);
+                await Client110AdventureCollectionModule.ProjectTownAsync(effectiveContext, packet.Sequence, token, quests);
+            if (elvenmereStore is not null && quests is not null && (LocalEntryModule.IsInitialTownProjection(result)
+                || beforeAccount?.Phase != LocalEntryPhase.TownReady))
+                await Client110ElvenmereModule.ProjectTownQuestProgressAsync(
+                    effectiveContext, packet.Sequence, quests, elvenmereStore, clock?.Invoke() ?? DateTimeOffset.UtcNow, token);
             if (monsterCollectionCatalog is not null && (LocalEntryModule.IsInitialTownProjection(result)
                 || beforeAccount?.Phase != LocalEntryPhase.TownReady))
                 await Client110MonsterCollectionModule.ProjectTownAsync(effectiveContext, packet.Sequence, monsterCollectionCatalog, token);
@@ -228,7 +236,7 @@ internal static class Client110EntrySyncPipeline
             if (skinStorageEnabled && (LocalEntryModule.IsInitialTownProjection(result)
                 || result.Outcome == "LocalEntrySpecialLobbyLoading"
                 || beforeAccount?.Phase != LocalEntryPhase.TownReady))
-                await Client110SkinStorageModule.ProjectTownEntryAsync(effectiveContext, packet.Sequence, token);
+                await Client110SkinStorageModule.ProjectTownEntryAsync(effectiveContext, packet.Sequence, token, skinAudience);
             if (result.Outcome is "LocalEntryTownLoading" or "LocalEntryTownEntered" or "LocalEntryTownReady"
                 or "LocalEntrySpecialLobbyReady")
             {
@@ -266,6 +274,13 @@ internal static class Client110EntrySyncPipeline
                     Client110AdvancedDungeonPackets.ArbitratorGaugeNoticeOpcode, packet.Sequence,
                     Client110AdvancedDungeonPackets.N2441ArbitratorGauge(
                         checked((uint)LocalArbitratorGaugeRules.Read(selected.Gameplay)))), token);
+                var mistState = await LocalMistHellpartyRules.ReadAccountStateAsync(
+                    elvenmereStore, account.Account, clock?.Invoke() ?? DateTimeOffset.UtcNow, token);
+                await effectiveContext.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0,
+                    Client110AdvancedDungeonPackets.MistHellpartyValueNoticeOpcode, packet.Sequence,
+                    Client110AdvancedDungeonPackets.N2427MistHellpartyValue(
+                        checked((uint)mistState.Gauge), mistState.UsedRewards)), token);
+                await Client110WishModule.ProjectEntryAsync(effectiveContext, packet.Sequence, selected, token);
                 await effectiveContext.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0,
                     Client110GrowthPackets.EquipmentSpecificityNoticeOpcode, packet.Sequence,
                     Client110GrowthPackets.EquipmentSpecificityNotice(

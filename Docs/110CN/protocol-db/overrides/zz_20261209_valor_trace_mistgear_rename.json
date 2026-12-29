@@ -33,8 +33,8 @@
       "server_status": "implemented",
       "server_handler": "Client110GrowthModule.MistGearExchange1561Handler + LocalClient110GrowthRules.PlanMistGearExchange",
       "wire_layout": "Slot 7(HalfInitBlowfish, bs=8B, 无13B头): U32(srcSlot)+U32(srcId)+U8(srcList)+U32(targetId)+U32(exchangeType)+4*U32(opts)+U8(extraFlag) = 34B",
-      "notes": "0x974a90 星辰百变变换 UI 默认 exchangeType=10(大百变105)，查组表 0x463a1b0 映射 11(小百变105)/13(大百变110)/14(小百变110)。etc/epicitemexchange.etc Group 10 通过 [available basic item] 10342938 声明大百变原料『璀璨的星辰百变装备原料』(stackable type [quest] 0, 无 [action type])，首次变换免金绿/悬浮石/金币材料，但扣减所选 4 条自定义图鉴各 1 个并推 N2431；55 张小百变兑换券 (490033220..490033274) 为 [action type] [mistgear ticket]，直出 Lv.75 纯净星辰百变装备。ACK1561(0x3f7fcd0) 成13B/败15B。",
-      "verified_source": "DNF.exe RVA 0x974a90 / 0x3f7fcd0 + Script.pvf etc/epicitemexchange.etc + stackable/10342001/10342938.stk + Server/src/Serve100.Infrastructure/Resources/Client110GrowthCatalog.EquipmentBook.cs (2026-12-09)"
+      "notes": "已有百变装备变换时末字节 extraFlag 取自 UI+0x510。0x972d90 切换 0/1，0x96cbad 选择常规或替代材料表，0x974c40 读取并发出该值。0 为微光悬浮石×160，1 为扭曲的次元晶体×10，按 detectionstone.etc 的 10336701 替代表合计。此字节与金库选项独立。0x974a90 星辰百变变换 UI 默认 exchangeType=10(大百变105)，查组表 0x463a1b0 映射 11(小百变105)/13(大百变110)/14(小百变110)。etc/epicitemexchange.etc Group 10 通过 [available basic item] 10342938 声明大百变原料『璀璨的星辰百变装备原料』(stackable type [quest] 0, 无 [action type])，首次变换免金绿/悬浮石/金币材料，但扣减所选 4 条自定义图鉴各 1 个并推 N2431；55 张小百变兑换券 (490033220..490033274) 为 [action type] [mistgear ticket]，直出 Lv.75 纯净星辰百变装备。ACK1561(0x3f7fcd0) 成13B/败15B。",
+      "verified_source": "110CN D14AD9D1 RVA 0x972d90 / 0x96cbad / 0x974c40 与 DDB85FCD etc/detectionstone.etc 静态核对 (2026-12-22) + DNF.exe RVA 0x974a90 / 0x3f7fcd0 + Script.pvf etc/epicitemexchange.etc + stackable/10342001/10342938.stk + Server/src/Serve100.Infrastructure/Resources/Client110GrowthCatalog.EquipmentBook.cs (2026-12-09)"
     }
   ],
   "functions": [

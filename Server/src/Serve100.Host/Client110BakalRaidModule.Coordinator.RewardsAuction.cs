@@ -231,8 +231,7 @@ public static partial class Client110BakalRaidModule
         public async ValueTask<RouteResult> HandleBidAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             var req = Client110BakalRaidPackets.ReadBid(packet.Body);
-            bool insufficientGold = context.Session.Snapshot.Get<LocalAssetsSnapshot>() is { } bidderAssets
-                && bidderAssets.Gold < req.Price;
+            bool insufficientGold = false;
 
             byte[]? bidAck = null;
             bool settleImmediately = false;
@@ -240,7 +239,7 @@ public static partial class Client110BakalRaidModule
             bool notEligibleForBidding = false;
             bool rejectedByInsufficientGold = false;
             ushort rejectError = 18;
-            List<Guid> memberSessions = [];
+            BakalMemberRecord[] members = [];
             BakalRaidInstance? bidRaid = null;
             BakalAuctionState? bidAuction = null;
             BakalAuctionLot? bidLot = null;
@@ -249,8 +248,11 @@ public static partial class Client110BakalRaidModule
             {
                 if (TryFindSessionRaidLocked(context.Session.Id, out var raid)
                     && raid.Auction is { Closed: false, InBreak: false } auction
-                    && raid.FindMember(context.Session.Id) is { } bidder)
+                    && raid.FindMember(context.Session.Id) is { } bidder
+                    && AuctionOwner(context, bidder) is not null)
                 {
+                    insufficientGold = context.Session.Snapshot.Get<LocalAssetsSnapshot>() is { } bidderAssets
+                        && bidderAssets.Gold < req.Price;
                     if (!IsRewardEligible(bidder))
                     {
                         notEligibleForBidding = true;
@@ -310,7 +312,7 @@ public static partial class Client110BakalRaidModule
                                         FreezeAuctionDividendsLocked(raid, lot, nowSec);
                                     }
 
-                                    memberSessions = raid.Members.Select(m => m.SessionId).ToList();
+                                    members = raid.Members.ToArray();
                                     bidRaid = raid;
                                     bidAuction = auction;
                                     bidLot = lot;
@@ -346,7 +348,8 @@ public static partial class Client110BakalRaidModule
                         : alreadyHighestBidder ? "already-highest" : $"price={req.Price}");
             }
 
-            await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.BiddingBidOpcode,
+            var recipients = CaptureAuctionRecipients(context, bidAuction!, members);
+            await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.BiddingBidOpcode,
                 packet.Sequence, bidAck, acknowledgement: true, token);
 
             bool settled = false;
@@ -381,7 +384,7 @@ public static partial class Client110BakalRaidModule
             bool shouldSettle = false;
             byte[]? breakFinishedN2067 = null;
             bool resumeBidPresentation = false;
-            List<Guid> memberSessions = [];
+            BakalMemberRecord[] members = [];
             BakalRaidInstance? dueRaid = null;
             BakalAuctionState? dueAuction = null;
             BakalAuctionLot? dueLot = null;
@@ -404,8 +407,9 @@ public static partial class Client110BakalRaidModule
                 {
                     auction.InBreak = false;
                     breakFinishedN2067 = AdvanceAuctionLotLocked(auction, nowMs);
+                    dueAuction = auction;
                     resumeBidPresentation = auction.UsesEndingPresentation && !auction.Closed;
-                    memberSessions = raid.Members.Select(m => m.SessionId).ToList();
+                    members = raid.Members.ToArray();
                 }
                 else if (auction.CurrentLot is { Settled: false, Settling: false })
                 {
@@ -425,10 +429,11 @@ public static partial class Client110BakalRaidModule
 
             if (breakFinishedN2067 is not null)
             {
+                var recipients = CaptureAuctionRecipients(context, dueAuction!, members);
                 if (resumeBidPresentation)
-                    await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.StateNoticeOpcode,
+                    await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.StateNoticeOpcode,
                         sequence, Client110BakalRaidPackets.State(RaidStateAuctionBid, 0), acknowledgement: false, token);
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
                     sequence, breakFinishedN2067, acknowledgement: false, token);
                 return true;
             }
@@ -508,12 +513,13 @@ public static partial class Client110BakalRaidModule
 
             bool won = false;
             RouteContext? debitContext = null;
+            LocalCommerceOwnerScope? debitOwner = null;
             LocalAssetsSnapshot? debitedAssets = null;
             RouteContext? rejectedBuyer = null;
             byte[]? nextStart = null;
             bool closePresentation = false;
             bool breakPresentation = false;
-            List<Guid> memberSessions = [];
+            BakalMemberRecord[] members = [];
             try
             {
                 var winnerCtx = buyerSessionId == Guid.Empty ? null : ResolveOnlineMemberContext(context, buyerSessionId);
@@ -558,6 +564,7 @@ public static partial class Client110BakalRaidModule
                             return false;
                         }
                         debitContext = winnerCtx;
+                        debitOwner = scope;
                         if (!won)
                             rejectedBuyer = winnerCtx;
                     }
@@ -576,7 +583,7 @@ public static partial class Client110BakalRaidModule
                         && raidAfter.Auction is { Closed: false } auctionAfter && ReferenceEquals(auctionAfter, auction)
                         && ReferenceEquals(auctionAfter.CurrentLot, lot))
                     {
-                        memberSessions = raidAfter.Members.Select(m => m.SessionId).ToList();
+                        members = raidAfter.Members.ToArray();
                         long nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
                         bool lastLot = payout.LotIndex + 1 >= auctionAfter.Lots.Count;
                         if (lot.AdvanceImmediately || lastLot || _options.AuctionBreakSeconds == 0)
@@ -603,12 +610,15 @@ public static partial class Client110BakalRaidModule
                 }
             }
 
+            var recipients = CaptureAuctionRecipients(context, auction, members);
+            bool BuyerStillSelected() => debitContext?.Session.Snapshot is { Active: true } current
+                && debitOwner is not null && debitOwner.Matches(current.Get<LocalAccountSnapshot>(), current.Get<LocalChannelState>());
             if (rejectedBuyer is not null)
             {
                 await TryPublishAuctionFrameAsync(rejectedBuyer, LocalServerNoticePackets.Opcode,
                     rejectedBuyer.Session == context.Session ? sequence : (ushort)0,
                     LocalServerNoticePackets.Announcement("持有金币不足，本件拍品自动流拍。"),
-                    acknowledgement: false, CancellationToken.None);
+                    acknowledgement: false, CancellationToken.None, BuyerStillSelected);
             }
 
             // 扣款和奖品登记均完成后才组装、发送背包投影。末件会取消定时器，
@@ -619,7 +629,7 @@ public static partial class Client110BakalRaidModule
                 {
                     await TryPublishAuctionFrameAsync(debitContext, 13,
                         debitContext.Session == context.Session ? sequence : (ushort)0,
-                        Client110DungeonModule.BuildBagN13(debitedAssets), acknowledgement: false, CancellationToken.None);
+                        Client110DungeonModule.BuildBagN13(debitedAssets), acknowledgement: false, CancellationToken.None, BuyerStillSelected);
                 }
                 catch (Exception error)
                 {
@@ -636,38 +646,38 @@ public static partial class Client110BakalRaidModule
                 Price: won ? payout.Price : 0u,
                 Outcome: won ? (byte)1 : (byte)2));
 
-            await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.BiddingBidOpcode,
+            await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.BiddingBidOpcode,
                 sequence, settleAck, acknowledgement: true, CancellationToken.None);
             if (breakPresentation)
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.StateNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.StateNoticeOpcode,
                     sequence, Client110BakalRaidPackets.State(RaidStateAuctionBreak, 0), acknowledgement: false, CancellationToken.None);
 
             if (closePresentation)
             {
                 // 此时扣款和奖励权益已经登记，末件收尾无需等待邮件投递。
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
                     sequence, nextStart!, acknowledgement: false, CancellationToken.None);
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.StateNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.StateNoticeOpcode,
                     sequence, Client110BakalRaidPackets.State(RaidStateAuctionFinished, 0), acknowledgement: false, CancellationToken.None);
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.StateNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.StateNoticeOpcode,
                     sequence, Client110BakalRaidPackets.State(RaidStateCleared, 0), acknowledgement: false, CancellationToken.None);
             }
 
             if (nextStart is not null && !closePresentation)
             {
                 if (auction.UsesEndingPresentation)
-                    await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.StateNoticeOpcode,
+                    await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.StateNoticeOpcode,
                         sequence, Client110BakalRaidPackets.State(RaidStateAuctionBid, 0), acknowledgement: false, CancellationToken.None);
-                await PublishAuctionFrameAsync(context, memberSessions, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
+                await PublishAuctionFrameAsync(context, recipients, Client110BakalRaidPackets.BiddingStartNoticeOpcode,
                     sequence, nextStart, acknowledgement: false, CancellationToken.None);
             }
 
             if (won)
             {
-                var mailTasks = new List<Task>(memberSessions.Count);
-                foreach (Guid sid in memberSessions)
+                var mailTasks = new List<Task>(members.Length);
+                foreach (var member in members)
                 {
-                    var peer = ResolveOnlineMemberContext(context, sid);
+                    var peer = ResolveOnlineMemberContext(context, member.SessionId);
                     if (peer is not null && peer.Session.Snapshot.Active)
                     {
                         ushort peerSeq = peer.Session == context.Session ? sequence : (ushort)0;
@@ -794,32 +804,69 @@ public static partial class Client110BakalRaidModule
             }
         }
 
-        private async ValueTask PublishAuctionFrameAsync(
-            RouteContext context, IReadOnlyList<Guid> memberSessions, ushort opcode, ushort sequence,
-            byte[] body, bool acknowledgement, CancellationToken token)
+        private static LocalCommerceOwnerScope? AuctionOwner(RouteContext peer, BakalMemberRecord member)
         {
-            foreach (Guid sessionId in memberSessions)
+            var snapshot = peer.Session.Snapshot;
+            if (!snapshot.Active || peer.Session.Id != member.SessionId
+                || snapshot.Get<LocalAccountSnapshot>() is not { Selected: { } selected, Phase: not LocalEntryPhase.Exited } account
+                || account.OwnerGuid != member.SessionId || account.Account != member.Account || selected.Id != member.CharacterId)
+                return null;
+            return new(account.Account, account.OwnerGuid, account.Epoch, selected.Id,
+                snapshot.Get<LocalChannelState>()?.SelectionGeneration ?? 0);
+        }
+
+        // Resolve all peers before the first send can wait. A reused connection or raid ID
+        // must not inherit the previous selection's bid, result or next-lot notices.
+        private List<(RouteContext Peer, Func<bool> Current)> CaptureAuctionRecipients(
+            RouteContext context, BakalAuctionState auction, BakalMemberRecord[] members)
+        {
+            var recipients = new List<(RouteContext, Func<bool>)>(members.Length);
+            foreach (var member in members)
             {
-                var recipient = sessionId == context.Session.Id ? context : context.OnlinePeer(sessionId);
-                if (recipient is null)
+                var peer = member.SessionId == context.Session.Id ? context : context.OnlinePeer(member.SessionId);
+                if (peer is null || AuctionOwner(peer, member) is not { } owner)
                     continue;
-                lock (_gate)
-                    if (TryFindSessionRaidLocked(sessionId, out var raid) && raid.PendingEndingAuctionSessions.Contains(sessionId))
-                        continue;
-                await TryPublishAuctionFrameAsync(recipient, opcode,
-                    sessionId == context.Session.Id ? sequence : (ushort)0, body, acknowledgement, token);
+
+                bool Current()
+                {
+                    var snapshot = peer.Session.Snapshot;
+                    if (!snapshot.Active || !owner.Matches(snapshot.Get<LocalAccountSnapshot>(), snapshot.Get<LocalChannelState>()))
+                        return false;
+                    lock (_gate)
+                        return TryFindSessionRaidLocked(member.SessionId, out var raid)
+                            && ReferenceEquals(raid.Auction, auction)
+                            && ReferenceEquals(raid.FindMember(member.SessionId), member)
+                            && !raid.PendingEndingAuctionSessions.Contains(member.SessionId);
+                }
+                if (Current())
+                    recipients.Add((peer, Current));
             }
+            return recipients;
+        }
+
+        private static async ValueTask PublishAuctionFrameAsync(
+            RouteContext context, List<(RouteContext Peer, Func<bool> Current)> recipients, ushort opcode,
+            ushort sequence, byte[] body, bool acknowledgement, CancellationToken token)
+        {
+            foreach (var (peer, current) in recipients)
+                await TryPublishAuctionFrameAsync(peer, opcode, peer.Session.Id == context.Session.Id ? sequence : (ushort)0,
+                    body, acknowledgement, token, current);
         }
 
         private static async ValueTask TryPublishAuctionFrameAsync(
-            RouteContext recipient, ushort opcode, ushort sequence, byte[] body, bool acknowledgement, CancellationToken token)
+            RouteContext recipient, ushort opcode, ushort sequence, byte[] body, bool acknowledgement, CancellationToken token,
+            Func<bool> current)
         {
+            if (!current())
+                return;
             byte[] frame = acknowledgement ? EncodeAck(opcode, sequence, body) : EncodeNotice(opcode, sequence, body);
             try
             {
-                if (sequence == 0 && recipient.TrySendBatch is { } enqueue)
+                // The request sequence is already encoded. The bidder's own ACK and
+                // settlement frames need the same pre-write guard as peer broadcasts.
+                if (recipient.TrySendBatch is { } enqueue)
                 {
-                    if (!enqueue([frame], () => recipient.Session.Snapshot.Active))
+                    if (!enqueue([frame], current))
                         await RecordAuctionDiagnosticAsync(recipient, "Client110BakalAuctionNotificationFailed", $"opcode={opcode}; queue-rejected");
                 }
                 else
@@ -1038,12 +1085,12 @@ public static partial class Client110BakalRaidModule
             raid.ChargedTicketMembers.Clear();
             ClearAllRetreatPenaltiesLocked(raid);
             raid.StateRaw = RaidStateCleared;
-            var completion = waitForEndingMovie && _options.EventDrivenEndingEnabled
-                ? new BakalCardCompletion()
-                : null;
-            raid.CardCompletion = completion;
             long nowSec = _clock.GetUtcNow().ToUnixTimeSeconds();
             uint clearSeconds = (uint)Math.Clamp(nowSec - raid.StartedAtUnixSec, 1, _options.RaidDurationSeconds);
+            var completion = waitForEndingMovie && _options.EventDrivenEndingEnabled
+                ? new BakalCardCompletion { ClearSeconds = clearSeconds }
+                : null;
+            raid.CardCompletion = completion;
 
             if (raid.Members.Count > 0)
             {
@@ -1069,7 +1116,7 @@ public static partial class Client110BakalRaidModule
 
             // N587: 110CN 每张奖励卡 37B (16B + 21B)，使用真实巴卡尔奖励池
             var rewardParticipants = raid.GetRewardParticipants(nowSec);
-            var (deliveryPlayers, partyPlayers, squadPlayers) = BuildRewardPlayers(raid, rewardParticipants);
+            var (deliveryPlayers, partyPlayers, squadPlayers, rules) = BuildRewardPlayers(raid, rewardParticipants);
             byte[] partyCardsN587 = Client110BakalRaidPackets.RewardCards110(LocalRaidStagePackets.PartyCardRewardKind, partyPlayers);
             byte[] squadCardsN587 = Client110BakalRaidPackets.RewardCards110(BakalSquadCardRewardKind, squadPlayers);
             if (completion is not null)
@@ -1122,7 +1169,7 @@ public static partial class Client110BakalRaidModule
                     MailSender: "机械崛起：巴卡尔攻坚战",
                     MailTitle: raid.IsHard ? "巴卡尔攻坚战（困难）通关翻牌奖励" : "巴卡尔攻坚战通关翻牌奖励",
                     MailBody: "已成功讨伐暴龙王巴卡尔，请查收通关翻牌奖励。",
-                    Items: items));
+                    Items: items) { FlipRules = rules[i] });
             }
 
             if (completion is null)
@@ -1276,12 +1323,13 @@ public static partial class Client110BakalRaidModule
         private const byte BakalSquadCardRewardKind = 3;
 
         private (Client110RaidRewardPlayerView[] Delivery, Client110RaidRewardPlayerView[] Party,
-            Client110RaidRewardPlayerView[] Squad) BuildRewardPlayers(BakalRaidInstance raid, BakalMemberRecord[] participants)
+            Client110RaidRewardPlayerView[] Squad, ImmutableArray<LocalClient110OptionLevelRule?>[] Rules) BuildRewardPlayers(BakalRaidInstance raid, BakalMemberRecord[] participants)
         {
             uint primaryMat = _rewardPool[0];
             uint burningMat = _rewardPool[Math.Min(1, _rewardPool.Length - 1)];
             uint dragonFlameMat = _rewardPool[^1];
 
+            var rules = new ImmutableArray<LocalClient110OptionLevelRule?>[participants.Length];
             var delivery = new Client110RaidRewardPlayerView[participants.Length];
             var party = new Client110RaidRewardPlayerView[participants.Length];
             var squad = new Client110RaidRewardPlayerView[participants.Length];
@@ -1296,6 +1344,22 @@ public static partial class Client110BakalRaidModule
                     continue;
 
                 string seedKey = $"bakal-raid:{raid.WireRaidId}:{raid.StartedAtUnixSec}:flip:{member.CharacterId}";
+                if (_options.FlipCatalog is { } catalog)
+                {
+                    int step = 0;
+                    uint Draw(uint bound) => Client110LegionPreBakalModule.DeterministicDraw(seedKey, step++, bound);
+                    var personal = catalog.Draw(raid.IsHard, false, unchecked((byte)member.Job), member.GrowType, Draw);
+                    var team = catalog.Draw(raid.IsHard, true, unchecked((byte)member.Job), member.GrowType, Draw);
+                    static Client110RaidRewardCardView Card(Client110FlipItem item)
+                        => new(item.Gold == 1 ? (byte)2 : (byte)0, item.Id, item.Count, item.Gold);
+                    party[i] = row with { Cards = personal.Select(Card).ToArray() };
+                    squad[i] = row with { Cards = team.Select(Card).ToArray() };
+                    delivery[i] = row with { Cards = party[i].Cards.Concat(squad[i].Cards).ToArray() };
+                    rules[i] = personal.Concat(team).Select(item => item.Rule).ToImmutableArray();
+                    continue;
+                }
+
+                // 未接入原生 110 PVF 翻牌目录的独立路由沿用旧奖励逻辑。
                 var (personalEpics, fusionEquipId, surpriseEquipId) = RollBakalRaidEquipments(_equipmentRewards, raid.IsHard, seedKey);
                 ushort bonusWarpedCube = Client110LegionPreBakalModule.DeterministicDraw($"{seedKey}:cube", 0, 10_000u) < 4_500u
                     ? (ushort)3
@@ -1347,7 +1411,7 @@ public static partial class Client110BakalRaidModule
                         .Select(entry => entry.Card with { Count = (ushort)(entry.Card.Count - entry.PartyCount) }).ToArray()
                 };
             }
-            return (delivery, party, squad);
+            return (delivery, party, squad, rules);
         }
 
         private BakalAuctionState BuildBakalAuction(BakalRaidInstance raid)
@@ -1640,11 +1704,11 @@ public static partial class Client110BakalRaidModule
                 attachments.Add(Client110LegionPreBakalModule.BuildDirectRewardGrant(
                     template, count, _clock.GetUtcNow(),
                     qualitySeed: equipmentQualitySeed,
-                    optionLevelRule: Client110LegionPreBakalModule.ResolveContentOptionLevelRule(grant.ContentCode, grant.MailTitle),
+                    optionLevelRule: !grant.FlipRules.IsDefault ? grant.FlipRules[i] : Client110LegionPreBakalModule.ResolveContentOptionLevelRule(grant.ContentCode, grant.MailTitle),
                     random: DeterministicOptionRoll));
             }
 
-            if (attachments.Count == 0 && grant.Gold == 0)
+            if ((!grant.FlipRules.IsDefault && missingIds.Count != 0) || (attachments.Count == 0 && grant.Gold == 0))
             {
                 await context.RecordResultAsync("Client110BakalRewardTemplateMissing", JsonSerializer.Serialize(new
                 {

@@ -19,6 +19,8 @@ public sealed record LocalQualityBoxTargetFacts(string ResourceHash,byte Rarity,
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PreviousWeaponResourceHash {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? FirstSoloWeaponResourceHash {get;init;}
 }
 public sealed record LocalQualityBoxCommand(ushort Sequence,ushort TargetSlot,uint TargetTemplate,ushort SourceSlot,ushort Mode,
     ushort Opcode=81,ushort Selection=0):SessionCommand
@@ -160,11 +162,11 @@ public static class LocalQualityBoxRules
     private static bool SameTargetTemplate(LocalItemTemplate saved,LocalItemTemplate definition,ILocalQualityBoxCatalog catalog)
     {
         if(saved==definition)return true;
-        // 仅对比副本接受本武器插入单刷增益前的精确摘要，不改写存档或放宽其余模板字段。
+        // 仅对比副本接受本武器两个历史版本的精确摘要，不改写存档或放宽其余模板字段。
         if(saved.Kind==LocalItemKind.Weapon && definition.Kind==LocalItemKind.Weapon
             && saved.TemplateId==definition.TemplateId && saved.ResourceHash!=definition.ResourceHash
-            && catalog.TargetFacts(definition.TemplateId) is {PreviousWeaponResourceHash:{Length:64} prior} facts
-            && facts.ResourceHash==definition.ResourceHash && saved.ResourceHash==prior)
+            && catalog.TargetFacts(definition.TemplateId) is {} facts && facts.ResourceHash==definition.ResourceHash
+            && saved.MatchesPreviousWeapon(facts.PreviousWeaponResourceHash,facts.FirstSoloWeaponResourceHash))
             saved=saved with {ResourceHash=definition.ResourceHash};
         // Older special equipment used a synthetic 45 maximum before the parser
         // adopted native zero durability. Compare that one legacy field only;

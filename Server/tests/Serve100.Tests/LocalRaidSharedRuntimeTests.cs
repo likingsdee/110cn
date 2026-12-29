@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Serve100.Game;
+using Serve100.Host;
 
 namespace Serve100.Tests;
 
@@ -15,6 +16,8 @@ internal static partial class LocalRaidSharedPartyTests
         yield return("Runtime confirmed admission and exact replay own one VM",RuntimeAdmission);
         yield return("Runtime committed formation owns Siroco combat parties and automatic confirmations",RuntimeConfirmedParty);
         yield return("Runtime one party run uses same seed layout and actor map with loading barrier",RuntimeBarrier);
+        yield return("Siroco concurrent teams retain both map markers and a boss kill during another party revival",()=>RuntimeCampRecovery(true));
+        yield return("Siroco boss death is replayed once after another party rolls back its coin debit",()=>RuntimeCampRecovery(false));
         yield return("Runtime source PartyMax atomically fences competing actual party",RuntimePartyMax);
         yield return("Runtime source room run old epoch and actual dispatch fences reject",RuntimeStale);
         yield return("Runtime same monster reported by two actual members publishes once",RuntimeMonsterOnce);
@@ -879,6 +882,69 @@ internal static partial class LocalRaidSharedPartyTests
         Check.Equal(LocalRaidSharedRuntimeStatus.Moved,moved.Result);Check.Equal(entry.Run!.RunId,moved.Run!.RunId);
         Check.Equal(entry.Run.ActorFirst,moved.Run.ActorFirst);Check.Equal(2L,moved.Run.RoomGeneration);
     }
+    private static async Task RuntimeCampRecovery(bool commit)
+    {
+        var s=await RuntimeSetup(4,2);await using var f=s.F;
+        s.Source.SecondMap=true;
+        var members=s.P;
+        var admitted=await RuntimeActivate(f,members[0]);
+        // Start with two teams, split a member into a new team after admission.
+        async Task<LocalRaidRecruitStatus> Move(int who,uint team)=>
+            (await f.Raids.ManageAsync(members[0],new(0,members[who].Uid,team,true))).Status;
+        Check.Equal(LocalRaidRecruitStatus.GroupChanged,await Move(1,3));
+        var entry=await RuntimeEnter(f,members[1]);
+        var first=await RuntimeLoad(f,entry,3,1);
+        Check.Equal(LocalRaidRecruitStatus.Rejected,await Move(1,2));
+        Check.Equal(LocalRaidRecruitStatus.Rejected,await Move(3,3));
+        var moved=await f.Raids.SubmitRuntimeAsync(members[1],new LocalRaidSharedMoveInput(RuntimeFence(first.Runtime!,first.Run!),1,0,4));
+        var boss=await RuntimeLoad(f,moved,5,2);
+        var second=await f.Raids.SubmitRuntimeAsync(members[2],new LocalRaidSharedSelectInput(admitted.Runtime!.RaidId,admitted.Runtime.Generation,102,1));
+        Check.True(second.Result==LocalRaidSharedRuntimeStatus.Selected,second.Reason??"second map");
+        var entered=await f.Raids.SubmitRuntimeAsync(members[2],new LocalRaidSharedEnterInput(RuntimeFence(second.Runtime!,second.Run!),2));
+        var loaded=await RuntimeLoad(f,entered,3,1);
+        var occupancy=LocalRaidSharedFrames.MapOccupancy(loaded.Runtime!);
+        var allGroups=LocalRaidSharedFrames.MapGroups110(loaded.Runtime!);
+        Check.Equal((byte)2,allGroups[0]);
+        Check.Equal(1+12*2+2*3,allGroups.Length);
+        var markers=RaidPhase2HostProjectionTests.ReadParticipation(occupancy.Single().Body);
+        Check.True(markers.Single(row=>row.Kind==2&&row.Dungeon==101).Members.SequenceEqual(new[]{members[1].Uid}));
+        Check.True(markers.Single(row=>row.Kind==2&&row.Dungeon==102).Members.SequenceEqual(new[]{members[2].Uid,members[3].Uid}));
+        var dead=await f.Raids.SubmitRuntimeAsync(members[2],new LocalRaidSharedPlayerDeathInput(RuntimeFence(loaded.Runtime!,loaded.Run!),4));
+        var made=await ReserveRuntimeCoin(f,members[2],dead);
+        var claim=made.Dead.RevivalClaim!;
+        var death=new LocalRaidSharedMonsterDeathInput(RuntimeFence(boss.Runtime!,boss.Run!),boss.Run!.ActorFirst,6);
+        var kill=f.Raids.SubmitRuntimeAsync(members[1],death);
+        await Task.Delay(50);
+        Check.True(!kill.IsCompleted,"cross-party coin debit swallowed boss death");
+        if(commit)
+        {
+            using var write=new RuntimePreparedRevival(made.Plan);
+            var proof=LocalRaidSharedCommittedRevival.Commit(made.Plan,write);
+            var confirmed=await f.Raids.ConfirmRevivalAsync(claim.ClaimId,proof);
+            Check.Equal(LocalRaidSharedRuntimeStatus.Revived,confirmed.Result);
+        }
+        else
+        {
+            var rolled=await f.Raids.AbortRevivalAsync(claim.ClaimId,LocalRaidSharedRevivalRollback.Uncommitted(claim));
+            Check.Equal(LocalRaidSharedRuntimeStatus.RevivalAborted,rolled.Result);
+        }
+        var cleared=await kill.WaitAsync(TimeSpan.FromSeconds(4));
+        Check.True(cleared.Result==LocalRaidSharedRuntimeStatus.MonsterDied&&cleared.Run!.Cleared,cleared.Reason??"boss clear missing");
+        Check.Equal(1,cleared.Run!.DeadActors.Count);
+        Check.Equal(commit?1:0,cleared.Runtime!.Runs[claim.Fence.PartyId].RevivalBudget!.Used);
+        Check.Equal(LocalRaidSharedRuntimeStatus.DeathReplay,(await f.Raids.SubmitRuntimeAsync(members[1],death with {Sequence=7})).Result);
+        var back=await f.Raids.SubmitRuntimeAsync(members[1],new LocalRaidSharedReturnInput(RuntimeFence(cleared.Runtime!,cleared.Run!),8));
+        Check.Equal(LocalRaidSharedRuntimeStatus.Returned,back.Result);
+        var after=RaidPhase2HostProjectionTests.ReadParticipation(LocalRaidSharedFrames.MapOccupancy(back.Runtime!).Single().Body);
+        Check.Bytes(new Serve100.Protocol.PacketWriter(17).U8(1).U16(loaded.Run!.GroupNumber).U8(2)
+            .U16(members[2].Uid).U16(members[3].Uid).U32(0).U32(uint.MaxValue).U8(0).Bytes(),
+            LocalRaidSharedFrames.MapGroups110(back.Runtime!));
+        Check.True(after.Any(row=>row.Kind==0&&row.Dungeon==101)&&after.Single(row=>row.Kind==2).Dungeon==102);
+        Check.Equal(LocalRaidRecruitStatus.GroupChanged,await Move(1,1));
+        Check.True(ReferenceEquals(admitted.Reservation,back.Reservation));
+        Check.Equal(2,f.Raids.ConfirmedCombatParty(members[0])!.Members.Length);
+    }
+
     private static async Task RuntimePartyMax()
     {
         var s=await RuntimeSetup(4,2);await using var f=s.F;await RuntimeActivate(f,s.P[0]);var first=await RuntimeEnter(f,s.P[0]);
@@ -1085,14 +1151,19 @@ internal static partial class LocalRaidSharedPartyTests
     {
         await RuntimeActivate(f,players[0]);var ready=await RuntimeLoad(f,await RuntimeEnter(f,players[0]),3,1);
         var dead=await f.Raids.SubmitRuntimeAsync(players[0],new LocalRaidSharedPlayerDeathInput(RuntimeFence(ready.Runtime!,ready.Run!),4));
-        var account=players[0].Session.Snapshot.Get<LocalAccountSnapshot>()!;
+        return await ReserveRuntimeCoin(f,players[0],dead);
+    }
+    private static async Task<(LocalRaidSharedRuntimeOutcome Dead,LocalRaidSharedRevivalPlan Plan)> ReserveRuntimeCoin(
+        Fixture f,LocalPlayerIdentity member,LocalRaidSharedRuntimeOutcome dead)
+    {
+        var account=member.Session.Snapshot.Get<LocalAccountSnapshot>()!;
         var character=account.Selected! with {Stats=new(ImmutableDictionary<string,long>.Empty.Add("hp_max",100).Add("mp_max",80)),
             Gameplay=account.Selected!.Gameplay with {Progression=account.Selected.Gameplay.Progression with {Hp=0}}};
-        account=account with {Selected=character,Characters=[character]};f.Store.Accounts[players[0].OwnerGuid]=account;
-        await players[0].Session.SubmitAsync(new Seed(account,players[0].Session.Snapshot.Get<LocalChannelState>()!));
-        var reserved=await f.Raids.ReserveRevivalAsync(players[0],RuntimeFence(dead.Runtime!,dead.Run!),Guid.NewGuid());
+        account=account with {Selected=character,Characters=[character]};f.Store.Accounts[member.OwnerGuid]=account;
+        await member.Session.SubmitAsync(new Seed(account,member.Session.Snapshot.Get<LocalChannelState>()!));
+        var reserved=await f.Raids.ReserveRevivalAsync(member,RuntimeFence(dead.Runtime!,dead.Run!),Guid.NewGuid());
         Check.Equal(LocalRaidSharedRuntimeStatus.RevivalReserved,reserved.Result);Check.Equal(0,reserved.Run!.RevivalBudget!.Used);Check.Equal(1,reserved.Run.RevivalBudget.Pending);
-        var stock=new LocalAssetsSnapshot(players[0].OwnerGuid,players[0].Epoch,players[0].Uid,character.Revision,[]){Coin=3};
+        var stock=new LocalAssetsSnapshot(member.OwnerGuid,member.Epoch,member.Uid,character.Revision,[]){Coin=3};
         return(reserved,LocalRaidSharedRevivalRules.Plan(reserved.RevivalClaim!,account,stock));
     }
     private static async Task RuntimeRevivalBudget()
@@ -1165,7 +1236,8 @@ internal static partial class LocalRaidSharedPartyTests
     private sealed class RuntimeSource:ILocalRaidSharedRuntimeServices
     {
         public readonly RuntimeTime Clock=new();public TimeProvider Time=>Clock;public bool RejectEffects;public bool CompletePhaseOnClear;public int? RetrySeconds;private StageProgram? _program;
-        private StageProgram program=>_program??=MakeRuntimeProgram(RetrySeconds);
+        public bool SecondMap;
+        private StageProgram program=>_program??=MakeRuntimeProgram(RetrySeconds,SecondMap);
         private readonly Dictionary<uint,LocalRaidDungeonDefinition> prepared=[];
         public bool DelayStart;
         public Action<Guid>? BeforeClock;
@@ -1211,14 +1283,16 @@ internal static partial class LocalRaidSharedPartyTests
                 CompletePhaseOnClear&&c.Kind==LocalRaidSharedRuntimeEventKind.Clear?LocalRaidSharedRuntimePhase.Ended:LocalRaidSharedRuntimePhase.Running,[]);
         }
         public long? NextDue(LocalRaidSharedRuntime r)=>r.Mechanics.SharedSource?.StartAtTick;
-        private static StageProgram MakeRuntimeProgram(int? retrySeconds)
+        private static StageProgram MakeRuntimeProgram(int? retrySeconds,bool secondMap)
         {
-            var at=new StageSourceSpan("runtime-synthetic.etc",1,100,new('E',64));var hp=new StageSymbol(2,"fixture HP");
+            var at=new StageSourceSpan("runtime-synthetic.etc",1,100,new('E',64));var hp=new StageSymbol(2,"fixture HP");var hp2=new StageSymbol(3,"second HP");
             var dungeon=new StageDungeonDefinition(new(101),null,new(hp,5),StageDungeonState.Open,1,null,retrySeconds,null,null,at);
             var timer=new StageTimerKey(StageTimerFamily.Ordinary,1,1);var rule=new StageRule(0,new StageDungeonEvent(StageDungeonEventKind.Entered,dungeon.Id,at),[],[new StageSetTimer(timer,1,at)],at);
-            var stage=new StageDefinition(0,"synthetic",new("fixture.img",0),null,[dungeon],[],[],[rule],[],[],[],at);
+            var stage=new StageDefinition(0,"synthetic",new("fixture.img",0),null,
+                secondMap?[dungeon,dungeon with {Id=new(102),HpBinding=new(hp2,5)}]:[dungeon],[],[],[rule],[],[],[],at);
             var source=new StageResourceIdentity(at.ResourcePath,new('1',64),new('2',64),at.ResourcePath+".symbol",new('3',64),new('4',64)){Archive=new(new('5',64),123)};
-            return new(6,source,ImmutableDictionary<string,StageSymbol>.Empty.Add(hp.Name,hp),new(2,[1800,1800],null,300,3,[0,0,0,0],null,16,8,1,[83,2],300,[]),new(null,[],[],[],[],[]),[stage,stage with {WireIndex=1}],[]);
+            var symbols=ImmutableDictionary<string,StageSymbol>.Empty.Add(hp.Name,hp);
+            return new(6,source,secondMap?symbols.Add(hp2.Name,hp2):symbols,new(2,[1800,1800],null,300,3,[0,0,0,0],null,16,8,1,[83,2],300,[]),new(null,[],[],[],[],[]),[stage,stage with {WireIndex=1}],[]);
         }
     }
     private sealed class SirocoTerminalRuntimeSource:ILocalRaidSharedRuntimeServices,ILocalRaidSharedSirocoTerminalServices,ILocalRaidStageCatalog,ILocalRaidDungeonCatalog

@@ -733,7 +733,7 @@ internal static class Client110TransportTests
                 var m0 = await ReadDecAsync();     Check.Equal((byte)0, m0.Class);     Check.Equal((ushort)2, m0.Opcode); Check.Equal((byte)0, m0.Plain[0]); Check.Equal((byte)1, m0.Plain[3]);
                 var m1 = await ReadDecAsync();     Check.Equal((byte)0, m1.Class);     Check.Equal((ushort)2, m1.Opcode); Check.Equal((byte)1, m1.Plain[0]); Check.Equal((byte)1, m1.Plain[3]);
                 var n13a = await ReadDecAsync();   Check.Equal((byte)0, n13a.Class);   Check.Equal((ushort)13, n13a.Opcode); Check.Bytes([2, 8, 0, 0, 0, 0], n13a.Plain.AsSpan(0, 6).ToArray());
-                var n13b = await ReadDecAsync();   Check.Equal((byte)0, n13b.Class);   Check.Equal((ushort)13, n13b.Opcode); Check.Bytes([0x31, 8, 0, 0, 0], n13b.Plain.AsSpan(0, 5).ToArray());
+                var n13b = await ReadDecAsync();   Check.Equal((byte)0, n13b.Class);   Check.Equal((ushort)13, n13b.Opcode); Check.Bytes([0x31, 24, 0, 0, 0], n13b.Plain.AsSpan(0, 5).ToArray());
                 var n1352 = await ReadDecAsync();  Check.Equal((byte)0, n1352.Class);  Check.Equal((ushort)1352, n1352.Opcode);
                 var n1370b = await ReadDecAsync(); Check.Equal((byte)0, n1370b.Class); Check.Equal((ushort)1370, n1370b.Opcode);
                 var n2318b = await ReadDecAsync(); Check.Equal((byte)0, n2318b.Class); Check.Equal((ushort)2318, n2318b.Opcode);
@@ -1147,7 +1147,10 @@ internal static class Client110TransportTests
         Check.True(keys.Contains(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 23)), "bridge C23 auto repair route");
         Check.True(keys.Contains(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 897)), "bridge C897 free hp/mp route");
         Check.True(keys.Contains(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1703)), "bridge C1703 abaddon tower route");
-        Check.True(!keys.Contains(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1910)), "legacy midsummer 1910 isolated from 110CN farm opcode");
+        // 110CN 魔界农场（DnL）占用 Opcode 1910；确保其绑定的是 DnL 处理器而非 100 级仲夏装饰器。
+        var route1910 = routes.SingleOrDefault(r => r.Key == new RouteKey(TransportKind.Game, PacketDirection.ClientToServer, 1, 1910));
+        Check.True(route1910.Value is not null && route1910.Value.GetType().DeclaringType != typeof(LocalMidsummer2021Module),
+            "110CN farm opcode 1910 must route to DnL and never legacy midsummer");
         Check.True(keys.Contains(new(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalBackgroundPackets.SelectOpcode)), "bridge C1724 character background selection route");
 
         // RouteRegistry enforces zero duplicate keys across the entire composed 110CN bridge graph.
@@ -1173,6 +1176,31 @@ internal static class Client110TransportTests
         Check.Bytes(otherN6, frames[0]);
         Check.Bytes(moveA3, frames[1]);
         Check.Bytes(moveB2, frames[2]);
+
+        // A stop, an action or a scene boundary may never be overwritten by a later step.
+        byte[] Motion(byte state, ushort parameter = 0) => PacketCodec.EncodeGame(PacketDirection.ServerToClient,
+            0, Client110SocialPackets.MotionNoticeOpcode, 0, Client110SocialPackets.MotionNotice(10, 123, 456, 3, 90, state, parameter));
+        byte[] motion = Motion(0);
+        byte[] stop = PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0, LocalEntryPackets.PositionOpcode, 0,
+            LocalEntryPackets.Position(10, 151, 211, 5));
+        byte[] removeA = PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0, 6, 0, LocalSocialPresencePackets.Remove(10));
+        byte[] marked = PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0, LocalEntryPackets.PositionOpcode, 0,
+            LocalEntryPackets.Position(10, 200, 250, 4), compressed: true);
+        foreach (var sequence in new byte[][][]
+        {
+            [stop, moveA2], [Motion(2), motion], [Motion(0, 1), motion],
+            [moveA1, removeA, moveA2], [moveA1, marked, moveA3], [moveA1, motion, moveA3]
+        })
+        {
+            var queue = sequence.ToList();
+            Check.Equal(0, TcpServer.CoalesceTownMoveFramesForTest(queue));
+            Check.True(queue.SequenceEqual(sequence), "Preserve non-replaceable transitions in order");
+        }
+        var walking = new List<byte[]> { motion, Motion(0), Motion(3), motion };
+        Check.Equal(2, TcpServer.CoalesceTownMoveFramesForTest(walking));
+        Check.Equal(2, walking.Count);
+        Check.Bytes(Motion(3), walking[0]);
+        Check.Bytes(motion, walking[1]);
 
         // 2) ServerOptions 出站字节预算与写超时边界校验。
         var ok = new ServerOptions { MaxOutboundPendingBytes = 2 * 1024 * 1024, SendWriteTimeoutMilliseconds = 5000 };

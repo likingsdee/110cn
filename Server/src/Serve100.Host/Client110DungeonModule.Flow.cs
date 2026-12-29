@@ -23,6 +23,11 @@ public static partial class Client110DungeonModule
         return LocalDungeonPackets.Permissions(rows);
     }
 
+    // Verified native C16: Field7 0=normal, 1=classic hell on eligible routes.
+    internal static bool ClassicHellMarker110(EnterDungeonRequest request)
+        => request.Field7==1&&request.Field8==0&&request.Field5==0&&request.Flag==0
+            &&LocalDungeonPackets.SupportedOptions(request with {Field7=0});
+
     internal static bool SupportedOptions110(EnterDungeonRequest request)
     {
         if (LocalDungeonPackets.SupportedOptions(request))
@@ -80,10 +85,23 @@ public static partial class Client110DungeonModule
                 case 16:
                     var enter = RequestParser.Enter(packet.Body);
                     enterRequest = enter;
+                    bool mistAnomalyActive = false;
+                    if (context.Client110Bridge
+                        && LocalMistHellpartyRules.IsMistDungeon(enter.Dungeon)
+                        && context.Session.Snapshot.Get<LocalAccountSnapshot>() is { Account: { Length: > 0 } mistAcc })
+                    {
+                        var nowUtc = DateTimeOffset.UtcNow;
+                        var mistState = await LocalMistHellpartyRules.ReadAccountStateAsync(
+                            AdvancedDungeonStore, mistAcc, nowUtc, token);
+                        mistAnomalyActive = LocalMistHellpartyRules.IsActivated(
+                            [mistState], LocalMistHellpartyRules.CurrentDay(nowUtc));
+                    }
                     command = new LocalDungeonEnterCommand(enter.Dungeon, SupportedOptions110(enter), enter.QuestHint)
                     {
                         Difficulty = enter.Difficulty,
                         ChallengeStage = enter.Field5,
+                        ClassicHellRequested = ClassicHellMarker110(enter),
+                        MistAnomalyActive = mistAnomalyActive,
                         DirectMoveReplaceActive = client110LegionFlow
                     };
                     break;
@@ -103,6 +121,8 @@ public static partial class Client110DungeonModule
                     {
                         Layer = move.Layer,
                         Sequence = packet.Sequence,
+                        VillageLandingSentAt = context.Session.Snapshot.Get<LocalDungeonState>() is { Scene.MapId: 16408 } village
+                            ? Client110VillageElevator.LandingSentAt(context.Session, village.RunId) : null,
                         ExtraRoomMonsters = context.Client110RoomMonsters
                     };
                     break;
@@ -116,6 +136,11 @@ public static partial class Client110DungeonModule
             var effect = await context.Session.SubmitAsync(command, token);
             var outcome = effect.Outcome as LocalDungeonOutcome
                 ?? throw new ProtocolException("Unexpected 110CN dungeon flow owner result");
+            if (command is LocalDungeonMoveCommand moveRequest && outcome.Run.Definition?.Id == 53)
+                await context.RecordResultAsync("Client110VillageMove", JsonSerializer.Serialize(new
+                {
+                    moveRequest.X, moveRequest.Y, moveRequest.Layer, outcome.Result, outcome.Reason, Map = outcome.Run.Scene?.MapId
+                }));
             return await ProjectDungeonFlowAsync(packet, outcome, context, quests, token, enterRequest, moveRoomExtension);
         }
     }
@@ -260,6 +285,16 @@ public static partial class Client110DungeonModule
                 if (outcome.Run.Gate == LocalRubyCurse.Gate && outcome.Assets is { } rubyEntryAssets)
                     await SendRubyProjectionAsync(rubyEntryAssets, outcome.Run, context, packet.Sequence, token);
                 await SendEntryAsync(outcome, ctx110, packet.Sequence, acknowledgeEntry: true, token);
+                if (outcome.Run.Definition is { MistAnomalyActive: true } mistDef
+                    && LocalMistHellpartyRules.IsMistDungeon(mistDef.Id)
+                    && !string.IsNullOrWhiteSpace(outcome.Account.Account))
+                {
+                    var afterMist = await LocalMistHellpartyRules.ConsumeAccountOnAnomalyEnterAsync(
+                        AdvancedDungeonStore, outcome.Account.Account, DateTimeOffset.UtcNow, token);
+                    await SendNoticeAsync(context, Client110AdvancedDungeonPackets.MistHellpartyValueNoticeOpcode, packet.Sequence,
+                        Client110AdvancedDungeonPackets.N2427MistHellpartyValue(
+                            checked((uint)afterMist.Gauge), afterMist.UsedRewards), token);
+                }
                 if (outcome.Run.StormWrathWeek != 0)
                     await ProjectStormWrathWeeklyAsync(outcome.Account, context, packet.Sequence, token);
                 break;
@@ -298,6 +333,9 @@ public static partial class Client110DungeonModule
                             .ToArray();
                         await SendNoticeAsync(context, 38, packet.Sequence,
                             Client110DungeonPackets.DropsN38(dead, roomDrops, selected.Id), token);
+                        if (ClearedQuestElevator(outcome.Run, dead))
+                            await SendNoticeAsync(context, Client110DungeonPackets.VillageElevatorNoticeOpcode, packet.Sequence,
+                                Client110DungeonPackets.VillageElevatorN254(1), token);
                     }
                     foreach (var dead in outcome.Run.DeadPassiveObjects.Where(row => row.X == scene.X && row.Y == scene.Y).OrderBy(row => row.Code))
                     {
@@ -440,7 +478,7 @@ public static partial class Client110DungeonModule
         {
             await SendNoticeAsync(context, 27, sequence, Client110DungeonPackets.EmptyN27(), token);
         }
-        if ((definition.Id is LocalWisdomRules.Dungeon or LocalWatcherRules.Dungeon or LocalWatcherRules.EndGuide || definition.MaterialEntryCost is not null) && outcome.Assets is { } entryAssets)
+        if ((definition.Id is LocalWisdomRules.Dungeon or LocalWatcherRules.Dungeon or LocalWatcherRules.EndGuide || definition.RunEntryCost is not null) && outcome.Assets is { } entryAssets)
         {
             await SendNoticeAsync(context, 13, sequence, BuildBagN13(entryAssets), token);
         }
@@ -454,8 +492,10 @@ public static partial class Client110DungeonModule
         await SendNoticeAsync(context, 2, sequence, LocalActorProjection.Mode1(context, actor), token);
         // P0-1: Native 110CN N2 Mode1 clears & destroys all 38 worn slots and resets rune/talisman bindings.
         // Immediately restore all committed ordinary + special worn slots (avatar/pet/artifact/rune) before N28/N29.
+        var wornAssets = ResolveEntryAssets(outcome, context);
         await Client110AssetsSkillsModule.ProjectAllWorn188Async(
-            context, sequence, selected, ResolveEntryAssets(outcome, context), token);
+            context, sequence, selected, wornAssets, token);
+        await LocalBuffRegistrationModule.RestoreEntry110Async(context, sequence, outcome.Account, wornAssets, token);
         if (definition.Tournament is not null)
         {
             await SendNoticeAsync(context, 372, sequence, LocalTournamentModule.Information(outcome.Run), token);
@@ -479,6 +519,18 @@ public static partial class Client110DungeonModule
                 ? Client110DungeonPackets.RoomStateSharedN29(wireRun, slot, roomExtension.Span, unknownForest)
                 : Client110DungeonPackets.RoomStateN29(wireRun, roomExtension.Span);
             await SendNoticeAsync(context, 29, sequence, n29Body, token);
+            if (definition.SuddenMission is { } suddenMission)
+            {
+                await SendNoticeAsync(
+                    context,
+                    Client110DungeonPackets.SuddenDungeonMissionAppearOpcode,
+                    sequence,
+                    Client110DungeonPackets.SuddenDungeonMissionAppearN2174(
+                        suddenMission.MissionIndex,
+                        suddenMission.PortalX,
+                        suddenMission.PortalY),
+                    token);
+            }
         }
         await SendNoticeAsync(context, 36, sequence, Client110EntryPackets.Fatigue(actor), token);
         await SendNoticeAsync(context, 120, sequence, LocalEntryPackets.TownScene(), token);

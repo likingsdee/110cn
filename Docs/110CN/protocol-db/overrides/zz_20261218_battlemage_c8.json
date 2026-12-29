@@ -1,0 +1,35 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f715c0",
+      "name": "mage_chaser_hit_entries",
+      "class_or_module": "女法师 / 命中与炫纹",
+      "summary_cn": "从事件 +0x1c0 取得列表，遍历其 +8 到 +0x10，每次前进 0x24。每项从同一事件的 +0x2a8 和 +0x2b0 取有保护的对象引用。传给后续函数的 RDX 为空或引用减 0x30，R8 来自 +0x2e8，R9B 来自 +0x2f0。一个事件可调用多次，不能只凭调用数推导 hit 数。",
+      "key_offsets": "0x4f715ca 488b82c0010000 0x4f71600 488b83a8020000 0x4f71612 488b83b0020000 0x4f7161e 440fb68bf0020000 0x4f71626 488d50d0 0x4f7162a 4c8b83e8020000 0x4f71637 490f44d6 0x4f7163b e830000000 0x4f71640 4883c724",
+      "related_opcodes": [],
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f71670",
+      "name": "mage_chaser_hit_generation_branches",
+      "class_or_module": "女法师 / 命中与炫纹",
+      "summary_cn": "原程序先查角色 +0x12788、虚表 +0x178、R9B 及角色虚表 +0xa18。通过后按状态选 40 的数据列，交给 0x4f525a0。后半段独立按动作状态分派，另有 0x4f520f0 调用。前一条路径执行完仍可到达后半段。C8 测试在已学习 320 的合格命中上仅请求前一条路径，避免同一次回调同时执行两条。",
+      "key_offsets": "0x4f7168e 488b8988270100 0x4f71768 e8330efeff 0x4f71b01 e8ea05feff。0x4f525a0 内 0x4f52722 比较库存，0x4f5275d 比较千分位，0x4f5284d e89ef8ffff 调用 0x4f520f0。",
+      "related_opcodes": [],
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_chaser_group_launch",
+      "domain": "skill",
+      "title": "战法炫纹命中记录、普通发射与超级炫纹分组试验",
+      "sequence_summary": "原生 0x4f91260 记录 +0x130d8 的目标和 +0x130e0 的截止时刻。原生输入两支 0x4f807d6 e8d5c1fcff 及 0x4f8085c e84fc1fcff 以 R9D=1、第五参为 0 调用发射函数。0x4f4cc04 448b7577 从保存的第 4 参数取组大小。0x4f4ce79 ba27000000 取 39，0x4f4ce94 ff97c0050000 交给首对象。0x4f4cfd1 ff9090050000 对其余对象调用 +0x590，0x4f4d022 ff90a00c0000 仅对首对象请求动作 3。C8 在技能 123 的测试入口传 2 至 9 与正值第五参，保留 39 的旧调用。",
+      "pitfalls": "C8 正值第五参为测试约定。原生计数经 0x4f67e10 和 0x4f64510 过滤动作 2 及所属角色。对象生成与重新计数可能不同步，施放批准后补球失败可能已经进入冷却。123 第 0 列与额外每颗 5% 为试验值。回放只确认分支及传参，未确认游戏结算、目标优先级、联机或渲染。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f715c0","0x4f71670","0x4f91260","0x4f525a0","0x4f520f0","0x4f67e10","0x4f64510","0x4f4c9b0","0x4f7afd0"],
+      "verified_source": "110CN 47.0.16.0 SHA256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7、Unicorn 2.1.4，Plugins/BattleMage110/test_chaser_eight.py。C7 9AC4A648 与 C8 ED3F64AF 为本机测试副本。"
+    }
+  ]
+}

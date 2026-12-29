@@ -3215,13 +3215,13 @@ internal static class Client110BakalBuffAndStabilityTests
         // 1) 验证 C2 上报无效端点 (Inner=0, Outer=0, Port=0, Nat=0, Mtu=0)：
         //    100 级严格拒绝；110CN 且存在 TCP 中继 + IPv4-mapped IPv6 时自动降级 NatType=5/Port=0 成功登记
         byte[] badC2 = new PacketWriter(19).U8(0).U32(0u).U32(0u).U16(0).U32(0u).Block([]).Bytes();
-        var (legacy100Session, legacy100Ctx) = await CreateMemberAsync(8810, "Legacy100", 70, System.Net.IPAddress.Parse("221.236.190.69"), seedPeerState: false, client110: false);
+        var (legacy100Session, legacy100Ctx) = await CreateMemberAsync(8810, "Legacy100", 70, System.Net.IPAddress.Parse("198.51.100.24"), seedPeerState: false, client110: false);
         await using var _s0 = legacy100Session;
         var legacyRes = await partyModule.HandleAsync(new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 2, 1, false, badC2, []), null, legacy100Ctx, CancellationToken.None);
         Check.Equal("LocalPartyPeerRejected", legacyRes.Outcome);
         Check.True(legacy100Ctx.Session.Snapshot.Get<LocalPartyPeerState>() is null, "100-cap invalid C2 must stay rejected");
 
-        var (fallback110Session, fallback110Ctx) = await CreateMemberAsync(8811, "Fallback110", 71, System.Net.IPAddress.Parse("::ffff:221.236.190.69"), seedPeerState: false, client110: true);
+        var (fallback110Session, fallback110Ctx) = await CreateMemberAsync(8811, "Fallback110", 71, System.Net.IPAddress.Parse("::ffff:198.51.100.24"), seedPeerState: false, client110: true);
         await using var _s1 = fallback110Session;
         var fallbackRes = await partyModule.HandleAsync(new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 2, 1, false, badC2, []), null, fallback110Ctx, CancellationToken.None);
         Check.Equal("LocalPartyPeerRegistered", fallbackRes.Outcome);
@@ -3229,13 +3229,13 @@ internal static class Client110BakalBuffAndStabilityTests
         Check.Equal((byte)5, registeredFallback.Endpoint.NatType);
         Check.Equal((ushort)0, registeredFallback.Endpoint.Port);
         Check.Equal(1400u, registeredFallback.Endpoint.Mtu);
-        uint expectedWireIp = BinaryPrimitives.ReadUInt32LittleEndian(System.Net.IPAddress.Parse("221.236.190.69").GetAddressBytes());
+        uint expectedWireIp = BinaryPrimitives.ReadUInt32LittleEndian(System.Net.IPAddress.Parse("198.51.100.24").GetAddressBytes());
         Check.Equal(expectedWireIp, registeredFallback.Endpoint.OuterAddress);
 
         // 2) 验证巴卡尔双人红队开团 -> 队员掉线 -> 新会话无 LocalPartyPeerState 重连 C660：
         //    自动走 TCP 中继兜底、先发 N24 回营再发 N11/N9/N26 恢复小队，且队长 C2061 进图直接成功
-        var (leadSession, leadCtx) = await CreateMemberAsync(8812, "RejoinLead", 72, System.Net.IPAddress.Parse("117.43.159.90"), seedPeerState: true);
-        var (mateSession, mateCtx) = await CreateMemberAsync(8813, "RejoinMate", 73, System.Net.IPAddress.Parse("221.236.190.69"), seedPeerState: true);
+        var (leadSession, leadCtx) = await CreateMemberAsync(8812, "RejoinLead", 72, System.Net.IPAddress.Parse("203.0.113.25"), seedPeerState: true);
+        var (mateSession, mateCtx) = await CreateMemberAsync(8813, "RejoinMate", 73, System.Net.IPAddress.Parse("198.51.100.24"), seedPeerState: true);
         await using var _s2 = leadSession;
         await using var _s3 = mateSession;
 
@@ -3255,7 +3255,7 @@ internal static class Client110BakalBuffAndStabilityTests
         allContexts.Remove(mateCtx);
 
         // 队员新会话重连，且完全缺少 LocalPartyPeerState (模拟 C2 未到或失败)
-        var (mateRejoinSession, mateRejoinCtx) = await CreateMemberAsync(8813, "RejoinMate", 74, System.Net.IPAddress.Parse("::ffff:221.236.190.69"), seedPeerState: false);
+        var (mateRejoinSession, mateRejoinCtx) = await CreateMemberAsync(8813, "RejoinMate", 74, System.Net.IPAddress.Parse("::ffff:198.51.100.24"), seedPeerState: false);
         await using var _s4 = mateRejoinSession;
         foreach (var list in framesBySession.Values) list.Clear();
 

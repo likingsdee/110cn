@@ -74,15 +74,33 @@ internal static class Client110EndgameEntryCostHelper
         ushort CharacterId,
         string CharacterName,
         ushort Sequence,
-        LocalCommerceOwnerScope? ExpectedScope = null);
+        LocalCommerceOwnerScope? ExpectedScope = null)
+    {
+        // Capture the recipient before waiting on any member. Bakal already supplies
+        // the original selection when it defers synchronization until raid start.
+        public LocalCommerceOwnerScope? NoticeScope { get; } = ExpectedScope ?? Capture(Context, Account, CharacterId);
+
+        private static LocalCommerceOwnerScope? Capture(RouteContext context, string account, ushort character)
+        {
+            var snapshot = context.Session.Snapshot;
+            if (!snapshot.Active || snapshot.Get<LocalAccountSnapshot>() is not { } owner
+                || owner.Account != account || owner.Selected?.Id != character || !LocalEntryRules.Owns(owner, context.Session.Id))
+                return null;
+            return new(account, owner.OwnerGuid, owner.Epoch, character,
+                snapshot.Get<LocalChannelState>()?.SelectionGeneration ?? 0);
+        }
+    }
 
     internal sealed record ChargeResult(
         bool Success,
         string? FailureAnnouncement,
         List<(string Account, ushort CharacterId, uint ConsumedTicketId)> ChargedTickets);
 
+    internal sealed record PartyCost(LocalPartyDungeonCoordinator? Coordinator, LocalPartyRoster Roster,
+        uint? WeeklyDungeonId, long MinimumFame);
+
     /// <summary>
-    /// 统计角色真实背包（Location=0）中未锁定、未过期的指定门票总张数。
+    /// 统计角色背包中可用于实际入场扣费的指定门票总张数。
     /// 当会话尚未挂载真实 LocalAssetsSnapshot（纯协议单测桩）时返回 null。
     /// </summary>
     public static ulong? CountTicketInSnapshot(RouteContext context, uint ticketItemId, DateTimeOffset now)
@@ -96,12 +114,7 @@ internal static class Client110EndgameEntryCostHelper
         ulong total = 0;
         foreach (var row in LocalItemRules.All(assets))
         {
-            if (row.Location == 0
-                && row.Template.Kind == LocalItemKind.Stackable
-                && row.Template.TemplateId == ticketItemId
-                && !row.Attributes.Locked
-                && row.Count > 0
-                && (row.Attributes.ExpiresAt is null || row.Attributes.ExpiresAt > nowUnix))
+            if (row.Template.TemplateId == ticketItemId && LocalEndgameAdmissionRules.UsableTicket(assets, row, nowUnix))
             {
                 total += row.Count;
             }
@@ -110,7 +123,7 @@ internal static class Client110EndgameEntryCostHelper
     }
 
     /// <summary>
-    /// 检查快照中是否至少持有 1 张候选门票（未锁定、未过期）。
+    /// 检查快照中是否至少持有 1 张可用于实际入场扣费的候选门票。
     /// 当会话尚未挂载真实 LocalAssetsSnapshot（纯协议单测桩）时返回 true 以免阻塞纯协议单测。
     /// </summary>
     public static bool HasAnyTicketInSnapshot(RouteContext context, ImmutableArray<uint> ticketIds, DateTimeOffset now, out uint matchedTicketId)
@@ -122,15 +135,10 @@ internal static class Client110EndgameEntryCostHelper
         if (assets is null)
             return true;
         long nowUnix = now.ToUnixTimeSeconds();
-        var bagRows = LocalItemRules.All(assets)
-            .Where(r => r.Location == 0 && r.Template.Kind == LocalItemKind.Stackable
-                && !r.Attributes.Locked && r.Count > 0
-                && (r.Attributes.ExpiresAt is null || r.Attributes.ExpiresAt > nowUnix))
-            .OrderBy(r => r.Slot)
-            .ToArray();
+        var bagRows = LocalItemRules.All(assets);
         foreach (uint candidateId in ticketIds)
         {
-            if (bagRows.Any(r => r.Template.TemplateId == candidateId))
+            if (bagRows.Any(r => r.Template.TemplateId == candidateId && LocalEndgameAdmissionRules.UsableTicket(assets, r, nowUnix)))
             {
                 matchedTicketId = candidateId;
                 return true;
@@ -186,9 +194,13 @@ internal static class Client110EndgameEntryCostHelper
         Func<bool>? isAdmissionCurrent = null,
         Action<MemberTarget, LocalCommerceOutcome>? deferAdmissionSync = null,
         ImmutableArray<uint> priorityTickets = default,
-        Client110WeeklyContent weeklyContent = default)
+        Client110WeeklyContent weeklyContent = default, PartyCost? party = null)
     {
         var chargedTickets = new List<(string Account, ushort CharacterId, uint ConsumedTicketId)>();
+        if (party is not null && (members.Count != party.Roster.Members.Length
+            || !party.Roster.Members.All(m => members.Any(t => t.Context.Session == m.Identity.Session
+                && t.CharacterId == m.Identity.Character && t.Account == m.Identity.Account))))
+            return new(false, "队员已离线或角色已变化。", chargedTickets);
         if (members.Count == 0)
             return new(true, null, chargedTickets);
 
@@ -197,9 +209,8 @@ internal static class Client110EndgameEntryCostHelper
         {
             if (weeklyContent != Client110WeeklyContent.None
                 && (member.Context.Session.Snapshot.Get<LocalAssetsSnapshot>() is not { } assets
-                    || assets.CharacterId != member.CharacterId
-                    || Client110WeeklyLimits.Entries(assets, weeklyContent, Client110WeeklyLimits.Week(now)).NextKey is null))
-                return new(false, $"成员「{member.CharacterName}」本周{contentName}入场次数已用完。", chargedTickets);
+                    || assets.CharacterId != member.CharacterId))
+                return new(false, $"成员「{member.CharacterName}」的角色数据尚未就绪。", chargedTickets);
             if (!requiredTickets.IsDefaultOrEmpty && !HasAnyTicketInSnapshot(member.Context, requiredTickets, now, out _))
             {
                 string suffix = string.IsNullOrWhiteSpace(missingTicketAnnouncementSuffix)
@@ -213,7 +224,37 @@ internal static class Client110EndgameEntryCostHelper
             }
         }
 
-        // 2. 逐人提交原子扣减命令并即时推送 N36 / 188B N13
+        // 2. 高级地下城和军团以原队伍为一个事务，任何成员失败时均无扣费和投影。
+        if (party is not null)
+        {
+            if (isAdmissionCurrent is not null && !isAdmissionCurrent())
+                return new(false, "队伍或队长已发生变化。", chargedTickets);
+            if (party.Coordinator is null)
+            {
+                // A protocol-only route without player assets has nothing to debit.
+                if (members.All(t => t.Context.Session.Snapshot.Get<LocalAssetsSnapshot>() is null))
+                    return new(true, null, chargedTickets);
+                return new(false, "组队入场服务不可用。", chargedTickets);
+            }
+            var cost = new LocalEndgameAdmissionCommand(deliveryKeyPrefix, contentName, fatigueCost,
+                requiredTickets, optionalTickets, freeFatigueTickets) { PriorityTicketIds = priorityTickets, WeeklyContent = weeklyContent };
+            var leader = party.Roster.Members.Single(m => m.Identity.Session.Id == party.Roster.Leader).Identity;
+            var result = await party.Coordinator.AdmitEndgamePartyAsync(leader,
+                new(party.Roster, party.WeeklyDungeonId, party.MinimumFame, now, cost), token);
+            if (!result.Accepted)
+                return new(false, result.Reason, chargedTickets);
+            foreach (var projection in result.Members)
+            {
+                var outcome = (LocalCommerceOutcome)projection.Outcome;
+                var member = members.Single(m => m.Context.Session == projection.Identity.Session);
+                if (outcome.ConsumedTicketId != 0)
+                    chargedTickets.Add((member.Account, member.CharacterId, outcome.ConsumedTicketId));
+                await SyncAfterAdmissionAsync(member, outcome, token, bestEffort: true);
+            }
+            return new(true, null, chargedTickets);
+        }
+
+        // 3. 单人命令及由攻坚队专属补偿流程接管的巴卡尔门票。
         foreach (var member in members)
         {
             if (isAdmissionCurrent is not null && !isAdmissionCurrent())
@@ -239,7 +280,7 @@ internal static class Client110EndgameEntryCostHelper
                     if (outcome.Result != LocalCommerceStatus.EndgameAdmitted)
                     {
                         string msg = outcome.Error == 20 && weeklyContent != Client110WeeklyContent.None
-                            ? $"成员「{member.CharacterName}」本周{contentName}入场次数已用完。"
+                            ? $"成员「{member.CharacterName}」的{contentName}入场信息无效。"
                             : outcome.Error == 19
                             ? $"成员「{member.CharacterName}」疲劳值不足，无法进入{contentName}（可在赛丽亚商店购买抗疲劳秘药）。"
                             : $"成员「{member.CharacterName}」{(string.IsNullOrWhiteSpace(missingTicketAnnouncementSuffix) ? $"进入{contentName}所需的入场门票不足。" : missingTicketAnnouncementSuffix)}";
@@ -250,7 +291,7 @@ internal static class Client110EndgameEntryCostHelper
                     if (deferAdmissionSync is not null)
                         deferAdmissionSync(member, outcome);
                     else
-                        await SyncAfterAdmissionAsync(member, outcome, token);
+                        await SyncAfterAdmissionAsync(member, outcome, token, bestEffort: member.ExpectedScope is not null);
                 }
                 else if (weeklyContent != Client110WeeklyContent.None)
                     return new(false, $"成员「{member.CharacterName}」入场次数扣减失败。", chargedTickets);
@@ -276,6 +317,17 @@ internal static class Client110EndgameEntryCostHelper
     internal static async ValueTask SyncAfterAdmissionAsync(
         MemberTarget member, LocalCommerceOutcome outcome, CancellationToken token, bool bestEffort = false)
     {
+        var session = member.Context.Session;
+        if (member.NoticeScope is not { } scope || scope.Owner != session.Id
+            || !scope.Matches(outcome.Account, session.Snapshot.Get<LocalChannelState>()))
+            return;
+        bool Current()
+        {
+            var snapshot = session.Snapshot;
+            return snapshot.Active && snapshot.Get<LocalAccountSnapshot>() is { } owner
+                && LocalEntryRules.Owns(owner, session.Id) && scope.Matches(owner, snapshot.Get<LocalChannelState>());
+        }
+        if (!Current()) return;
         var notices = new List<byte[]>(2);
         if (outcome.ConsumedTicketId != 0 && outcome.Assets is { } updatedAssets)
         {
@@ -294,13 +346,23 @@ internal static class Client110EndgameEntryCostHelper
         {
             if (member.Context.TrySendBatch is { } enqueue && member.Sequence == 0)
             {
-                enqueue(notices, () => member.Context.Session.Snapshot.Active);
+                enqueue(notices, Current);
             }
             else
             {
                 foreach (var frame in notices)
-                    await member.Context.SendAsync(frame, token);
+                {
+                    if (!Current()) return;
+                    if (member.Context.SendCompletedAsync is { } send)
+                        await send(frame, Current, token);
+                    else
+                        await member.Context.SendAsync(frame, token);
+                }
             }
+        }
+        catch (LocalPlayerProjectionStaleException)
+        {
+            // Retiring a selection only cancels its notices, never the committed charge.
         }
         catch (Exception) when (bestEffort)
         {

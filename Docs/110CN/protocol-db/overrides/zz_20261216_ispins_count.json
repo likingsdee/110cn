@@ -1,0 +1,17 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0x11d69a0",
+      "name": "FormatIspinsRewardTooltip",
+      "class_or_module": "Ispins",
+      "summary_cn": "伊斯大陆副本提示以四个 U16 已领奖次数分别计算剩余。原版各以 1 减已领并显示分母 1。与队伍头像 0x11d5ef0 使用不同的格式化函数。",
+      "key_offsets": "0x1843eb0 返回的 20B 计数行，0x11d6b08/0x11d6bf2/0x11d6cd6/0x11d6db2 分别读 +2/+4/+6/+8。0x11d6b0d/0x11d6bf7/0x11d6cdb/0x11d6db7 为 bb01000000，减去对应已领次数。0x11d6b1e/0x11d6c08/0x11d6cec/0x11d6dc8 为 41b901000000，传分母给 0x5a04e70。头像 0x11d6181 的 41bc01000000 由四行共用，0x11d63fd 还依赖 r12d 原值做临时对象清理。",
+      "related_opcodes": [
+        "N2262",
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 b243a6fd8b49d3a05cd61e49c9274e00a015b3af330e8304fb22d15565bcbb5f，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.7 x64，核对文件指令和调用。未观察游戏内界面。"
+    }
+  ]
+}

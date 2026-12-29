@@ -416,7 +416,7 @@ def apply(a, paths, changes):
             if tt[i][0] == 3:
                 break
             if tt[i-1:i+1] == [number(3341), number(1500)]:
-                tt[i] = number(3000)
+                tt[i] = number(3500)
                 found += 1
         check(found, p)
         save(p, tt)

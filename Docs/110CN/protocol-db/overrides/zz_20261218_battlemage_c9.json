@@ -1,0 +1,46 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4fb0f70",
+      "name": "mage_try_phase_shift",
+      "class_or_module": "女法师 / 替身草人",
+      "summary_cn": "原版检查角色状态 3 或 4，随后使用技能 3 对象并调用虚表 +0x2010。站立快捷键要同时满足更新入口、技能状态入口和正常施放许可。",
+      "key_offsets": "0x4fb0fa8 8b83bc410000 0x4fb0fae 83e803 0x4fb0fb1 83f801 0x4fb0fb4 0f87a5040000。0x4fb0fc8 ff90c01e0000。0x4fb1050 ff9010200000。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_c9_spear_phase_and_mastery",
+      "domain": "skill",
+      "title": "C9 煌龙降临终结动作与武器精通兼容验证",
+      "sequence_summary": "动作 57 的起手结束后，0x4f8bc06 c7456701000000 和 0x4f8bc17 c70201000000 分别用于扩容与已有容量。原写入值均为 1，0x4f8bc4f 418d5139 请求同一动作。0x4fa6c60 将技能 112 第 4 列写入角色 +0x12a8c，0x4fa757c 判断阶段 3，0x4fa75a1 418b84248c2a0100 与 0x4fa75a9 41898424c8090000 取出终结威力。C9 令两条路径都写 3。棍棒精通和矛精通的技能等级查询可见于 0x4f8620d 和 0x4f8648e。五处效果读取调用 0x4a221c0，内部通过 0x4a21880 使用等级与列号。",
+      "pitfalls": "动作 57 与技能 112 编号不同。测试版两项精通取高仅覆盖所核对的查询与效果列。装备、TP、护石、真实命中、独立方向位移和服务端伤害尚待实测。测试倍率由旧版普通副本数据合计，未获得晚期原始数值。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4f8bb70",
+        "0x4fa6b60",
+        "0x4a221c0",
+        "0x4a21880"
+      ],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7，Unicorn 2.1.4。Plugins/BattleMage110/test_battle_nine.py 在本地 9B4CA9CA 到 7D954CD1 的差分上执行两个阶段载荷分支、终结字段复制及模拟等级读取。"
+    },
+    {
+      "flow_id": "client110_battlemage_c9_standing_shift",
+      "domain": "skill",
+      "title": "C9 实战型替身草人站立快捷栏筛选",
+      "sequence_summary": "0x4f7e631 0f84ac000000 为更新路径入口之一。0x4a3ab82 到 0x4a3aba7 由控制器 +0xb0 与 +0xb8 读取技能对应的有符号短整数槽。两排快捷键分别见 0x4a3aea9 和 0x4a3afad。角色 +0x572c 的读取见 0x48520d0。C9 站立新增范围为转职 3、动作 0 且对应快捷键激活。后续保留 0x4f7e6be 输入及 0x4fb1050 原施放检查。0x4f9a5cd 写入 +0x1297c，0x4f7e6f6 比较该持续时间。",
+      "pitfalls": "保留原草人拾取与冷却。回放仅验证条件分流和僵直字段，快捷键实际更新时序、传送、消耗和增益仍应在隔离客户端确认。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4fb0f70",
+        "0x4f7afd0",
+        "0x4a3aaf0",
+        "0x48520d0"
+      ],
+      "verified_source": "同一 110CN 47.0.16.0 本地样本。Plugins/BattleMage110/test_battle_nine.py 使用模拟角色及键位数据，覆盖 6 种转职、14 个快捷栏位置和未分配分支。"
+    }
+  ]
+}

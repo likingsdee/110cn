@@ -1,0 +1,26 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x49da670",
+      "name": "mage_check_skill_specific_conditions",
+      "class_or_module": "法师 / 分职业技能条件",
+      "summary_cn": "0x49d70d0 按职业分派。法师分支调用本函数，返回 AL 为零时转 0x49d75ec。技能号来自第三参经 0x1ecc2c0 取出的首个整数。角色虚表 +0x1170 返回 3 时，技能 10 和 123 分别调用 0x4f67b40，原版要求数量至少为 1 和 2。数量足够后仍要检查 0x4f69a70 等条件。128 和 321 走各自分支。",
+      "key_offsets": "0x49d7fb3 e8b8260000 0x49d807f 84c0 0x49d8081 0f8465f5ffff。0x49da6d5 e8e61b4ffd 0x49da6da 448b38 0x49da708 ff9070110000 0x49da723 0f841c020000。0x49da945 418bcf83e90a0f84b000000083e9710f8493000000。0x49da9ed 498bcee84bd1580083f8027d1732c0e987000000。0x49daa01 498bcee837d1580085c00f8e8c050000。0x49daf9d 32c0e9e4faffff。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_chaser_skill_count_gate",
+      "domain": "skill",
+      "title": "C8.2 战法炫纹强压与超级炫纹的独立数量条件",
+      "sequence_summary": "测试差分仅将技能 123 的比较立即数 0x49da9f7 从 02 改到 00，技能 10 的 0x49daa0c 从 8E 改到 8C。非负数量继续至 0x49daa11。保留负值拒绝。此处分支不生成对象。补球仍在 C8.1 的施放判定内，命中窗口、付费入口和弹体系数不变。",
+      "pitfalls": "数量条件和施放判定分别回放，未验证所有实机输入都经过此处。技能 123 的一球实测可用，零球普攻后有同帧产球干扰。普通炫纹 320 的主动耗蓝参数和原发射 39 不同，单独的资源对照仅调整 320。无法从表值推断实扣来源。",
+      "related_opcodes": [],
+      "related_rvas": ["0x49d70d0","0x49da670","0x4f67b40","0x4f7afd0","0x48bdb50"],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7、Unicorn 2.1.4。Plugins/BattleMage110/test_chaser_eight_two.py 对比 C8.1 E39D54EA 与 C8.2 467D5DC9，数量返回值、场景和对象创建使用模拟输入。"
+    }
+  ]
+}

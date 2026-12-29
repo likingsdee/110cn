@@ -168,20 +168,28 @@ public sealed class Client110PartyConnectArbitrationModule(
                 bool relayExpanded = (liveRelayMask & ~state.LastBroadcastRelayMask) != 0;
                 if (relayExpanded || newlyRelayReady || newlyDirectMutual)
                 {
-                    state.LastBroadcastRelayMask |= liveRelayMask;
-                    QueueFinishBroadcastLocked(state, state.LastBroadcastRelayMask, onlyTargetSession: null, outgoing);
-                    logReason = newlyDirectMutual ? "LateDirectCompensation" : "LateRelayCompensation";
-                    logRelayMask = state.LastBroadcastRelayMask;
-                    logDirectPairs = CountMutualDirectPairsLocked(state);
-                    logElapsedMs = now - state.CreatedTicks;
+                    state.LastBroadcastRelayMask = liveRelayMask;
+                    int beforeCount = outgoing.Count;
+                    QueueFinishBroadcastLocked(state, liveRelayMask, onlyTargetSession: null, outgoing, skipUnstartedMissingRelay: true);
+                    if (outgoing.Count > beforeCount)
+                    {
+                        logReason = newlyDirectMutual ? "LateDirectCompensation" : "LateRelayCompensation";
+                        logRelayMask = liveRelayMask;
+                        logDirectPairs = CountMutualDirectPairsLocked(state);
+                        logElapsedMs = now - state.CreatedTicks;
+                    }
                 }
                 else if (report.Kind == Client110PartyPackets.ConnectKindStart)
                 {
-                    QueueFinishBroadcastLocked(state, liveRelayMask, onlyTargetSession: context.Session.Id, outgoing);
-                    logReason = "LateStartSync";
-                    logRelayMask = liveRelayMask;
-                    logDirectPairs = CountMutualDirectPairsLocked(state);
-                    logElapsedMs = now - state.CreatedTicks;
+                    int beforeCount = outgoing.Count;
+                    QueueFinishBroadcastLocked(state, liveRelayMask, onlyTargetSession: context.Session.Id, outgoing, skipUnstartedMissingRelay: true);
+                    if (outgoing.Count > beforeCount)
+                    {
+                        logReason = "LateStartSync";
+                        logRelayMask = liveRelayMask;
+                        logDirectPairs = CountMutualDirectPairsLocked(state);
+                        logElapsedMs = now - state.CreatedTicks;
+                    }
                 }
             }
         }
@@ -337,7 +345,9 @@ public sealed class Client110PartyConnectArbitrationModule(
 
         if (raids is not null
             && raids.TryGetIdentity(context.Session.Id, out var raidIdentity)
-            && raids.FindParty(raidIdentity) is { } raidParty
+            // FindParty validates recruiting membership only. Resolve the same active
+            // members and physical slots used for the raid's N9/N11, also on timeout.
+            && LocalRaidRecruitDelivery.ActualParty(raids, raidIdentity) is { } raidParty
             && raidParty.Members.Length >= 2)
         {
             var members = raidParty.Members
@@ -445,6 +455,9 @@ public sealed class Client110PartyConnectArbitrationModule(
     {
         var routes = anchor.PeerRoutes;
         if (routes is null) return;
+        // A roster refresh or a second timeout in the same raid is not a new sample.
+        int end = state.GroupKey.IndexOf(':', state.GroupKey.IndexOf(':') + 1);
+        string round = end < 0 ? state.GroupKey : state.GroupKey[..end];
         var members = state.Members;
         for (int i = 0; i < members.Length; i++)
         {
@@ -466,7 +479,9 @@ public sealed class Client110PartyConnectArbitrationModule(
                 string? accB = !string.IsNullOrWhiteSpace(ctxB.AuthenticatedAccount)
                     ? ctxB.AuthenticatedAccount
                     : ctxB.Session.Snapshot.Get<LocalAccountSnapshot>()?.Account;
-                routes.FailureMemory.RecordPairDirectFailure(accA, accB);
+                if ((state.StartedMemberMask & (1 << mA.Slot)) != 0 &&
+                    (state.StartedMemberMask & (1 << mB.Slot)) != 0)
+                    routes.FailureMemory.RecordPairDirectFailure(accA, accB, round);
             }
         }
     }

@@ -1,0 +1,171 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f69650",
+      "name": "mage_skill_state_check",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "女法师候选虚表 0x8a14110 的 +0x2268 指向此处。397 输入路径 0x16844d0 经同槽检查。保存 EDX 为目标技能。在到达状态 0x20 且 +0x13080 为 1 的分支时，303、304，位图对应的 12、13、65、66、68、69，以及 112、396 可直接返回真。此处未包含 397。另一分支以状态 0x22 和 +0x13360 等为条件，读取 395 自键 100 起的值。另有尾转 0x4494340。",
+      "related_opcodes": [],
+      "key_offsets": "0x1684519 8b5758 0x168451c ff9068220000 0x1684522 84c0 0x1684524 0f8485010000 0x4f69662 8bf2 0x4f6969c 0f8df3000000 0x4f696a8 ff9018020000 0x4f696ae 83f820 0x4f696b3 80bf8030010001 0x4f696bc 8d86d1feffff 0x4f696c2 83f801 0x4f696c5 0f862b010000 0x4f696cb 8d46f4 0x4f696ce 83f839 0x4f696d1 7714 0x4f696d3 48b90300000000006003 0x4f696dd 480fa3c1 0x4f696e1 0f820f010000 0x4f696e7 83fe70 0x4f696ea 0f8406010000 0x4f696f0 81fe8c010000 0x4f696f6 0f84fa000000 0x4f69708 83f822 0x4f6970d 80bf6033010001 0x4f69731 ba8b010000 0x4f69739 bb64000000 0x4f6973e ff90c01e0000 0x4f6974c e82f69abff 0x4f69755 3bf0 0x4f69757 0f8599000000 0x4f6976b ffc3 0x4f697f6 b001 0x4f69808 8bd6 0x4f6981c e91fab52ff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4494340",
+      "name": "character_skill_state_fallback",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "保留 EDX，先调 0x48613d0。返回真时直接走合流处，返回假后有附加条件和查询路径。技能表未命中不能据此断言最终失败。",
+      "related_opcodes": [],
+      "key_offsets": "0x449434f 8bea 0x4494354 e877d03c00 0x4494359 0fb6f8 0x449435c 84c0 0x449435e 7563 0x4494385 e856e8ffff 0x4494392 e8899effff 0x449439c 40387c2428 0x44943a1 751c 0x44943a3 8bd5 0x44943a8 488b442420 0x44943bc 48ffe0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48613d0",
+      "name": "character_skill_state_conditions",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "EDX 为目标技能号，虚调用 +0x218 取当前状态。可经状态对象 +0x198、集合 +0x10110 的 +0x1a8 等路径判断。经 +0x1ec0 取目标技能后，当前状态送 0x4a2bc70。角色 +0x481c 和按当前状态查 +0x10128 所得的值分别送 0x4a2bb90。树节点 +0x1c 为键，+0x20 为值，缺省 -1。三次结果按位或入 SIL，后续有 +0x1a0 与运算和清零分支。0x4861485、0x4861686 为该控制流的后续区间。",
+      "related_opcodes": [],
+      "key_offsets": "0x48613e3 448bf2 0x48613e9 ff9018020000 0x48613f6 8be8 0x486148f 4032f6 0x4861492 ff9018020000 0x486149d e80e70ffff 0x48614aa 418bd6 0x48614b0 41ff9098010000 0x48614ba 488b8f10010100 0x48614eb 418bd6 0x48614ee ff90a8010000 0x48614f4 400af0 0x4861562 418bd6 0x4861568 ff90c01e0000 0x486156e 488bd8 0x4861574 746e 0x4861576 8bd5 0x486157b e8f0a61c00 0x4861580 8b971c480000 0x4861589 400af0 0x486158c e8ffa51c00 0x4861591 488b9728010100 0x4861598 400af0 0x48615a8 39681c 0x48615c5 3b691c 0x48615cf 8b5120 0x48615d4 baffffffff 0x48615dc e8afa51c00 0x48615e1 400af0 0x48615e4 488b8710010100 0x4861612 418bd6 0x4861615 ff90a0010000 0x486161b 4022f0 0x4861681 4084f6 0x486168c ff9018020000 0x4861692 83f804 0x48616af e84ca6f4ff 0x48616be ff90f0090000 0x48616c8 4032f6 0x48616d0 400fb6c6",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a2bc70",
+      "name": "skill_match_character_state",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "由 0x48613d0 传入状态号，按四字节值比较技能对象 +0x1518、+0x1520、+0x1528 所在集合。另有经 0x4a1e130 取对象再比较同组字段的路径。未定位 PVF 标签到集合的装载函数。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a2bc8f 4c8ba118150000 0x4a2bc99 4c8bb128150000 0x4a2bca3 488bb920150000 0x4a2bcaa 8bf2 0x4a2bcf0 3937 0x4a2bd41 e8ea23ffff 0x4a2bd54 e8d723ffff 0x4a2bd65 4c8ba018150000 0x4a2bd6c 4c8bb028150000 0x4a2bd73 488b9820150000 0x4a2bda7 3933 0x4a2bde6 493bde",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a2bb90",
+      "name": "skill_match_context_value",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "0x48613d0 分两次传入上下文整数。比较技能对象 +0x1538、+0x1540、+0x1548 所在集合中的四字节值，迭代位置与结束位置不相等时置 AL。与当前状态的比较是两套集合。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a2bba8 4c8bb138150000 0x4a2bbb2 488bb148150000 0x4a2bbb9 8bea 0x4a2bbbb 488b9940150000 0x4a2bc00 392b 0x4a2bc4c 483bde 0x4a2bc5c 0f95c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4fb0de0",
+      "name": "mage_skill_request_check",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "候选虚表 0x8a14110 的 +0x2010。397 输入路径通过 0x40740d0 使用相同槽位。此处保留 RDX，读取其首个整数，条件满足时送 0x4800d70。存在直接返回假和调用后另行判定的分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x16845ad 8b4758 0x16845c9 8945d8 0x16845cc 488d55d8 0x16845d3 e8f8fa9e02 0x16845d8 3c01 0x16845da 0f85cf000000 0x4074104 48ffa010200000 0x4fb0df5 4c8bf2 0x4fb0e2d 418b16 0x4fb0e33 e808eb40fc 0x4fb0e95 32c0 0x4fb0e9c 498bd6 0x4fb0e9f 488bce 0x4fb0ea2 e8c9fe84ff 0x4fb0ea7 0fb6f8 0x4fb0eaa 84c0 0x4fb0eac 744f 0x4fb0efb 7498 0x4fb0f47 400fb6c7 0x4f7d404 ba70000000 0x4f7d40c ff9068220000 0x4f7d438 e8b3d6abff 0x4f7d470 c7852001000070000000 0x4f7d47d 488d9520010000 0x4f7d487 ff9010200000 0x4f7d48d 84c0 0x4f7d48f 0f847e000000 0x4f7d4f8 ba39000000 0x4f7d500 ff9098260000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4800d70",
+      "name": "character_skill_request_result",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "保留 RDX，使用首个整数进行查询。0x4800e41 将原参数对象传至 0x48bdb50，保存 AL 至 EDI，经过后续调用后取 DIL 返回。",
+      "related_opcodes": [],
+      "key_offsets": "0x4800d84 488bfa 0x4800df8 448b0f 0x4800e01 e8fa0acefd 0x4800e3b 488bd7 0x4800e41 e80acd0b00 0x4800e46 0fb6f8 0x4800e4f ff9098000000 0x4800ed3 e8c8e0cdfd 0x4800ed8 400fb6c7 0x4800ee6 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48bdb50",
+      "name": "character_skill_request_consumer",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "入口读取 RDX 指向的内部调用参数，+0 为四字节整数，+4、+5、+6、+0xc、+0xd 为字节读取。其后有虚调用 +0x218 和 +0x1ec0。只核实入口及调用关系，参数语义及拒绝条件未穷举，不能当作网络包布局。",
+      "related_opcodes": [],
+      "key_offsets": "0x48bdb8d 488955f0 0x48bdb91 4c8bf1 0x48bdb94 8b02 0x48bdb9a 0fb67204 0x48bdb9e 440fb66a05 0x48bdba3 0fb64206 0x48bdbab 0fb65a0c 0x48bdbb3 0fb6420d 0x48bdd26 ff9018020000 0x48bde3d ff90c01e0000 0x48be6fe 41ff91c01e0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4799e30",
+      "name": "character_context_init",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "初始化路径在相邻位置设置默认值。+0x481c、+0x1e08、+0x4820 的四字节初值均为 -1。不能单凭初始化确定 +0x481c 的有效期。",
+      "related_opcodes": [],
+      "key_offsets": "0x479a5e0 c7861048000001000000 0x479a5ea c786144800000000803f 0x479a5f4 c786184800000000803f 0x479a5fe c7861c480000ffffffff 0x479a608 c786081e0000ffffffff 0x479a61e c78620480000ffffffff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x47b4c80",
+      "name": "character_context_write",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "将 EDX 同时写到角色 +0x481c 和 +0x1e08。-1 跳过后续部分。非 -1 有调用 0x4a3fc70 比较角色、对 +0x1e10 调用函数并传入 2000 的分支，非 -1 路径还写 +0x4820。2000 的业务语义未定。",
+      "related_opcodes": [],
+      "key_offsets": "0x47b4ca6 8bf2 0x47b4cab 89911c480000 0x47b4cb1 8991081e0000 0x47b4cb7 83faff 0x47b4cba 743a 0x47b4cbc e8afaf2800 0x47b4ccb 483bc7 0x47b4cd0 488d8f101e0000 0x47b4cdf bad0070000 0x47b4ce4 488d8f101e0000 0x47b4ceb e860002601 0x47b4cf0 89b720480000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x47c3920",
+      "name": "character_context_write_alt",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "另一个入口将 EDX 写到 +0x481c、+0x1e08 并比较 -1。女法师候选表 +0xb48 的 0x4fad0d0 之内有传 +0x13534 后清至 -1 的路径。另在 0x4f90075 看到同一来源，0x4fd77a9 的来源为 R12D。+0x481c 存在不同写入者。",
+      "related_opcodes": [],
+      "key_offsets": "0x47c392a 89911c480000 0x47c3932 8991081e0000 0x47c393b 83faff 0x47c393e 7444 0x4fad3c1 8b9334350100 0x4fad3ca e8516581ff 0x4fad3cf c78334350100ffffffff 0x4f90075 8b9334350100 0x4f9007e e89d3883ff 0x4f90083 c78334350100ffffffff 0x4fd779e 83ff0a 0x4fd77a3 418bd4 0x4fd77a9 e872c17eff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x487b590",
+      "name": "character_context_dispatch",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "可达路径保存 EDX 到栈 +0x50，随后以相同位置为来源调用 0x47b4c80。",
+      "related_opcodes": [],
+      "key_offsets": "0x487b5d8 89542450 0x487b746 0f85b7000000 0x487b754 0f85a9000000 0x487b75d 0f85a0000000 0x487b803 44887c2420 0x487b80f 8b542450 0x487b816 e86594f3ff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x47f72c0",
+      "name": "character_context_forward",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "入口 EDX 保存至 EBP，经过附加操作后恢复到 EDX，尾转 0x487b590。0x47f7351 在同一流程内。",
+      "related_opcodes": [],
+      "key_offsets": "0x47f72df 8bea 0x47f7308 448bc5 0x47f7351 e89aaefcfe 0x47f7382 8bd5 0x47f739c e9ef410800",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4497480",
+      "name": "character_context_wrapper",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "EDX 保留至 R12D，后续分支恢复 EDX 后调用 0x47f72c0。",
+      "related_opcodes": [],
+      "key_offsets": "0x44974ab 448be2 0x4497679 448bc5 0x449767c 418bd4 0x449767f 498bcf 0x4497682 e839fc3500",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f79080",
+      "name": "mage_context_forward",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "女法师候选虚表 +0x1660。传 EDX 到 0x4497480，调用后将同一编号与 123 比较，有小于 123 时按编号取成对整数的分支。没有证明流星雷连击请求一定经过此处。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f7909a 4863fa 0x4f7909d 8bd7 0x4f790ad e8cee351ff 0x4f790b2 83ff7b 0x4f790b5 7d50 0x4f790c1 8b2cf9 0x4f790c9 8b5cf904",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2333800",
+      "name": "character_context_slot_caller",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "一处 +0x1660 调用点。以 0x4a3fc70 返回对象取虚表，0x1ecc2c0 返回对象首个整数作 EDX，0x4a216f0 返回值作 R8D。未确定此调用点的实际职业或操作类型。",
+      "related_opcodes": [],
+      "key_offsets": "0x233394f e86c89b9ff 0x2333954 4c8bf0 0x2333970 e87bdd6e02 0x2333979 e8f2c27002 0x233397e 488bd8 0x2333981 488b38 0x233398c e85fdd6e02 0x2333991 448bc0 0x233399c 418b16 0x23339a2 ff9760160000",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_gate",
+      "title": "太古化身 397 施放前的状态、技能条件与后续请求",
+      "domain": "skill",
+      "sequence_summary": "397 对应对象的主虚表 0x78fb558 上，+0x198、+0x1a8 指向返回 0 的 0x147660，+0x1a0 指向返回 1 的 0x147670。397 输入路径先使用 +0x2268，另经 0x40740d0 使用 +0x2010。女法师候选虚表对应 0x4f69650 和 0x4fb0de0。前者可经 0x4494340 检查状态及两个上下文值，后者另有请求检查。",
+      "pitfalls": "0x20 特例里比较 112 表示目标技能为 112，不能反推施放 112 期间能用 397。397 原表仅有 stand、dash。流心系列在目标技能上列出 105，提供了 executable skills 的对照。两种标签对应哪组内存字段、112 和 321 执行时实际传入哪些值、放行是否中断动作和命中均待验。",
+      "related_opcodes": [],
+      "related_rvas": ["0x1682050","0x16844d0","0x4f69650","0x4494340","0x48613d0","0x4a2bc70","0x4a2bb90","0x40740d0","0x4fb0de0","0x4800d70","0x48bdb50"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    },
+    {
+      "flow_id": "client110_mage_context_112",
+      "title": "流星雷连击的施放与角色 +0x481c 来源边界",
+      "domain": "skill",
+      "sequence_summary": "女法师输入分派中，112 先经 +0x2268、CheckSkillInput，再以含 112 的参数对象经 +0x2010，成功分支可请求动作 57。与 397 共享两个检查槽位。0x48613d0 所用的 +0x481c 初值为 -1。另查得女法师候选虚表 +0x1660 可经 0x4497480、0x47f72c0、0x487b590 到 0x47b4c80 写入。0x47c3920 也可写入。",
+      "pitfalls": "目前分别证实输入和字段写入两条路径。未把它们连成必经关系，不能断言施放时 +0x481c 等于 112。女法师登记中的 (112,55) 为天雷，(140,321) 为炫纹簇。未直接关联的虚调用不能仅凭槽位推断职业。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x16844d0","0x4f69650","0x4fb0de0","0x48613d0","0x4799e30","0x4f79080","0x4497480","0x47f72c0","0x487b590","0x47b4c80","0x47c3920","0x2333800","0x4f92db0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    }
+  ]
+}

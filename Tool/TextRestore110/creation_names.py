@@ -54,3 +54,23 @@ def restore_creation_names(raw):
             lines[i] = key + sep + updated
             changed.append(number)
     return '\n'.join(lines).encode('utf-8'), changed
+
+
+def convert_table(source, output):
+    data, changed = restore_creation_names(source.read_bytes())
+    if restore_creation_names(data) != (data, []):
+        raise ValueError('Unstable creation table')
+    with output.open('xb') as stream:
+        stream.write(data)
+    return changed
+
+
+if __name__ == '__main__':
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path, help='Plain UTF-8 numeric table exported from dstr.dat')
+    parser.add_argument('output', type=Path, help='New plain UTF-8 output file')
+    args = parser.parse_args()
+    print('Changed records:', len(convert_table(args.source, args.output)))

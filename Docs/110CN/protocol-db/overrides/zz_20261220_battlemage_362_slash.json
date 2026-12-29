@@ -1,0 +1,68 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x164f9b0",
+      "name": "mage_avatarfinish_state_ctor",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 一骑当千碎霸",
+      "related_opcodes": [],
+      "summary_cn": "战法一骑当千碎霸（406）旧端状态为 189，注册时构造大小 0x288。两条主斩击分别由角色与独立对象处理。",
+      "key_offsets": "0x4f94ff6 检查状态 0xbd 和技能 0x196，0x4f9502c 调构造，0x4f95048 注册。构造 0x164f9d6 装载主虚表 0x78ec8a0，+0x168 入场，+0x10 对象初始化，+0x3f8 和 +0x30 为命中附加处理。"
+    },
+    {
+      "rva": "0x1651850",
+      "name": "mage_avatarfinish_state_enter",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 一骑当千碎霸",
+      "related_opcodes": [],
+      "summary_cn": "状态进入按 0x1651f50 的六项跳表选择动作。子状态 1 在动作 396 选攻击槽 55，子状态 3 经 0x1651a32 进入动作 399 或 123 并创建对象 25731。",
+      "key_offsets": "0x1651e57 置 EDX=55，0x1651e5f 调 0x4071f50。0x1651e99 置 EDX=0，0x1651e9b 调 0x4a1ac80 取等级表第 1 列，0x1651eaa 写攻击参数 +0x10。0x1651b63 填 0x6483，0x1651bd3 调 0x45b3870。"
+    },
+    {
+      "rva": "0x1651180",
+      "name": "mage_avatarfinish_object_attack_setup",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 一骑当千碎霸",
+      "related_opcodes": [],
+      "summary_cn": "按对象编号 25731 选择 406 的独立斩击。该对象也从等级表第 1 列取完整主伤害，后面两段同步动作参数。",
+      "key_offsets": "0x16511b8 比较 EAX=0x6483。0x1651222 清 EDX，0x1651224 调 0x4a1ac80，0x1651237 写攻击参数 +0x10。"
+    },
+    {
+      "rva": "0x1650620",
+      "name": "mage_avatarfinish_direct_followup",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 一骑当千碎霸",
+      "related_opcodes": [],
+      "summary_cn": "189 的子状态 1 通过主人和命中目标检查后生成 0x181 与 0x8f 两个附加效果，第二次挂接引用第一个效果。末尾调用的 0x1659f0 仅返回零。",
+      "key_offsets": "0x16506d4 调 0x4858c20，0x16506d9 比较 1，0x16506dc 不等转 0x1650aae。0x16507a8 与 0x165097d 调 0x381a6d0。0x1650972 和 0x1650a3c 调虚表 +0x138，第二次调用前 0x1650a1b 写入 R13。"
+    },
+    {
+      "rva": "0x1650bc0",
+      "name": "mage_avatarfinish_object_followup",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 一骑当千碎霸",
+      "related_opcodes": [],
+      "summary_cn": "189 的子状态 3 还要求动作帧索引至少 10。通过检查后生成 0x93 附加效果，取伤痕系数（第 2 列），并给目标挂接效果。",
+      "key_offsets": "0x1650c41 调 0x4858c20，0x1650c46 比较 3，0x1650c49 不等转 0x1650c8d，清 R12B 后经 0x1650d1f 到 0x16510f8。0x1650c83 比较 10，0x1650d83 调 0x381a6d0。0x1650db2 置 R13D=1，0x1650f17 传入 EDX，0x1650f1a 调 0x4a1ac80，0x1650f43 调 0x4b8d630，0x1651018 调虚表 +0x138。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_406_slash",
+      "domain": "skill",
+      "title": "一骑当千碎霸的角色与独立对象主斩击和附加回调",
+      "sequence_summary": "110CN 两个主判定从等级表第 1 列取斩击。两处命中后的额外回调沿用已有无附加效果分支，角色命中直接进入默认收尾，对象命中在取得动作引用之前退出。保留两个主判定及伤害写入。",
+      "pitfalls": "仅把伤痕系数设为 0 不能阻止额外挂接。沿用旧端的等级表和攻击槽索引时，不得删除槽 100 或将新端 41 直接套用到旧端。不同版本的状态号和动作号也不同。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x164f9b0",
+        "0x1651850",
+        "0x1651180",
+        "0x1650620",
+        "0x1650bc0"
+      ],
+      "verified_source": "110CN 个人测试副本 Stage 2f66ef2f9acbae5dbf77948c141267354aab26585835b32e90bfbd70e2f70176，基址 0x140000000。工作区默认 REA.bat 不可用，使用 Capstone 定点反汇编和 Unicorn 2.1.4 回放。Tool/Private110/test_battle_362_slash.py 覆盖 14 组配对用例，外部引擎函数使用替身。无进图实测。"
+    }
+  ]
+}

@@ -129,7 +129,7 @@ public static class LocalOculusRewardEntitlements
     private static Ledger ReadLedger(LocalAssetsSnapshot assets)
     {
         if(assets is null||assets.Receipts is null||assets.Receipts.Any(pair=>pair.Value is null
-            ||pair.Value.Input is null||pair.Value.Result is null||pair.Value.Grants.IsDefault))
+            ||!pair.Value.HasPayload||pair.Value.Grants.IsDefault))
             throw new InvalidDataException("Oculus reward history contains an absent receipt, payload or grant collection");
         // Validate the existing entry triplets and inherit their observed high-water period.
         var baseline=new DateTimeOffset(2000,1,1,6,0,0,TimeSpan.FromHours(8));

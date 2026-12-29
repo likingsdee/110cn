@@ -1,0 +1,26 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x16856f0",
+      "name": "mage_precencia_reference_fields",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "在 0x16858e8、0x16858f9 两次以 R13 为接收者调用 0x406c670，分别取返回地址处和 +4 的双字，写入 [RBP]、[RBP+4]。随后检查 +0x68 关联与计数，从 +0x70 指针调整 -0x30，保存到 [RBP-8]。未据此确定动画事件或帧号。",
+      "related_opcodes": [],
+      "key_offsets": "0x16858e5 498bcd 0x16858e8 e8836d9e02 0x16858ed 8b08 0x16858ef 894d00 0x16858f6 498bcd 0x16858f9 e8726d9e02 0x16858fe 8b4804 0x1685901 894d04 0x1685904 498b4568 0x168590d 83780800 0x1685913 498b4d70 0x168591c 488d41d0 0x1685923 490f44c7 0x1685927 488945f8",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_form_input_states",
+      "title": "女法师动作请求、技能登记和太古化身的接收者",
+      "domain": "skill",
+      "sequence_summary": "女法师输入 0x4f7afd0 在技能 123、125、127 的条件分支中，分别以 EDX=60、61、62 调用虚表 +0x2698。125 的后续路径还会比较当前状态与 61。0x4f92db0 向 0x485d9e0 传递 (R8D,R9D) 的登记对有 (103,304)、(105,117)、(174,68)、(181,396)。397 输入 0x16844d0 在虚表 +0x2268 前和该调用成功后各自读取一次 +0x68、+0x70 关联，按计数和空值条件调整 -0x30。0x406b1b0 的后半段 0x406b1eb 在 R8=0 时具有相同的取值条件。",
+      "pitfalls": "保留首次调用后的第二次取值。0x406b1eb 是函数内分支，完整入口还会先检查另一组关联。技能号与状态号分属不同字段，静态登记不能证明施放全程处于同一状态。没有据此验证变身后的连击或结算。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4f92db0","0x485d9e0","0x16844d0","0x406b1b0","0x16856f0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，四份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F、1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB 与 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。另用 Unicorn 2.1.4 在模拟对象上回放选定分支，不是完整运行。"
+    }
+  ]
+}

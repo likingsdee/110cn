@@ -9,6 +9,7 @@ internal static class LocalAdventureModule
         LocalAdventureDirectory directory,CancellationToken token)
     {
         LocalAdventureRequest command;
+        uint profileMode = 0;
         try
         {
             switch(packet.Opcode)
@@ -25,9 +26,11 @@ internal static class LocalAdventureModule
                         await Send(context, 1, packet.Opcode, packet.Sequence, LocalAdventurePackets.Rejected(3), token);
                         return new("Client110AdventureProfileTargetZeroIgnored");
                     }
-                    command=new(LocalAdventureOperation.Profile,directory,Target:LocalAdventurePackets.ReadTarget(packet.Body,context.Client110Bridge));
+                    var profileRequest=LocalAdventurePackets.ReadProfileRequest(packet.Body,context.Client110Bridge);
+                    profileMode=profileRequest.Mode;
+                    command=new(LocalAdventureOperation.Profile,directory,Target:profileRequest.Target);
                     if(command.Target!=context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Id)
-                        return await LocalCharacterInfoModule.ProjectAsync(context,command.Target,directory,packet.Sequence,token);
+                        return await LocalCharacterInfoModule.ProjectAsync(context,command.Target,directory,packet.Sequence,token,profileMode);
                     break;
                 case LocalAdventurePackets.SelectChallenge:
                     command=new(LocalAdventureOperation.SelectChallenge,directory,Target:LocalAdventurePackets.ReadChallengeCategory(packet.Body));
@@ -65,6 +68,12 @@ internal static class LocalAdventureModule
             if(result.Error!=0)
             {
                 body=LocalAdventurePackets.Rejected(result.Error);
+            }
+            else if(profileMode==2)
+            {
+                byte[] achievementTail=await Client110AchievementModule.TryBuildNoticeBodyAsync(context,token)
+                    ?? Client110AchievementPackets.Notice([],[]);
+                body=Client110AccountFlagModule.BuildCollection110(account,directory,ack:true,trailingData:achievementTail);
             }
             else
             {
@@ -105,6 +114,8 @@ internal static class LocalAdventureModule
                         LocalAdventurePackets.AccountName110(account.Adventure.Name),token);
                     await Client110AccountFlagModule.SynchronizeTown110Async(context,account,packet.Sequence,token,directory:directory);
                 }
+                else if(command.Operation==LocalAdventureOperation.SelectChallenge)
+                    await SendChallengeList(context,account,directory,packet.Sequence,token);
                 else if(command.Operation is LocalAdventureOperation.Register or LocalAdventureOperation.Remove && account.Selected!=null)
                 {
                     await Send(context,0,LocalAdventurePackets.ProfileNotice,packet.Sequence,
@@ -144,7 +155,7 @@ internal static class LocalAdventureModule
     private static LocalAdventureChallengeView Challenge(LocalAdventureChallenge row,int level,int maxLevelCharacters)
         =>new(row.Type,row.Id,row.Progress(level,maxLevelCharacters),row.Complete(level,maxLevelCharacters));
 
-    private static ValueTask SendChallengeList(RouteContext context,LocalAccountSnapshot account,LocalAdventureDirectory directory,
+    internal static ValueTask SendChallengeList(RouteContext context,LocalAccountSnapshot account,LocalAdventureDirectory directory,
         ushort seq,CancellationToken token)
     {
         var state=account.Adventure;

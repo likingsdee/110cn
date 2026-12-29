@@ -16,6 +16,12 @@
       "enabled": true
     },
     {
+      "eventId": 2666,
+      "code": "festival_dusky_island_110",
+      "name": "抵御毁灭之幽暗",
+      "enabled": true
+    },
+    {
       "eventId": 2156,
       "code": "spring_package_and_multibuy",
       "name": "新春礼包与多买多送花篮活动",
@@ -124,6 +130,18 @@
       "enabled": true
     },
     {
+      "eventId": 4163,
+      "code": "spring_2024_dumpling_house",
+      "name": "新春福气饺子馆",
+      "enabled": true
+    },
+    {
+      "eventId": 2701,
+      "code": "daphne_weekly_emblems",
+      "name": "达芙妮的每周商店",
+      "enabled": true
+    },
+    {
       "eventId": 2677,
       "code": "labor_2023_guilty_gear",
       "name": "2023耕耘罪恶装备大乱斗活动",
@@ -182,7 +200,28 @@
       "code": "winter_2023_seon_omen",
       "name": "2023神界前瞻地下城活动",
       "enabled": false
+    },
+    {
+      "eventId": 521,
+      "code": "seria-special-shop",
+      "name": "赛丽亚的特别商店",
+      "enabled": true
+    },
+    {
+      "eventId": 4171,
+      "code": "decisions_unto_destiny_2",
+      "name": "命运的抉择Ⅱ",
+      "enabled": true
     }
+  ],
+  "seriaSpecialShop": [
+    { "templateId": 490033278, "gold": 100 },
+    { "templateId": 490034074, "gold": 100 },
+    { "templateId": 490033178, "gold": 100 },
+    { "templateId": 490034016, "gold": 100 },
+    { "templateId": 490034020, "gold": 100 },
+    { "templateId": 490033191, "gold": 100 },
+    { "templateId": 490033915, "gold": 100 }
   ],
   "springPackages": [
     {

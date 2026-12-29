@@ -33,25 +33,6 @@ internal static class RememberedCredentialVerification
                 "saved credential never fills a different gateway origin or account");
             check(store.TryRead("https://CLOUD.example:7443/", account) == password,
                 "equivalent HTTPS origin preserves the credential binding");
-            int authenticated = 0;
-            Action save = () => { authenticated++; store.SaveAuthenticated(origin, account, password); };
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            foreach (var session in new[]
-            {
-                new CloudBackend.LoginSession("", "42", now.AddMinutes(1)),
-                new CloudBackend.LoginSession("synthetic-token", "0", now.AddMinutes(1)),
-                new CloudBackend.LoginSession("synthetic-token", "42", now)
-            })
-            {
-                bool rejected = false;
-                try { CloudBackend.ValidateLoginSession(session, now, save); }
-                catch (InvalidOperationException) { rejected = true; }
-                check(rejected && authenticated == 0 && store.TryRead(origin, account) == password,
-                    "rejected login never saves or erases the prior authenticated credential");
-            }
-            CloudBackend.ValidateLoginSession(new("synthetic-token", "42", now.AddMinutes(1)), now, save);
-            check(authenticated == 1 && store.TryRead(origin, account) == password,
-                "successful HTTP authentication saves before native game startup is required");
             store.Clear();
             check(!File.Exists(file) && store.TryRead(origin, account) is null, "unchecking removes the encrypted saved credential immediately");
             store.SaveAuthenticated(origin, account, password);

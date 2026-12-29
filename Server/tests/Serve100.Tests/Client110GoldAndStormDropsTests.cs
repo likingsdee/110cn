@@ -13,8 +13,10 @@ internal static class Client110GoldAndStormDropsTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
-        yield return ("110CN normal dungeons (4x), Storm Castle Normal (20x) and Adventure (25x) scale ground and card gold without affecting level 100 or Storm Lane",
-            Client110TieredGoldMultiplierAsync);
+        yield return ("110CN private raid rewards prepare against the release PVF", PrivateRaidResources);
+        yield return ("110CN raid gold roll: all six brackets, 100 outcomes, independent equal material draws", RaidGoldRoll);
+        yield return ("110CN global 50x ground and card gold leaves Storm Lane on its own 50x path",
+            Client110GlobalGoldMultiplierAsync);
         yield return ("110CN Storm Castle Normal/Adventure drop exact PVF-displayed materials and pet artifacts without 105 epics or Dark Eye Batteries",
             StormCastleDropsMatchDisplayAsync);
         yield return ("110CN Storm's Wrath Weekly/Normal drop PVF-displayed reinforcement/refining/growth materials alongside 105 epics and batteries",
@@ -30,7 +32,11 @@ internal static class Client110GoldAndStormDropsTests
         });
         yield return ("110CN Arbitrator 100003305 pillar aligns with PVF groups 20300/20301/4/3, N1774 hell grade and excludes legacy fixed armors",
             ArbitratorDropsAndHellGradeSyncAsync);
-        yield return ("110CN real PVF verifies Storm Castle/Wrath clear-reward restoration, tiered gold (4x/20x/25x), 39 pet artifacts, Storm Lane Guide Stone and Arbitrator pools/option levels",
+        yield return ("110CN advanced dungeons drop PVF GROUP 3 (Abyss Fragment) and GROUP 4 (Master of Domain) strictly by difficulty tier",
+            AdvancedDungeonsGroup3AndGroup4DropsAsync);
+        yield return ("110CN classic and Seon normal dungeon bosses drop PVF-displayed growth/reinforcement materials and high-tier cubes",
+            Normal110AndSeonMaterialDropsAsync);
+        yield return ("110CN real PVF verifies Storm Castle/Wrath clear-reward restoration, global gold (50x), 39 pet artifacts, Storm Lane Guide Stone and Arbitrator pools/option levels",
             RealPvfEndToEndVerificationAsync);
     }
 
@@ -75,11 +81,11 @@ internal static class Client110GoldAndStormDropsTests
 
     private static async Task GrandineStonesAsync()
     {
-        const string table = "[special passive object item]\n0 -1 1 3341 3000 1 -1 1 10099777 2500\n[/special passive object item]";
+        const string table = "[special passive object item]\n0 -1 1 3341 3500 1 -1 1 10099777 2500\n[/special passive object item]";
         const string map = "[special passive object]\n16145 353 151 0 0 10673 485 121 0 1 `[item]` 0 1 -1 -1 -1 10673 683 120 0 1 `[item]` 0 1 -1 -1 -1 "
             + "49013 20 42 0 1 `[item]` 1 2 -1 -1 -1 10674 20 42 0 1 `[item]` 0 1 -1 -1 -1\n[/special passive object]";
         foreach (uint id in new uint[] { 104, 7136, 7137 })
-            Check.Equal((ushort)3000, LocalDungeonCatalog.GrandineStoneRate(id, table, true));
+            Check.Equal((ushort)3500, LocalDungeonCatalog.GrandineStoneRate(id, table, true));
         Check.Equal((ushort)0, LocalDungeonCatalog.GrandineStoneRate(104, table, false));
         Check.Equal((ushort)0, LocalDungeonCatalog.GrandineStoneRate(105, table, true));
         var placements = LocalDungeonCatalog.GrandineStonePlacements(map);
@@ -125,7 +131,7 @@ internal static class Client110GoldAndStormDropsTests
             var loaded = room with
             {
                 Monsters = [new(61272, 85, 0, true), new(61634, 85, 0, true)],
-                GrandineStonePer10000 = partial ? (ushort)10000 : (ushort)3000
+                GrandineStonePer10000 = partial ? (ushort)10000 : (ushort)3500
             };
             var state = run with { Room = loaded, Gate = 0, RewardLevel = 110,
                 Definition = run.Definition! with { Start = loaded, Rooms = [loaded], BossX = 1 } };
@@ -346,23 +352,19 @@ internal static class Client110GoldAndStormDropsTests
             StormCastleRareArtifacts: [PetArtifactTemplate(100950226u, 27), PetArtifactTemplate(100960227u, 28)],
             StormCastleUniqueArtifacts: [PetArtifactTemplate(100950236u, 27), PetArtifactTemplate(400970033u, 29)]);
 
-    private static Task Client110TieredGoldMultiplierAsync()
+    private static Task Client110GlobalGoldMultiplierAsync()
     {
-        Check.Equal(4u, LocalClient110GoldRewards.NormalGoldMultiplier);
-        Check.Equal(20u, LocalClient110GoldRewards.StormCastleNormalGoldMultiplier);
-        Check.Equal(25u, LocalClient110GoldRewards.StormCastleAdventureGoldMultiplier);
+        Check.Equal(50u, LocalClient110GoldRewards.GoldMultiplier);
 
         var boss = new LocalDungeonMonster(900001u, 110, 3, true);
         var room = new LocalDungeonRoom(0, 0, 100001u, [boss]);
 
         (uint Id, uint ExpectedMultiplier)[] boosted =
         [
-            (100002950u, 4u), (100002951u, 4u), (100002965u, 4u), (100002969u, 4u), (100002962u, 4u), (400001565u, 4u), // 110 白图
-            (100003306u, 4u), (100003311u, 4u),                                                                           // 神界白图
-            (400002192u, 20u), (400002193u, 25u),                                                                         // 风暴幽城普通/冒险
-            (100003221u, 4u), (100003220u, 4u), (100003294u, 4u), (100003295u, 4u), (100003296u, 4u), (100003297u, 4u)   // 风暴逆鳞
+            (3,50), (104,50), (7136,50), (7137,50), (100002950,50), (100002627,50), (100003306,50),
+            (400002192,50), (400002193,50), (100003221,50), (100003220,50), (100003312,50)
         ];
-        uint[] unaffected = [3u, 100000003u, 100000139u, 100002627u, 100003305u, 100003312u];
+        uint[] unaffected = [0u, 100000003u, 100000139u];
 
         foreach (var (id, expected) in boosted)
         {
@@ -600,6 +602,147 @@ internal static class Client110GoldAndStormDropsTests
         return Task.CompletedTask;
     }
 
+    private static Task RaidGoldRoll()
+    {
+        var table = new Client110RaidMaterials(id => StackTemplate(id));
+        Verify(6, LocalRaidMode.Normal, 0, 3, 3, 0, false);
+        Verify(6, LocalRaidMode.Hard,   0, 5, 4, 1, true);
+        Verify(7, LocalRaidMode.Normal, 0, 2, 2, 0, false);
+        Verify(7, LocalRaidMode.Normal, 1, 3, 3, 0, false);
+        Verify(7, LocalRaidMode.Normal, 2, 4, 4, 0, true);
+        Verify(7, LocalRaidMode.Normal, 3, 5, 4, 1, true);
+        Check.Throws<InvalidDataException>(() => table.DrawCards(6,LocalRaidMode.Guide,0,_=>0,out _));
+        Check.Throws<InvalidDataException>(() => table.DrawCards(7,LocalRaidMode.Hard,0,_=>0,out _));
+        return Task.CompletedTask;
+
+        void Verify(byte raid, LocalRaidMode mode, int tier, uint parts, int draws, uint boxes, bool high)
+        {
+            for (ulong roll=0; roll<100; roll++)
+            {
+                int calls=0;
+                ulong Next(ulong bound)
+                {
+                    if (calls++ == 0) { Check.Equal(100UL,bound); return roll; }
+                    Check.Equal(3UL,bound);
+                    return (ulong)((calls-2)%3);
+                }
+                var result=table.DrawCards(raid,mode,tier,Next,out var gold);
+                Check.Equal(draws+1,calls);
+                Check.Equal(roll < (high ? 18UL : 10UL),gold);
+                if (gold)
+                {
+                    var expected = roll < (high ? 10UL : 5UL) ? (10344903u,5u)
+                        : roll < (high ? 15UL : 8UL) ? (499911253u,6u) : (3341u,100u);
+                    Check.Equal(expected,(result[0].TemplateId,result[0].Count));
+                    result=result.RemoveAt(0);
+                }
+                uint Sum(uint id) => result.SingleOrDefault(r=>r.TemplateId==id)?.Count ?? 0;
+                Check.Equal(parts,Sum(10344903));
+                Check.Equal(boxes,Sum(499911253));
+                Check.Equal(draws==4?80u:40u,Sum(10334653));
+                Check.Equal(30u,Sum(10338508));
+                Check.Equal(draws>=3?38u:0u,Sum(10336285));
+                Check.Equal(1+(int)boxes+Math.Min(draws,3),result.Length);
+            }
+        }
+    }
+
+    private static Task PrivateRaidResources()
+    {
+        var file = Environment.GetEnvironmentVariable("PRIVATE110_PVF");
+        var profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
+        if (string.IsNullOrWhiteSpace(file) || string.IsNullOrWhiteSpace(profile)) return Task.CompletedTask;
+        using var provider = new PvfResourceProvider(file, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var resources = new LocalRaidResourceCatalog(provider);
+        var stages = new LocalRaidStageCatalog(provider, resources);
+        stages.Prepare();
+        var gifts = new LocalPvfGiftBoxCatalog(provider);
+        var rewards = LocalRaidSourceRewardCatalog.CreateSourceRewardV1(provider, resources, stages, gifts,
+            guaranteedGoldCards: true, materialMultiplier: 10);
+        rewards.Prepare();
+        foreach (byte raid in new byte[]{6,7})
+        foreach (var mode in raid==6?new[]{LocalRaidMode.Normal,LocalRaidMode.Hard,LocalRaidMode.Guide}:new[]{LocalRaidMode.Normal,LocalRaidMode.Guide})
+        {
+            var source = rewards.Get(raid,mode);
+            Check.True(source.UnavailableReason is null,source.UnavailableReason ?? "source");
+            if (mode == LocalRaidMode.Guide)
+            {
+                var materials110 = source.Materials;
+                if (rewards.Get(raid).Materials!.FusionRewards)
+                {
+                    Check.True(materials110?.FusionRewards == true);
+                    var guideMember = new LocalRaidRewardMember("test",1,0,110,1);
+                    uint ordinary = raid == 6 ? 10316031u : 490021192u;
+                    uint account = raid == 6 ? 10316032u : 490021193u;
+                    Check.Equal(2, source.Phases.Length);
+                    foreach (var stage in source.Phases)
+                    {
+                        var pool = stage.Pools.Single(p => p.Rows[0].Channel == "squad_item");
+                        foreach (var row in pool.Rows)
+                        foreach (uint roll in new uint[]{0,1,2})
+                        {
+                            var def = rewards.GetBooster(row.BoosterId);
+                            ulong Next(ulong n) => roll % n;
+                            var original = LocalGiftBoxRules.DrawRaidRewards(guideMember,def,NpcPurchaseTests.Now,Next);
+                            var guide = materials110!.DrawMaterials(raid,mode,stage.StageIndex,0,guideMember,def,NpcPurchaseTests.Now,Next);
+                            Check.Equal(1u,guide.Single(x=>x.TemplateId==ordinary).Count);
+                            Check.Equal(stage.StageIndex==0?0u:1u+roll,guide.SingleOrDefault(x=>x.TemplateId==account)?.Count??0u);
+                            bool Other(LocalGiftBoxReward x) => x.TemplateId!=ordinary&&x.TemplateId!=account;
+                            Check.True(guide.Where(Other).SequenceEqual(original.Where(Other)));
+                        }
+                        foreach (var other in stage.Pools.Where(p=>p!=pool).SelectMany(p=>p.Rows))
+                            Check.True(rewards.GetBooster(other.BoosterId).RandomPools.SelectMany(x=>x.Entries)
+                                .All(e=>e.Reward.TemplateId!=ordinary&&e.Reward.TemplateId!=account
+                                    &&e.Reward.TemplateId is not (10344903 or 499911253 or 3341 or 10334653 or 10338508 or 10336285)));
+                    }
+                }
+                else Check.True(materials110 is null);
+                continue;
+            }
+            Check.True(source.Materials is not null);
+            var materials = source.Materials!;
+            var member = new LocalRaidRewardMember("test",1,0,110,1);
+            foreach (var phase in source.Phases)
+            foreach (var pool in phase.Pools.Where(p=>p.Rows[0].Channel=="squad_item"))
+            foreach (var row in pool.Rows)
+            {
+                var definition = rewards.GetBooster(row.BoosterId);
+                foreach (bool high in new[]{false,true})
+                {
+                    var original = materials.DrawMaterials(raid,mode,0,0,member,definition,NpcPurchaseTests.Now,n=>high?n-1:0);
+                    foreach (int chaos in raid==6 ? new[]{0} : new[]{0,1,2,3})
+                    {
+                        var drawn = materials.DrawMaterials(raid,mode,phase.StageIndex,chaos,member,definition,NpcPurchaseTests.Now,n=>high?n-1:0);
+                        bool crystal = !materials.FusionRewards && mode==LocalRaidMode.Hard && phase.StageIndex==1;
+                        Check.Equal(crystal?3:2,drawn.Length);
+                        Check.True(drawn.All(i=>i.Template is { Kind: LocalItemKind.Stackable } && i.Count>0));
+                        uint id=raid==6?10316031u:490021192u;
+                        uint bound=raid==6?10316032u:490021193u;
+                        uint extra = !materials.FusionRewards || phase.StageIndex==0 ? 0u :
+                            raid==6 ? (mode==LocalRaidMode.Hard?15u:5u) : (uint)chaos*4;
+                        Check.Equal(original.Single(i=>i.TemplateId==id).Count+extra,drawn.Single(i=>i.TemplateId==id).Count);
+                        Check.Equal(original.Single(i=>i.TemplateId==bound).Count,drawn.Single(i=>i.TemplateId==bound).Count);
+                        if(crystal)Check.True(drawn.Any(i=>i.TemplateId==490018223 && i.Count is >=40 and <=60));
+                    }
+                }
+            }
+            Check.Throws<InvalidDataException>(() => materials.DrawCards(raid,LocalRaidMode.Guide,0,_=>0,out _));
+            if (materials.FusionRewards)
+            {
+                var full=materials.DrawCards(raid,mode,3,n=>n==100?0UL:2UL,out bool gold);
+                Check.True(gold&&full[0].TemplateId==10344903&&full[0].Count==5);
+                Check.True(full.All(r=>r.Template is { Kind:LocalItemKind.Stackable } && r.TemplateId is not (10342929 or 10342931)));
+                Check.Equal(raid==6 && mode==LocalRaidMode.Normal ? 114u:152u,full.Single(i=>i.TemplateId==10336285).Count);
+            }
+            else
+            {
+                var card=materials.DrawCards(raid,mode,3,_=>99,out _).Single();
+                Check.Equal(raid==6?10342929u:10344903u,card.TemplateId);
+            }
+        }
+        return Task.CompletedTask;
+    }
+
     private static Task RealPvfEndToEndVerificationAsync()
     {
         string? pvf = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
@@ -641,7 +784,7 @@ internal static class Client110GoldAndStormDropsTests
             Check.True(rooms.Any(row => row.Id == 104));
             Check.True(rooms.Any(row => row.Id == 104 && row.Room.MapId == 42009
                 && row.Room.GrandineStones.Any(stone => stone.Code == 10673)));
-            Check.True(rooms.All(row => row.Id is 104 or 7136 or 7137 && row.Room.GrandineStonePer10000 == 3000
+            Check.True(rooms.All(row => row.Id is 104 or 7136 or 7137 && row.Room.GrandineStonePer10000 == 3500
                 && row.Room.PassiveObjectCodes.Any(code => code is 10673 or 10674)
                 && (!distinct || row.Room.GrandineStones.Select(s => s.Code).Distinct().Count() == row.Room.GrandineStones.Length)
                 && row.Room.PassiveObjectCodes.Where(LocalDungeonCombatRules.IsGrandineStoneCode).Order()
@@ -690,7 +833,7 @@ internal static class Client110GoldAndStormDropsTests
         };
         var baseCard = cardCatalog.Plan(castleRun, 35u, 4);
         var boostedCard = LocalClient110GoldRewards.Apply(castleRun, baseCard)!;
-        Check.True(baseCard.Gold > 0 && boostedCard.Gold == baseCard.Gold * LocalClient110GoldRewards.StormCastleAdventureGoldMultiplier);
+        Check.True(baseCard.Gold > 0 && boostedCard.Gold == baseCard.Gold * LocalClient110GoldRewards.GoldMultiplier);
 
         var castleNmRun = castleRun with
         {
@@ -700,7 +843,7 @@ internal static class Client110GoldAndStormDropsTests
         };
         var baseNmCard = cardCatalog.Plan(castleNmRun, 35u, 4);
         var boostedNmCard = LocalClient110GoldRewards.Apply(castleNmRun, baseNmCard)!;
-        Check.True(baseNmCard.Gold > 0 && boostedNmCard.Gold == baseNmCard.Gold * LocalClient110GoldRewards.StormCastleNormalGoldMultiplier);
+        Check.True(baseNmCard.Gold > 0 && boostedNmCard.Gold == baseNmCard.Gold * LocalClient110GoldRewards.GoldMultiplier);
 
         // 验证真实 PVF 下风暴航路同时产出堇青石 + 时间引导石
         var stormLaneRoom = new LocalDungeonRoom(0, 0, 100000218u, [new(109010261u, 135, 3, true)]);
@@ -785,6 +928,56 @@ internal static class Client110GoldAndStormDropsTests
         Check.True(realSeen.Contains(LocalClient110EpicDropCatalog.CondensedMistCoreTemplateId));
         Check.True(realSeen.Contains(LocalClient110EpicDropCatalog.GoldenBerylTemplateId));
         Check.True(realSeen.Contains(LocalClient110EpicDropCatalog.WarpedDimensionCubeTemplateId));
+
+        // 验证真实 PVF 的 [difficulty dropitem group list] 多组解析与高级本 GROUP 3/4 掉落
+        var definitions = dungeons.PreparedDefinitions();
+        var noblesseSemi = definitions.First(d => d.Id == 100003315u && d.QuestConnections.IsEmpty);
+        Check.True(noblesseSemi.DifficultyDropGroupIds.Length >= 3, "Noblesse Semi must expose at least 3 difficulty drop group slots");
+        Check.True(!noblesseSemi.DifficultyDropGroupIds[0].Contains(3) && !noblesseSemi.DifficultyDropGroupIds[0].Contains(4),
+            "Noblesse Semi Normal (d0) must not contain PVF GROUP 3 or GROUP 4");
+        Check.True(noblesseSemi.DifficultyDropGroupIds[1].Contains(3) && noblesseSemi.DifficultyDropGroupIds[1].Contains(4),
+            "Noblesse Semi Adventure (d1) must contain PVF GROUP 3 and GROUP 4");
+        Check.True(noblesseSemi.DifficultyDropGroupIds[2].Contains(3) && noblesseSemi.DifficultyDropGroupIds[2].Contains(4),
+            "Noblesse Semi Hero (d2) must contain PVF GROUP 3 and GROUP 4");
+
+        var solidaris = definitions.First(d => d.Id == 100003318u && d.QuestConnections.IsEmpty);
+        Check.True(solidaris.DifficultyDropGroupIds.Length >= 3);
+        for (int slot = 0; slot < 3; slot++)
+        {
+            Check.True(solidaris.DifficultyDropGroupIds[slot].Contains(3) && solidaris.DifficultyDropGroupIds[slot].Contains(4),
+                $"Solidaris difficulty slot {slot} must contain PVF GROUP 3 and GROUP 4");
+        }
+
+        var lv100Dungeon = definitions.First(d => d.Id == 100002975u && d.QuestConnections.IsEmpty);
+        Check.True(lv100Dungeon.DifficultyDropGroupIds.Length >= 2);
+        foreach (int expectedGroup in new[] { 9001, 10000, 10002, 8001 })
+            Check.True(lv100Dungeon.DifficultyDropGroupIds[1].Contains(expectedGroup),
+                $"Lv100 dungeon 100002975 d1 must preserve all multi-group IDs (missing {expectedGroup})");
+
+        var queenBoss = new LocalDungeonMonster(109015855u, 140, 3, true);
+        var noblesseRoom = new LocalDungeonRoom(0, 0, 100008001u, [queenBoss]);
+        var semiD0Run = MakeRun(noblesseSemi.Id, 0, noblesseRoom) with { Definition = noblesseSemi with { Difficulty = 0 } };
+        var semiD1Run = MakeRun(noblesseSemi.Id, 1, noblesseRoom) with { Definition = noblesseSemi with { Difficulty = 1 } };
+        int realSemiD0G34 = 0, realSemiD1G3 = 0, realSemiD1G4 = 0;
+        for (uint s = 1; s <= 160; s++)
+        {
+            foreach (var r in epicCatalog.Roll(semiD0Run with { Seed = s, RunId = Guid.NewGuid() }, 402, queenBoss, false))
+            {
+                if (r.Template is { Kind: LocalItemKind.Equipment } t && (t.MinimumLevel == 100 || (t.MinimumLevel == 105 && growth.InspectEquipmentRarity(t.TemplateId) == 6)))
+                    realSemiD0G34++;
+            }
+            foreach (var r in epicCatalog.Roll(semiD1Run with { Seed = s, RunId = Guid.NewGuid() }, 402, queenBoss, false))
+            {
+                if (r.Template is { Kind: LocalItemKind.Equipment } t)
+                {
+                    if (t.MinimumLevel == 100 && growth.InspectEquipmentRarity(t.TemplateId) == 3) realSemiD1G3++;
+                    else if (t.MinimumLevel == 105 && growth.InspectEquipmentRarity(t.TemplateId) == 6) realSemiD1G4++;
+                }
+            }
+        }
+        Check.Equal(0, realSemiD0G34);
+        Check.True(realSemiD1G3 > 0, "Real PVF Noblesse Semi Adventure boss must drop GROUP 3 (Abyss Fragment)");
+        Check.True(realSemiD1G4 > 0, "Real PVF Noblesse Semi Adventure boss must drop GROUP 4 (Master of Domain)");
 
         return Task.CompletedTask;
     }
@@ -911,6 +1104,129 @@ internal static class Client110GoldAndStormDropsTests
             Check.Equal(arbCustom.TemplateId, pityDrops[^1].Template?.TemplateId);
             Check.True(pityDrops.Length <= LocalDungeonDropRules.MaximumDropsPerDeath);
         }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task AdvancedDungeonsGroup3AndGroup4DropsAsync()
+    {
+        var fixedEpic = EpicTemplate(100050001u);
+        var customEpic = EpicTemplate(100061036u);
+        var group3Unique = new LocalItemTemplate(100070921u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 100, ushort.MaxValue, Hash);
+        var group4Legend = new LocalItemTemplate(100080940u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 105, ushort.MaxValue, Hash) { InitialSealed = true, PvfGiftItem = true };
+
+        var catalog = LocalClient110EpicDropCatalog.Parse(
+            fixedEpics: [fixedEpic],
+            customEpics: [customEpic],
+            arbitrator: new LocalClient110EpicDropCatalog.ArbitratorDropTemplates(
+                Legends: [group4Legend],
+                Uniques: [group3Unique]));
+
+        static (int g3, int g4) Sample(LocalClient110EpicDropCatalog cat, uint dungeonId, byte diff, LocalDungeonMonster monster, int runs = 250)
+        {
+            var room = new LocalDungeonRoom(0, 0, 100008001u, [monster]);
+            var baseRun = MakeRun(dungeonId, diff, room);
+            int g3 = 0, g4 = 0;
+            for (uint seed = 1; seed <= runs; seed++)
+            {
+                var drops = cat.Roll(baseRun with { Seed = seed, RunId = Guid.NewGuid() }, 402, monster, false);
+                Check.True(drops.Length <= LocalDungeonDropRules.MaximumDropsPerDeath);
+                foreach (var d in drops)
+                {
+                    LocalDungeonDropRules.ValidateReward(d);
+                    if (d.Template?.TemplateId == 100070921u) g3++;
+                    else if (d.Template?.TemplateId == 100080940u) g4++;
+                }
+            }
+            return (g3, g4);
+        }
+
+        var boss = new LocalDungeonMonster(109015855u, 140, 3, true);
+        var midLord = new LocalDungeonMonster(109015863u, 140, 2, true);
+
+        // 贵族机要：暮色 / 贵族机要 / 毁坏的寂静城：普通(d0)不出 GROUP 3/4，冒险(d1)/勇士(d2)产出
+        foreach (uint advId in new[] { 100003315u, 400001978u, 100002627u })
+        {
+            var d0 = Sample(catalog, advId, 0, boss);
+            Check.Equal(0, d0.g3);
+            Check.Equal(0, d0.g4);
+
+            var d1 = Sample(catalog, advId, 1, boss);
+            Check.True(d1.g3 > 5 && d1.g4 > 5, $"Advanced dungeon {advId} d1 boss must drop GROUP 3 & GROUP 4");
+
+            var d2 = Sample(catalog, advId, 2, boss);
+            Check.True(d2.g3 > 10 && d2.g4 > 10, $"Advanced dungeon {advId} d2 boss must drop GROUP 3 & GROUP 4");
+        }
+
+        // 贵族机要：暮色 4 个中途领主在 d0 不出 GROUP 3/4，在 d1/d2 可出
+        var semiMidD0 = Sample(catalog, 100003315u, 0, midLord);
+        Check.Equal(0, semiMidD0.g3);
+        Check.Equal(0, semiMidD0.g4);
+        var semiMidD2 = Sample(catalog, 100003315u, 2, midLord, runs: 400);
+        Check.True(semiMidD2.g3 > 3 && semiMidD2.g4 > 5, "Noblesse Semi d2 mid-lord must drop GROUP 3 & GROUP 4");
+
+        // 机械七战神 / 白云溪谷 / 索利达里斯：普通(d0)起即支持 GROUP 3/4
+        foreach (uint allTierId in new[] { 400001392u, 100003312u, 100003318u })
+        {
+            var d0 = Sample(catalog, allTierId, 0, boss);
+            Check.True(d0.g3 > 3 && d0.g4 > 5, $"Advanced dungeon {allTierId} d0 boss must drop GROUP 3 & GROUP 4");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task Normal110AndSeonMaterialDropsAsync()
+    {
+        var fixedEpic = EpicTemplate(100050001u);
+        var customEpic = EpicTemplate(100061036u);
+        var beryl = StackTemplate(LocalClient110EpicDropCatalog.BerylTemplateId);
+        var harmonious = StackTemplate(LocalClient110EpicDropCatalog.HarmoniousCrystalTemplateId);
+        var goldenBeryl = StackTemplate(LocalClient110EpicDropCatalog.GoldenBerylTemplateId, gift: true);
+        var darkEye = StackTemplate(LocalClient110EpicDropCatalog.DarkEyeBatteryTemplateId);
+        var dimMist = StackTemplate(LocalClient110EpicDropCatalog.DimMistTemplateId, gift: true);
+        var mistCore = StackTemplate(LocalClient110EpicDropCatalog.MistCoreTemplateId);
+        var warpedCube = StackTemplate(LocalClient110EpicDropCatalog.WarpedDimensionCubeTemplateId);
+
+        var catalog = LocalClient110EpicDropCatalog.Parse(
+            fixedEpics: [fixedEpic],
+            customEpics: [customEpic],
+            darkEyeBattery: darkEye,
+            dimMist: dimMist,
+            mistCore: mistCore,
+            storm: new LocalClient110EpicDropCatalog.StormDropTemplates(
+                Beryl: beryl,
+                HarmoniousCrystal: harmonious,
+                GoldenBeryl: goldenBeryl),
+            arbitrator: new LocalClient110EpicDropCatalog.ArbitratorDropTemplates(
+                WarpedDimensionCube: warpedCube));
+
+        var boss = new LocalDungeonMonster(109015900u, 140, 3, true);
+        var room = new LocalDungeonRoom(0, 0, 100008001u, [boss]);
+
+        // 110 经典普通图（白色大地 100002950）：Boss 必掉炉岩核 + 协调结晶体 + 金绿柱石（+ 储能器）
+        var classicDrops = catalog.Roll(MakeRun(100002950u, 1, room), 402, boss, false);
+        foreach (var d in classicDrops) LocalDungeonDropRules.ValidateReward(d);
+        Check.True(classicDrops.Single(d => d.Template?.TemplateId == beryl.TemplateId).StackCount is >= 4 and <= 6);
+        Check.True(classicDrops.Single(d => d.Template?.TemplateId == harmonious.TemplateId).StackCount is >= 3 and <= 5);
+        Check.True(classicDrops.Single(d => d.Template?.TemplateId == goldenBeryl.TemplateId).StackCount is >= 2 and <= 3);
+
+        // 110 仙界普通图（白云灯塔 100003306）：Boss 必掉稀薄迷雾 + 迷雾核 + 炉岩核 + 协调结晶体 + 金绿柱石
+        int seonD0Cube = 0, seonD4Cube = 0;
+        for (uint seed = 1; seed <= 120; seed++)
+        {
+            var d0 = catalog.Roll(MakeRun(100003306u, 0, room) with { Seed = seed, RunId = Guid.NewGuid() }, 402, boss, false);
+            Check.True(d0.Any(r => r.Template?.TemplateId == dimMist.TemplateId));
+            Check.True(d0.Any(r => r.Template?.TemplateId == mistCore.TemplateId));
+            Check.True(d0.Any(r => r.Template?.TemplateId == beryl.TemplateId));
+            Check.True(d0.Any(r => r.Template?.TemplateId == harmonious.TemplateId));
+            Check.True(d0.Any(r => r.Template?.TemplateId == goldenBeryl.TemplateId));
+            if (d0.Any(r => r.Template?.TemplateId == warpedCube.TemplateId)) seonD0Cube++;
+
+            var d4 = catalog.Roll(MakeRun(100003306u, 4, room) with { Seed = seed, RunId = Guid.NewGuid() }, 402, boss, false);
+            if (d4.Any(r => r.Template?.TemplateId == warpedCube.TemplateId)) seonD4Cube++;
+        }
+        Check.Equal(0, seonD0Cube);
+        Check.True(seonD4Cube > 3, "Seon Slayer (d4) normal dungeon boss must roll Warped Dimension Cube");
 
         return Task.CompletedTask;
     }

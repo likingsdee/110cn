@@ -164,7 +164,9 @@ public sealed record LocalAssetGrant(LocalItemTemplate Template,uint Count,Local
 public sealed record LocalAssetDebit(Guid InstanceId,uint Count,LocalItemAsset? Expected=null);
 public sealed record LocalWalletChange(long Gold=0,long Coin=0,long Cera=0);
 // Each business supplies its own stable source identity and full input/result, never a frame sequence.
-public sealed record LocalRewardReceipt(string Key,string Input,string Result,long Revision=0)
+public sealed partial record LocalRewardReceipt(
+    [property: System.Text.Json.Serialization.JsonPropertyOrder(-3)] string Key,
+    string Input,string Result,long Revision=0)
 {
     public ImmutableArray<LocalAssetGrantResult> Grants { get; init; } = [];
     // A batch retains each object's share; the durable Grants receive actual UIDs.
@@ -176,10 +178,10 @@ public sealed record LocalRewardReceipt(string Key,string Input,string Result,lo
     [System.Text.Json.Serialization.JsonIgnore]
     internal bool NoAssetGrants {get;init;}
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool MetadataOnly => NoAssetGrants||Result=="observed"
-        && Key.StartsWith("dungeon-first-hunt:v1:",StringComparison.Ordinal)
-        ||Result=="admitted"&&Key.StartsWith("guild-dungeon-entry:v1:",StringComparison.Ordinal)
-        ||Result=="cleared"&&Key.StartsWith("guild-dungeon-clear:v1:",StringComparison.Ordinal);
+    public bool MetadataOnly => NoAssetGrants
+        ||Key.StartsWith("dungeon-first-hunt:v1:",StringComparison.Ordinal)&&Result=="observed"
+        ||Key.StartsWith("guild-dungeon-entry:v1:",StringComparison.Ordinal)&&Result=="admitted"
+        ||Key.StartsWith("guild-dungeon-clear:v1:",StringComparison.Ordinal)&&Result=="cleared";
     // Opt-in complete special acquisition proof. Pending identities are replaced
     // only by the shared asset transaction; old receipts retain their JSON shape.
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -189,6 +191,10 @@ public sealed record LocalAssetGrantResult(Guid InstanceId,uint TemplateId,byte 
 
 public static class LocalItemRules
 {
+    internal static bool MatchesPreviousWeapon(this LocalItemTemplate saved,string? original,string? firstSolo)
+        =>saved.Kind==LocalItemKind.Weapon && saved.ResourceHash is {Length:64}
+            && (saved.ResourceHash==original || saved.ResourceHash==firstSolo);
+
     public static bool PermitsJob(ushort usableJobs,byte job)=>job<16?(usableJobs&(1<<job))!=0:job==16&&usableJobs==ushort.MaxValue;
     public static bool PermitsJob(LocalItemTemplate template,byte job)=>job==16?(template.UsableJobs==ushort.MaxValue||template.ArcherPermitted):PermitsJob(template.UsableJobs,job);
     public static bool DurabilityFreeEquipment(LocalItemTemplate template)=>template is
@@ -491,7 +497,51 @@ public static class LocalItemRules
     // may carry this frozen generated attribute; every other field retains
     // the ordinary-new restrictions, including unsupported detail rejection.
     public static bool SupportedNew(LocalItemAsset row)=>LocalWeiyangAssetRules.SupportedNew(row)||OrdinaryNew(row) || ReinforcedOrdinaryNew(row)
-        ||AmplifiedOrdinaryNew(row)||CraftedOrdinaryNew(row)||LocalMythologyRules.SupportedNew(row)||LocalWeaponRentalRules.SupportedNew(row);
+        ||AmplifiedOrdinaryNew(row)||CraftedOrdinaryNew(row)||FinishedOrdinaryNew(row)||LocalMythologyRules.SupportedNew(row)||LocalWeaponRentalRules.SupportedNew(row);
+    // GM 毕业成品：同一新实例可同时携带强化/增幅/附魔、贴膜融合态与已镶嵌的装备徽章孔。
+    private static bool FinishedOrdinaryNew(LocalItemAsset row)
+    {
+        if(row.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment)||row.Raw119.Length!=119)return false;
+        var a=row.Attributes;
+        if(a.Reinforcement>31||a.Forge>8||row.Template.Kind!=LocalItemKind.Weapon&&a.Forge!=0
+            ||a.AmplificationType>4||(a.AmplificationType==0?a.AmplificationValue!=0:a.AmplificationValue==0)
+            ||a.EnchantUpgradeCount>2||(a.Enchantment==0&&a.EnchantUpgradeCount!=0)
+            ||row.Raw119[10]!=a.Reinforcement||row.Raw119[0x57]!=a.Forge
+            ||BinaryPrimitives.ReadUInt32LittleEndian(row.Raw119.AsSpan(14,4))!=a.Enchantment||row.Raw119[18]!=a.EnchantUpgradeCount
+            ||row.Raw119[19]!=a.AmplificationType
+            ||BinaryPrimitives.ReadUInt16LittleEndian(row.Raw119.AsSpan(20,2))!=a.AmplificationValue)return false;
+        int sockets=row.Raw119[60];
+        if(sockets is <0 or >2)return false;
+        if(sockets>0)
+        {
+            if(row.Template.Kind!=LocalItemKind.Equipment)return false;
+            for(int i=0;i<sockets;i++)
+                if(BinaryPrimitives.ReadInt32LittleEndian(row.Raw119.AsSpan(61+i*4,4))<=0)return false;
+            for(int i=1+sockets*4;i<9;i++)
+                if(row.Raw119[60+i]!=0)return false;
+        }
+        else if(row.Raw119.AsSpan(61,8).IndexOfAnyExcept((byte)0)>=0)return false;
+        if(a.Amalgamation is {} fusion)
+        {
+            try{LocalAmalgamationCore.Validate(row);}catch(InvalidDataException){return false;}
+            if(fusion.Group is not (5 or 6 or 7 or 8 or 15 or 16 or 18))return false;
+            if(fusion.Group!=7&&row.Raw119.AsSpan(0x72,5).IndexOfAnyExcept((byte)0)>=0)return false;
+        }
+        else if(row.Raw119.AsSpan(0x72,5).IndexOfAnyExcept((byte)0)>=0)return false;
+        var raw=row.Raw119.ToArray();
+        raw[10]=0;raw[0x57]=0;raw.AsSpan(14,8).Clear();
+        raw.AsSpan(60,9).Clear();raw.AsSpan(0x72,5).Clear();
+        var plain=row with
+        {
+            Attributes=a with
+            {
+                Reinforcement=0,Forge=0,AmplificationType=0,AmplificationValue=0,
+                Enchantment=0,EnchantUpgradeCount=0,Amalgamation=null,BanTransportStone=false
+            },
+            Raw119=raw.ToImmutableArray()
+        };
+        return OrdinaryNew(plain);
+    }
     private static bool CraftedOrdinaryNew(LocalItemAsset row)
     {
         if(row.Attributes.InitialAmplification||row.Template.Kind is not (LocalItemKind.Weapon or LocalItemKind.Equipment)
@@ -527,6 +577,9 @@ public static class LocalItemRules
         && row.Raw119.Length==119 && row.Raw119[10]==row.Attributes.Reinforcement
         && OrdinaryNew(row with {Attributes=row.Attributes with {Reinforcement=0},Raw119=row.Raw119.SetItem(10,0)});
     public static bool OrdinaryNew(LocalItemAsset row)=>LocalItemTradeRules.InitialOrAbsent(row)&&OrdinaryCore(row);
+    // Sealed drops keep reinforcement, forge, enchantment or amplification. Those fields are not an unknown core.
+    public static bool MagicSealSource(LocalItemAsset row)
+        =>OrdinaryNew(row)||CraftedOrdinaryNew(row)||AmplifiedOrdinaryNew(row);
     // Allows legitimately traded items (e.g. TradeState.Completed >= 1, account-bound after first trade) to be opened/consumed.
     public static bool OrdinaryUsable(LocalItemAsset row)=>LocalItemTradeRules.IsValidState(row)&&OrdinaryCore(row);
     internal static bool OrdinaryCore(LocalItemAsset row)=>!LocalWeiyangAssetRules.IsWeiyang(row.Template)
@@ -588,8 +641,11 @@ public static class LocalAssetMutations
             }
         if(left>0)
         {
-            int slot=Enumerable.Range(shared?sharedSlot:firstSlot,shared?1:lastSlot-firstSlot+1)
-                .FirstOrDefault(n=>rows.All(a=>a.Location!=destination || a.Slot!=n),-1);
+            IEnumerable<int> slots=shared?[sharedSlot]
+                :destination==0&&LocalItemQuickSlots.PreferOnGrant(source.Template)
+                    ?LocalItemQuickSlots.AcquisitionSlots(source.Template,before)
+                    :Enumerable.Range(firstSlot,lastSlot-firstSlot+1);
+            int slot=slots.FirstOrDefault(n=>rows.All(a=>a.Location!=destination || a.Slot!=n),-1);
             if(slot<0)throw new InvalidDataException(DestinationFullReason);
             rows.Add(source with {Location=destination,Slot=checked((ushort)slot),Count=left});
             targets.Add(new(source.InstanceId,checked((ushort)slot),left));
@@ -655,27 +711,6 @@ public static class LocalAssetMutations
                     throw new InvalidDataException("Identity-preserving grant must transfer an exact committed reserved asset");
             }
             LocalItemRules.Validate(sample,before,pending:true);uint left=grant.Count;
-            if(placement==Placement.CanonicalBag&&grant.Template.Kind==LocalItemKind.Stackable
-                &&!grant.Template.AccountCommonInventory&&!shared&&LocalItemQuickSlots.Eligible(grant.Template))
-            {
-                // A ground pickup uses the canonical ordinary bag range. If
-                // an earlier grant put the same stack in a quick position,
-                // relocate that committed stack before applying the pickup so
-                // the durable row and the native pickup packets agree.
-                var quick=items.Where(x=>x.Location==destination&&LocalItemQuickSlots.Slot(x.Slot)
-                    &&!x.Attributes.Locked&&(x.Raw119.Length!=119||x.Raw119[LocalInventorySortRules.Client110BagSortLockOffset]==0)
-                    &&LocalItemRules.Stack(x,sample)).OrderBy(x=>x.Slot).FirstOrDefault();
-                if(quick is not null)
-                {
-                    int canonical=Enumerable.Range(first,last-first+1)
-                        .FirstOrDefault(n=>items.All(x=>x.InstanceId==quick.InstanceId||x.Location!=destination||x.Slot!=n),-1);
-                    if(canonical>=0)
-                    {
-                        items.Remove(quick);
-                        items.Add(quick with {Slot=checked((ushort)canonical)});
-                    }
-                }
-            }
             // Purchases finish ordinary bag merges and new stacks before touching
             // quick positions. Never move an existing quick stack on checkout.
             bool bagFirst=placement==Placement.Purchase&&destination==0&&!shared

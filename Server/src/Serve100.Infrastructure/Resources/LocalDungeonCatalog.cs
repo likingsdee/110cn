@@ -43,6 +43,7 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         public LocalDungeonDefinition? GaeBolgF4Phase4 {get;init;}
         public ImmutableArray<LocalDungeonDefinition> ArbitratorVariants {get;init;}=[];
         public ImmutableDictionary<int,ImmutableDictionary<uint,Client110NormalDungeon>> Client110NormalDungeons {get;init;}=ImmutableDictionary<int,ImmutableDictionary<uint,Client110NormalDungeon>>.Empty;
+        public ImmutableDictionary<int,ImmutableArray<LocalDungeonDefinition>> WeeklyDungeons {get;init;}=ImmutableDictionary<int,ImmutableArray<LocalDungeonDefinition>>.Empty;
     }
     private sealed record PreparedRuby([property:JsonConverter(typeof(RubyDefinitionsConverter))] ImmutableArray<LocalDungeonDefinition> Values);
     private sealed class RubyDefinitionsConverter : JsonConverter<ImmutableArray<LocalDungeonDefinition>>
@@ -89,7 +90,6 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
     private Snapshot? _snapshot;
     public LocalRubyResources? RubyResources=>Current().Ruby.FirstOrDefault()?.RubyResources;
     internal sealed record SelectorRow(uint Dungeon,int Quest,bool InProgress,bool ExplicitClear=false);
-    private static readonly ImmutableHashSet<ushort> UnsupportedAdventureQuests=[7939,7940];
     // These 110CN DGN files carry both the existing owner and additional
     // worldmap-selected quest mazes. Each quest maze keeps its own connection.
     private static bool Client110SharedQuestDungeon(uint id)=>id is 291100434 or 100000006 or 100000156 or 100003395;
@@ -116,17 +116,23 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             .Concat(snapshot.NightmareCloister.Values)
             .Concat(snapshot.ArbitratorVariants.Skip(1))
             .Concat(snapshot.Client110NormalDungeons.Values.SelectMany(map=>map.Values).DistinctBy(d=>d.Default.Id)
-                .SelectMany(d=>d.Mazes.OrderBy(row=>row.Key).Select(row=>row.Value))).Concat(guildDefs).ToImmutableArray();
+                .SelectMany(d=>d.Mazes.OrderBy(row=>row.Key).Select(row=>row.Value)))
+            .Concat(snapshot.WeeklyDungeons.Values.SelectMany(rows=>rows)).Concat(guildDefs).ToImmutableArray();
     }
     public ImmutableArray<LocalDungeonResourceIssue> UnavailableMainlineMazes=>Current().Mainline?.Issues??[];
     public ImmutableArray<LocalDungeonQuestOnlyMaze> QuestOnlyMainlineMazes=>Current().Mainline?.QuestOnlyMazes??[];
     public ImmutableArray<uint> Available(int gate,byte level)=>gate==TrainingGate
         ?Current().Training.Values.Where(d=>level>=d.MinimumLevel).OrderBy(d=>d.Id).Select(d=>d.Id).ToImmutableArray()
+        :gate==Client110WeeklyDungeonGate
+        ?(Current().WeeklyDungeons.ContainsKey(gate)&&level>=Client110WeeklyMinimumLevel?[Client110WeeklyDungeonId]:Array.Empty<uint>()).ToImmutableArray()
         :gate==2
         ?Current().Gran.Values.Select(rows=>rows.Single(d=>d.QuestConnections.IsEmpty)).Where(d=>level>=d.MinimumLevel)
             .OrderBy(d=>d.Id).Select(d=>d.Id).ToImmutableArray():[];
     public LocalDungeonDefinition? Get(int gate,uint id,byte level)=>gate==TrainingGate
         ?Current().Training.TryGetValue(id,out var training)&&level>=training.MinimumLevel?training:null
+        :gate==Client110WeeklyDungeonGate
+        ?(id==Client110WeeklyDungeonId&&level>=Client110WeeklyMinimumLevel
+            &&Current().WeeklyDungeons.TryGetValue(gate,out var weekly)&&weekly.Length>0?weekly[0]:null)
         :gate==2
         &&Current().Gran.TryGetValue(id,out var rows)&&rows.Single(d=>d.QuestConnections.IsEmpty) is {} value&&level>=value.MinimumLevel?value:null;
     private bool IsClient110=>resources?.BudgetPolicy.IsClient110==true;
@@ -146,6 +152,8 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         if(gate==NightmareCloisterGate&&snapshot.NightmareCloister.TryGetValue(id,out var nmcDef))return nmcDef.MinimumLevel;
         if(snapshot.Client110NormalDungeons.TryGetValue(gate,out var normal110Gate)&&normal110Gate.TryGetValue(id,out var normal110Def))
             return character.Gameplay.Initialized?normal110Def.Default.MinimumLevel:null;
+        if(gate==Client110WeeklyDungeonGate&&id==Client110WeeklyDungeonId)
+            return character.Gameplay.Initialized&&snapshot.WeeklyDungeons.ContainsKey(gate)?Client110WeeklyMinimumLevel:(byte?)null;
         if(gate==16&&snapshot.DailyTournament.FirstOrDefault(row=>row.Dungeon.Id==id) is {} dailyTour)
             return DailyTournamentAllowed(dailyTour,character)?dailyTour.Dungeon.MinimumLevel:null;
         if(gate==185 && snapshot.PassOrdinary.TryGetValue(id,out var pass))
@@ -189,6 +197,9 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             ids.AddRange(snapshot.NightmareCloister.Values.Where(d=>character.Level>=d.MinimumLevel).Select(d=>d.Id));
         if(snapshot.Client110NormalDungeons.TryGetValue(gate,out var normal110Available)&&character.Gameplay.Initialized)
             ids.AddRange(normal110Available.Values.Select(d=>d.Default).Where(d=>character.Level>=d.MinimumLevel).Select(d=>d.Id));
+        if(gate==Client110WeeklyDungeonGate&&character.Gameplay.Initialized
+            &&character.Level>=Client110WeeklyMinimumLevel&&snapshot.WeeklyDungeons.ContainsKey(gate))
+            ids.Add(Client110WeeklyDungeonId);
         return ids.Distinct().Order().ToImmutableArray();
     }
     public LocalDungeonDefinition? GetForCharacter(int gate,uint id,LocalCharacter character,uint questHint,ImmutableArray<ushort> eligibleQuests)
@@ -221,12 +232,8 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                     &&eligibleQuests.Contains(q)&&quests.Get(q) is {} quest&&LocalQuestsRules.IsCurrentDungeonCandidate(character,quest,quests));
                 if(!existing)return Current().Mainline?.Get(gate,id,character,questHint,eligibleQuests,difficulty);
             }
-            if(GuideDifficultyRoutes(id) is {} routes)
-            {
-                if(difficulty>=routes.Length||(id!=routes[0]&&id!=routes[difficulty]))
-                    return null;
-                return advDefs.GetValueOrDefault(routes[difficulty])?.SelectDifficulty(difficulty);
-            }
+            if(Client110StormGuide.Resolve(id,difficulty) is not {} target)return null;
+            if(target!=id)return advDefs.GetValueOrDefault(target)?.SelectDifficulty(difficulty);
             if(id==GaeBolgF4DungeonId&&difficulty>=3&&Current().GaeBolgF4Phase4 is {} phase4)
                 advDungeon=phase4;
             else if(id==ArbitratorDungeonId&&Current().ArbitratorVariants is {IsDefaultOrEmpty:false} arbVariants)
@@ -242,6 +249,14 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             if(challengeStage!=0||!character.Gameplay.Initialized||character.Level<normal110Dungeon.Default.MinimumLevel)
                 return null;
             return normal110Dungeon.Select(difficulty,seed);
+        }
+        if(gate==Client110WeeklyDungeonGate&&id==Client110WeeklyDungeonId)
+        {
+            if(!character.Gameplay.Initialized||character.Level<Client110WeeklyMinimumLevel
+                ||!Current().WeeklyDungeons.TryGetValue(gate,out var weekly)||weekly.IsDefaultOrEmpty)
+                return null;
+            var chosen=weekly[(int)(challengeStage<weekly.Length?challengeStage:0)];
+            return chosen with { Difficulty=difficulty, ChallengeStage=challengeStage };
         }
         if(id==LocalOperationHopeLayout.Dungeon)
         {
@@ -318,11 +333,19 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         if(gate!=2||!Current().Gran.TryGetValue(id,out var rows))return null;
         if(eligibleQuests.IsDefault||questHint!=0&&(questHint>ushort.MaxValue||!eligibleQuests.Contains((ushort)questHint)))
             throw new InvalidDataException("Quest maze selection has no current server-qualified quest");
-        if(questHint!=0&&UnsupportedAdventureQuests.Contains((ushort)questHint))
-            throw new InvalidDataException("The optional adventure quest maze is not supported");
-        var candidates=(questHint==0?eligibleQuests:eligibleQuests.Prepend((ushort)questHint)).Distinct().Where(q=>!UnsupportedAdventureQuests.Contains(q));
+        var candidates=(questHint==0?eligibleQuests:eligibleQuests.Prepend((ushort)questHint)).Distinct();
         foreach(ushort quest in candidates)
-        {var branch=rows.FirstOrDefault(d=>d.QuestConnections.Contains(quest));if(branch is not null)return character.Level>=branch.MinimumLevel?branch:null;}
+        {
+            var branch=rows.FirstOrDefault(d=>d.QuestConnections.Contains(quest));
+            if(branch is null)continue;
+            // A stale selector or hint alone must not open an adventure branch.
+            if(id==3 && quest is 7939 or 7940 &&
+                (!character.Gameplay.Quests.Active.ContainsKey(quest)
+                 || character.Gameplay.Quests.Cleared.GetValueOrDefault(quest)!=0
+                 || quests is not null && (quests.Get(quest) is not {} current
+                     || !LocalQuestsRules.IsCurrentDungeonCandidate(character,current,quests))))continue;
+            return character.Level>=branch.MinimumLevel?branch:null;
+        }
         return Get(gate,id,character.Level);
     }
     private bool PassAllowed(Snapshot snapshot,uint id,LocalCharacter character)=>snapshot.PassOrdinary.TryGetValue(id,out var ordinary)
@@ -385,7 +408,7 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 for(int maze=0;maze<mazes.Length;maze++)
                 {
                     var connections=QuestConnections(mazes[maze]);
-                    if(connections.IsEmpty&&ordinaryAdded||!connections.IsEmpty&&connections.All(UnsupportedAdventureQuests.Contains))continue;
+                    if(connections.IsEmpty&&ordinaryAdded)continue;
                     var parsed=ParseDefinition(id,text,map=>maps.Entries.TryGetValue(map,out var mapPath)
                         ?resources.ReadText(mapPath,scriptBudget):throw new InvalidDataException("Dungeon room resource is missing"),
                         code=>monsters.Entries.ContainsKey(code),maze,objectTypes:objectTypes.Lookup,isClient110:isClient110)!;
@@ -566,6 +589,8 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 :(ImmutableDictionary<int,ImmutableDictionary<uint,LocalDungeonDefinition>>.Empty,(LocalDungeonDefinition?)null,ImmutableArray<LocalDungeonDefinition>.Empty);
             var client110NormalDungeons=isClient110?PrepareClient110NormalDungeons(dungeons,maps,monsters,farmingAics,objectTypes,scriptBudget)
                 :ImmutableDictionary<int,ImmutableDictionary<uint,Client110NormalDungeon>>.Empty;
+            var weeklyDungeons=isClient110?PrepareClient110WeeklyDungeons(dungeons,maps,monsters,objectTypes,scriptBudget)
+                :ImmutableDictionary<int,ImmutableArray<LocalDungeonDefinition>>.Empty;
             var nightmareCloister=isClient110?PrepareNightmareCloister(dungeons,maps,monsters,objectTypes,scriptBudget)
                 :ImmutableDictionary<uint,LocalDungeonDefinition>.Empty;
             HashSet<uint> legacy;
@@ -616,7 +641,7 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             farming=farming.Select(row=>row with {Dungeon=cinematics.Bind(row.Dungeon)}).ToImmutableArray();
             foreach(uint id in training.Keys.ToArray())training[id]=cinematics.Bind(training[id]);
             _snapshot=new(result.ToImmutable(),sky){PassOrdinary=ordinary.ToImmutable(),Mainline=mainline,Advancement=advancement,DailyTournament=dailyTournament,Farming=farming,
-                Training=training.ToImmutable(),Wisdom=wisdom,Client110WisdomGate=client110WisdomGate,StormLane=storm,OperationHope=hope,Ruby=ruby,Abaddon=abaddon,Watcher=watcher.Normal,WatcherStory=watcher.Story,BakalRaid=bakalRaid,LegionPreBakal=legionPreBakal,AdvancedDungeons=advancedDungeons,NightmareCloister=nightmareCloister,GaeBolgF4Phase4=gaeBolgF4Phase4,ArbitratorVariants=arbitratorVariants,Client110NormalDungeons=client110NormalDungeons};return _snapshot;
+                Training=training.ToImmutable(),Wisdom=wisdom,Client110WisdomGate=client110WisdomGate,StormLane=storm,OperationHope=hope,Ruby=ruby,Abaddon=abaddon,Watcher=watcher.Normal,WatcherStory=watcher.Story,BakalRaid=bakalRaid,LegionPreBakal=legionPreBakal,AdvancedDungeons=advancedDungeons,NightmareCloister=nightmareCloister,GaeBolgF4Phase4=gaeBolgF4Phase4,ArbitratorVariants=arbitratorVariants,Client110NormalDungeons=client110NormalDungeons,WeeklyDungeons=weeklyDungeons};return _snapshot;
         }
     }
     internal static ImmutableArray<SelectorRow> ParseSkySelector(string text)=>ParseSkySelector(text,false);
@@ -855,9 +880,24 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         // A layered placement lists every alias after X/Y. Map/boss alternatives
         // retain the existing deterministic first-map policy.
         string? lostLandMaps=isClient110&&id==4000&&maze==0?Client110LostLandMaps(text,selected):null;
-        var specs=Matches(lostLandMaps??NonEmptyBlock(selected,"map specification"),"`(map|boss|layered)`\\s+(\\d+)\\s+(\\d+)\\s+(\\d+(?:\\s+\\d+)*)")
+        string mapSpecBlock=lostLandMaps??NonEmptyBlock(selected,"map specification");
+        var specs=Matches(mapSpecBlock,"`(map|boss|layered)`\\s+(\\d+)\\s+(\\d+)\\s+(\\d+(?:\\s+\\d+)*)")
             .SelectMany(m=>Numbers(m.Groups[4].Value).Take(m.Groups[1].Value=="layered"?int.MaxValue:1)
                 .Select(map=>(Kind:m.Groups[1].Value,X:Number(m.Groups[2].Value),Y:Number(m.Groups[3].Value),Map:checked((uint)map)))).ToArray();
+        var probBossCandidates=new List<(long X,long Y,uint Map,uint Weight)>();
+        foreach(Match pm in Matches(mapSpecBlock,"`boss_selection_probability`\\s+(\\d+)\\s+(\\d+)\\s+(\\d+(?:\\s+\\d+)*)"))
+        {
+            long px=Number(pm.Groups[1].Value),py=Number(pm.Groups[2].Value);
+            long[] pairs=Numbers(pm.Groups[3].Value);
+            for(int pi=0;pi+1<pairs.Length;pi+=2)
+            {
+                uint candidateMap=checked((uint)pairs[pi]);
+                uint weight=checked((uint)Math.Max(1,pairs[pi+1]));
+                probBossCandidates.Add((px,py,candidateMap,weight));
+            }
+            if(pairs.Length>=2&&!specs.Any(row=>row.Kind!="layered"&&row.X==px&&row.Y==py))
+                specs=[..specs,("boss",px,py,checked((uint)pairs[0]))];
+        }
         if(mainline&&id==219&&maze==0&&start.Length>=2&&start[0]==0&&start[1]==1
             &&!specs.Any(row=>row.Kind!="layered"&&row.X==0&&row.Y==1))
         {
@@ -892,6 +932,9 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         if(raidPlacement is not null)hash.AppendData(raidPlacement.IdentityBytes);
         if(mapSelection is not null)hash.AppendData(Encoding.UTF8.GetBytes(mapSelection.Identity));
         int selectedCells=0;
+        var lostLandTables=id==4000&&isClient110?ParseLostLandItemTables(text):[];
+        var nativeMaterialTables=isClient110&&id!=4000&&!Match(text,@"^\[disable drop item\]").Success
+            ?NativeSpecialMaterialTables(text,selected):[];
         var rooms=ImmutableArray.CreateBuilder<LocalDungeonRoom>();
         foreach(var group in groups)
         {
@@ -1009,12 +1052,23 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 for(int i=0;i<actors.Count;i++)
                     if(actors[i].Code==109015819u&&actors[i].BlocksRoom)
                         actors[i]=actors[i] with {BlocksRoom=false};
-            // 110CN 疑惑之村 (53 / Map 76384, 任务 3352 矿山下的村庄)：
-            // 唯一怪物为坐标 Y=-364 屏幕外的布景哥布林(code=1)，玩家不可达，不可阻塞清房。
-            if(isClient110&&id==53&&map==76384)
-                for(int i=0;i<actors.Count;i++)
-                    if(actors[i].Code==1u&&actors[i].BlocksRoom)
-                        actors[i]=actors[i] with {BlocksRoom=false};
+            // 疑惑之村的普通入口和任务 3352 第二间房共用电梯召唤器 1112。
+            if(isClient110&&id==53&&map is 16408 or 76384)
+            {
+                // 仅 76384 有屏幕外的布景哥布林，保留它的出生槽。
+                if(map==76384)
+                    for(int i=0;i<actors.Count;i++)
+                        if(actors[i].Code==1u)actors[i]=actors[i] with {BlocksRoom=false};
+                string summon=Block(mapText,"special passive object",optional:true);
+                if(!actors.Any(m=>m.Code==56716)&&knownMonster(56716)
+                    &&Match(summon,@"\A1112\s+200\s+197\s+0\s+1\s+`\[monster\]`\s+56716\s+49\s+5\s+5\s+-1\s*\z").Success
+                    &&Numbers(Block(mapText,"passive object",optional:true)) is [1111,_,_,_,1113,_,_,_,..])
+                {
+                    // 首个特殊对象 1112 在三波小怪死亡后释放这个 actor。
+                    actors.Add(new LocalDungeonMonster(56716,49,0){SpecialPassiveObjectIndex=0});
+                    hash.AppendData("SuspiciousVillageElevator/v2"u8);
+                }
+            }
             var companions=mainline?MainlineCompanions(mapText,basis,actors,knownAic,isClient110):SkyCompanions(id,maze,map,mapText,basis);
             if(raidPlacement is {} placedBoss&&group.Key.X==placedBoss.Raw.RawC&&group.Key.Y==placedBoss.Raw.RawD)
             {
@@ -1441,11 +1495,27 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                     string layerText=readMap(value);
                     hash.AppendData(BitConverter.GetBytes(value));hash.AppendData(SHA256.HashData(Encoding.UTF8.GetBytes(layerText)));
                     var parsedLayerActors=TryParseCombatLayerActors(layerText,knownMonster,objectTypes,basis);
+                    var parsedLayerCompanions=ImmutableArray<LocalDungeonCompanion>.Empty;
+                    // 分层战斗图可能只有敌对 AIC、没有 [monster] 行。王的书库冒险任务
+                    // 7903 的秘密房间 655567 就是这种形状：Boss 是 [ai character]
+                    // 6111 `[monster]` `[boss]`。只读 [monster] 会把战斗层当成空演出层，
+                    // 加载后既不生成 6111，也不写入 655567 清房事实。
+                    // 已有 [monster] 真 Boss 的层保持原解析，避免改写其他副本的演员表。
+                    if(mainline&&knownAic is not null
+                        &&!parsedLayerActors.Any(actor=>actor is {Type:3,BlocksRoom:true,Dummy:false})
+                        &&Match(layerText,@"^\[ai character\]").Success)
+                    {
+                        var layerActorBuilder=parsedLayerActors.ToBuilder();
+                        parsedLayerCompanions=MainlineCompanions(layerText,basis,layerActorBuilder,knownAic,isClient110);
+                        parsedLayerActors=layerActorBuilder.ToImmutable();
+                    }
                     bool baseHasRealBoss=actors.Any(actor=>actor is {Type:3,BlocksRoom:true,Dummy:false});
                     bool layerHasRealBoss=parsedLayerActors.Any(actor=>actor is {Type:3,BlocksRoom:true,Dummy:false});
-                    var layerActors=(!baseHasRealBoss&&layerHasRealBoss)?parsedLayerActors:ImmutableArray<LocalDungeonMonster>.Empty;
+                    bool promoteCombatLayer=!baseHasRealBoss&&layerHasRealBoss;
+                    var layerActors=promoteCombatLayer?parsedLayerActors:ImmutableArray<LocalDungeonMonster>.Empty;
                     cinematic=new(Width(x),Width(y),value,layerActors,0)
-                        {PassiveObjectCodes=PassiveObjects(layerText,allowZero:mainline),NpcTemplates=UnconditionalNpcs(layerText)};
+                        {Companions=promoteCombatLayer?parsedLayerCompanions:[],
+                            PassiveObjectCodes=PassiveObjects(layerText,allowZero:mainline),NpcTemplates=UnconditionalNpcs(layerText)};
                     aliases=aliases.Remove(value);
                     startIdx=1;
                 }
@@ -1469,11 +1539,16 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             var stones=stoneRate>0?GrandineStonePlacements(mapText):ImmutableArray<LocalGrandinePlacement>.Empty;
             // A normal decoration with the same template would be indistinguishable on C39.
             if(passives.Any(LocalDungeonCombatRules.IsGrandineStoneCode))stones=[];
-            rooms.Add(new(Width(x),Width(y),map,actors.ToImmutable(),(byte)(gate-'A'))
+            var built=new LocalDungeonRoom(Width(x),Width(y),map,actors.ToImmutable(),(byte)(gate-'A'))
                 {MapAliases=aliases.Remove(map),PassiveObjectCodes=passives.AddRange(stones.Select(s=>s.Code)),
                     GrandineStones=stones.IsEmpty?default:stones,GrandineStonePer10000=stones.IsEmpty?(ushort)0:stoneRate,
                     NpcTemplates=UnconditionalNpcs(mapText),
-                    Companions=companions,CinematicLayer=cinematic,CinematicInterlude=cinematicInterlude,ExtraCinematicLayers=extraCinematicLayers});
+                    Companions=companions,CinematicLayer=cinematic,CinematicInterlude=cinematicInterlude,ExtraCinematicLayers=extraCinematicLayers};
+            if(!lostLandTables.IsDefaultOrEmpty)
+                built=AttachLostLandObjects(built,mapText,lostLandTables);
+            else if(!nativeMaterialTables.IsDefaultOrEmpty)
+                built=AttachNativeSpecialMaterials(built,mapText,nativeMaterialTables);
+            rooms.Add(built);
         }
         if(mapSelection is not null&&selectedCells!=1)throw new InvalidDataException("Guide selection did not materialize exactly one source cell");
         var first=rooms.SingleOrDefault(r=>r.X==start[0]&&r.Y==start[1])??throw new InvalidDataException("Ordinary dungeon start map is missing");
@@ -1505,8 +1580,20 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             // but cannot grant a shared admission.
             maximumParty=limits is [>=1 and <=4]?(byte)limits[0]:(byte)0;
         }
+        var immutableRooms=rooms.ToImmutable();
+        var harlemHell=LocalHarlemHellRules.IsSupportedDungeon(id)&&questConnections.IsEmpty
+            ?ParseHarlemHellConfig(id,text,selected,basis,immutableRooms,probBossCandidates,readMap,knownMonster,objectTypes,hash)
+            :null;
+        bool nativeMaterials=!nativeMaterialTables.IsDefaultOrEmpty
+            &&immutableRooms.Any(room=>!room.LostLandObjectDrops.IsDefaultOrEmpty);
+        string nativeMaterialHash=nativeMaterials?NativeSpecialMaterialHash(nativeMaterialTables):"";
+        if(nativeMaterials)hash.AppendData(Encoding.UTF8.GetBytes(nativeMaterialHash));
+        bool nativeInferno=isClient110&&Match(text,@"^\[inferno dungeon\]").Success;
+        var infernoTickets=nativeInferno?Numbers(Section(text,"hell party required item count",optional:true)):[];
+        if(nativeInferno&&infernoTickets is not [>0 and <=uint.MaxValue])
+            throw new InvalidDataException("Native Inferno requires an explicit PVF invitation count");
         var definition=new LocalDungeonDefinition(id,Width(Scalar(text,"minimum required level",1)),(byte)maze,Width(boss[0]),Width(boss[1]),first)
-            {Rooms=rooms.ToImmutable(),ExperienceMultiplier=multiplier,ResourceHash=Convert.ToHexString(hash.GetHashAndReset()),QuestConnections=questConnections,
+            {Rooms=immutableRooms,ExperienceMultiplier=multiplier,ResourceHash=Convert.ToHexString(hash.GetHashAndReset()),QuestConnections=questConnections,
                 BasisLevel=Width(basis),Difficulty=Width(Scalar(text,"designate dungeon difficulty",0)),SelectableDifficulties=selectableDifficulties,
                 StoryExperience=ParseStoryExperience(text,questConnections,isClient110),
                 NamedMonsterCodes=ParseNamedMonsters(text,knownMonster),
@@ -1520,10 +1607,17 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 EntryFatigueCost=entryFatigue,RoomFatigueCost=roomFatigue,MaximumPartyMembers=maximumParty,
                 DifficultyDropItems=DifficultyDropItems(text),
                 HasClient110DropGroups=!string.IsNullOrWhiteSpace(Block(text,"difficulty dropitem group list",optional:true)),
+                DifficultyDropGroupIds=isClient110?DifficultyDropGroupIds(text):default,
                 Warps=isClient110?ParseMazeWarpsOrGlobal(selected,text,width,height):[],
                 AllowMoveWithLivingMonsters=isClient110&&Match(selected,@"^\[move map even enemy\]\s*1").Success,
                 IndividualMapMovement=isClient110&&Match(selected,@"^\[individual map movement\]\s*[12]").Success,
-                Client110RelaxedStory=isClient110&&(mainline||!questConnections.IsEmpty||id==400000186)};
+                HarlemHell=harlemHell,
+                NativeInferno=nativeInferno,
+                MaterialEntryCost=nativeInferno?new LocalMaterialEntryCost(3330,(uint)infernoTickets[0],"深渊派对邀请函","时空裂缝",[]):null,
+                Client110RelaxedStory=isClient110&&(mainline||!questConnections.IsEmpty||id==400000186),
+                NativeSpecialObjectMaterials=nativeMaterials,
+                LostLandItemTables=nativeMaterials?nativeMaterialTables:lostLandTables,
+                LostLandDropHash=nativeMaterials?nativeMaterialHash:lostLandTables.IsDefaultOrEmpty?"":LostLandDropHash(text)};
         // The native story selector carries this link; its DGN has no
         // [quest connection]. Mainline admission validates the matching
         // world246/quest8720 metadata before publishing this definition.
@@ -1533,6 +1627,109 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             definition=definition with {QuestConnections=ImmutableHashSet.Create((ushort)8720)};
         }
         LocalDungeonNavigation.OrderedRooms(definition);return LocalEvildomChallengeCatalog.Bind(definition,text);
+    }
+    private static LocalHarlemHellConfig? ParseHarlemHellConfig(
+        uint id,
+        string text,
+        string selected,
+        int basis,
+        ImmutableArray<LocalDungeonRoom> rooms,
+        List<(long X,long Y,uint Map,uint Weight)> probBossCandidates,
+        Func<uint,string> readMap,
+        Func<uint,bool> knownMonster,
+        Func<uint,string?>? objectTypes,
+        IncrementalHash hash)
+    {
+        bool isCosmo=LocalHarlemHellRules.IsSuperCelestialRift(id)||Match(text,@"(?im)^\[cosmo dungeon\]").Success;
+        long[] sealPos=Numbers(Section(selected,"seal door pos",optional:true));
+        if(sealPos.Length<2)sealPos=Numbers(Section(text,"seal door pos",optional:true));
+        byte sealX=sealPos.Length>=2&&sealPos[0] is >=0 and <=254?(byte)sealPos[0]:(byte)0xFF;
+        byte sealY=sealPos.Length>=2&&sealPos[1] is >=0 and <=254?(byte)sealPos[1]:(byte)0xFF;
+
+        long[] ordinaryMapNums=Numbers(Section(selected,"seal door map index",optional:true));
+        if(ordinaryMapNums.Length==0)ordinaryMapNums=Numbers(Section(text,"seal door map index",optional:true));
+        uint ordinaryMapId=ordinaryMapNums.Length>0&&ordinaryMapNums[0] is >0 and <=uint.MaxValue?(uint)ordinaryMapNums[0]:0u;
+
+        long[] legendMapNums=Numbers(Section(selected,"seal door legend map index",optional:true));
+        if(legendMapNums.Length==0)legendMapNums=Numbers(Section(text,"seal door legend map index",optional:true));
+        uint legendMapId=legendMapNums.Length>0&&legendMapNums[0] is >0 and <=uint.MaxValue?(uint)legendMapNums[0]:0u;
+
+        long[] reqInvNums=Numbers(Section(text,"hell party required item count",optional:true));
+        uint reqInv=reqInvNums.Length>0&&reqInvNums[0] is >0 and <=uint.MaxValue?(uint)reqInvNums[0]:(isCosmo?40u:30u);
+
+        uint reqStone=0u;
+        if(isCosmo)
+        {
+            long[] addNums=Numbers(Section(text,"hell party required item count add",optional:true));
+            reqStone=addNums.Length>=2&&addNums[1] is >0 and <=uint.MaxValue?(uint)addNums[1]:4u;
+        }
+        else
+        {
+            long[] legendReqNums=Numbers(Section(text,"hell legend party required item count",optional:true));
+            reqStone=legendReqNums.Length>0&&legendReqNums[0] is >0 and <=uint.MaxValue?(uint)legendReqNums[0]:2u;
+        }
+
+        LocalDungeonRoom? ParseHarlemMapRoom(uint mapId,byte x,byte y,byte gates)
+        {
+            if(mapId==0)return null;
+            string mapText;
+            try{mapText=readMap(mapId);}
+            catch(InvalidDataException){return null;}
+            catch(FileNotFoundException){return null;}
+            hash.AppendData(BitConverter.GetBytes(mapId));
+            hash.AppendData(SHA256.HashData(Encoding.UTF8.GetBytes(mapText)));
+            var parsedActors=TryParseCombatLayerActors(mapText,knownMonster,objectTypes,basis);
+            return new LocalDungeonRoom(x,y,mapId,parsedActors,gates)
+            {
+                PassiveObjectCodes=PassiveObjects(mapText,allowZero:true),
+                NpcTemplates=UnconditionalNpcs(mapText)
+            };
+        }
+
+        LocalDungeonRoom? ordinaryRoom=null;
+        LocalDungeonRoom? legendRoom=null;
+        if(!isCosmo&&sealX!=0xFF&&sealY!=0xFF)
+        {
+            byte gates=rooms.FirstOrDefault(r=>r.X==sealX&&r.Y==sealY)?.Gates??0;
+            ordinaryRoom=ParseHarlemMapRoom(ordinaryMapId,sealX,sealY,gates);
+            legendRoom=ParseHarlemMapRoom(legendMapId,sealX,sealY,gates);
+        }
+
+        var bossPool=ImmutableArray.CreateBuilder<LocalDungeonRoom>();
+        var bossWeights=ImmutableArray.CreateBuilder<uint>();
+        foreach(var (px,py,candidateMap,weight) in probBossCandidates)
+        {
+            byte bx=Width(px),by=Width(py);
+            byte gates=rooms.FirstOrDefault(r=>r.X==bx&&r.Y==by)?.Gates??0;
+            if(rooms.FirstOrDefault(r=>r.X==bx&&r.Y==by&&r.MapId==candidateMap) is {} existing)
+            {
+                bossPool.Add(existing);
+                bossWeights.Add(weight);
+            }
+            else if(ParseHarlemMapRoom(candidateMap,bx,by,gates) is {} parsedBoss)
+            {
+                bossPool.Add(parsedBoss);
+                bossWeights.Add(weight);
+            }
+        }
+
+        if(!isCosmo&&ordinaryRoom is null&&legendRoom is null&&bossPool.Count==0)
+            return null;
+
+        return new LocalHarlemHellConfig
+        {
+            SealDoorX=sealX,
+            SealDoorY=sealY,
+            OrdinaryMapId=ordinaryMapId,
+            LegendMapId=legendMapId,
+            RequiredInvitationCount=reqInv,
+            RequiredStoneCount=reqStone,
+            IsCosmoDungeon=isCosmo,
+            OrdinaryHellRoom=ordinaryRoom,
+            LegendHellRoom=legendRoom,
+            BossPool=bossPool.ToImmutable(),
+            BossPoolWeights=bossWeights.ToImmutable()
+        };
     }
     private static bool HellDungeonFlag(string text)
     {
@@ -1580,6 +1777,58 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             result[difficulty]=items;
         }
         return result.ToImmutableArray();
+    }
+    private static ImmutableArray<ImmutableArray<int>> DifficultyDropGroupIds(string text)
+    {
+        string body=Block(text,"difficulty dropitem group list",optional:true);
+        if(string.IsNullOrWhiteSpace(body))return default;
+        var rows=LocalGameplayResourceText.Blocks(body,"group info");
+        if(rows.Length==0)return default;
+        var parsedRows=new ImmutableArray<int>[rows.Length];
+        bool any=false;
+        for(int i=0;i<rows.Length;i++)
+        {
+            string normalBlock=Section(rows[i],"normal group index",optional:true);
+            if(string.IsNullOrWhiteSpace(normalBlock))
+            {
+                parsedRows[i]=[];
+                continue;
+            }
+            var nums=LocalGameplayResourceText.Integers(normalBlock);
+            var ids=ImmutableArray.CreateBuilder<int>();
+            int pos=0;
+            while(pos<nums.Length)
+            {
+                long count=nums[pos++];
+                if(count<=0)continue;
+                int take=(int)Math.Min(count,nums.Length-pos);
+                for(int k=0;k<take;k++)
+                {
+                    long raw=nums[pos++];
+                    if(raw>0&&raw<=int.MaxValue)
+                    {
+                        int gid=(int)raw;
+                        if(!ids.Contains(gid))ids.Add(gid);
+                    }
+                }
+            }
+            parsedRows[i]=ids.ToImmutable();
+            if(!parsedRows[i].IsEmpty)any=true;
+        }
+        if(!any)return default;
+        long[] enabled=Numbers(Section(text,"difficulty level",optional:true));
+        if(enabled.Length==5&&enabled.All(v=>v is 0 or 1)&&enabled.Count(v=>v==1)==rows.Length)
+        {
+            var aligned=Enumerable.Range(0,5).Select(_=>ImmutableArray<int>.Empty).ToArray();
+            int rowIndex=0;
+            for(int difficulty=0;difficulty<5;difficulty++)
+            {
+                if(enabled[difficulty]==0)continue;
+                aligned[difficulty]=parsedRows[rowIndex++];
+            }
+            return aligned.ToImmutableArray();
+        }
+        return parsedRows.ToImmutableArray();
     }
     internal static LocalDungeonStoryExperience? ParseStoryExperience(string text,ImmutableHashSet<ushort> connections,bool isClient110=false)
     {

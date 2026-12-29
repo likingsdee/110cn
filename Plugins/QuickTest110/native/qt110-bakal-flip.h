@@ -7,7 +7,7 @@
 #ifndef QT110_BAKAL_CLOUD_PORT
 #error A verified Bakal channel TCP port is required
 #endif
-#define BAKAL_IPV4 0xfa5cec67u /* 103.236.92.250 */
+#define BAKAL_IPV4 0x2a0200c0u /* 192.0.2.42 */
 #define BAKAL_PORT_NETWORK_ORDER (((QT110_BAKAL_CLOUD_PORT & 255u) << 8) | (QT110_BAKAL_CLOUD_PORT >> 8))
 #else
 #define BAKAL_IPV4 0x0200007fu

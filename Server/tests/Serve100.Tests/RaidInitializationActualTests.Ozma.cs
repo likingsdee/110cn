@@ -83,7 +83,7 @@ internal static partial class RaidInitializationActualTests
 
             // The owner supplies completed boss rooms, while the actual PVF controls which dungeon opens next.
             uint guideBranch=runtime.Stage.Dungeons.GetValueOrDefault(new(400001553))==StageDungeonState.Open?400001553u:400001551u;
-            uint[] route=guide?[guideBranch,400001552]:[100000594,100000596,100000604,100000603,100000599,100000601];
+            uint[] route=guide?[guideBranch,400001552]:[100000594,100000596,100000604,100000603,100000599,100000598,100000601];
             if(guide)Check.Equal(StageDungeonState.Hidden,runtime.Stage.Dungeons[new(guideBranch==400001553?400001551:400001553)]);
             long clearedAt=opening;
             Guid partyId=Guid.NewGuid();
@@ -104,15 +104,40 @@ internal static partial class RaidInitializationActualTests
                 var entered=Enter(dungeonId,clearedAt);
                 var layout=entered.Prepared.Layout;
                 var boss=LocalDungeonNavigation.OrderedRooms(layout).Single(room=>room.X==layout.BossX&&room.Y==layout.BossY);
-                clearedAt+=frequency;
+                clearedAt+=(dungeonId==100000601?44:1)*frequency;
                 var run=entered with {Room=boss,RoomGeneration=2,Cleared=true,ClearedAtTick=clearedAt};
+                if(dungeonId==100000601)
+                {
+                    var before=run with {Cleared=false,ClearedAtTick=null};
+                    var target=LocalRaidSharedSourceServices.SharedBoss(before).Actor;
+                    run=run with {DeadActors=run.DeadActors.Add(target)};
+                    var body=new byte[74];
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(body,target);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(4),member.Uid);
+                    var death=Context(LocalRaidSharedRuntimeEventKind.MonsterDeath,clearedAt,run) with
+                        {BeforeRun=before,Monster=target,NativeDeathReport=new(member.Uid,[..body])};
+                    Check.Throws<InvalidDataException>(()=>services.Facts(death with {NativeDeathReport=null}));
+                    Check.Throws<InvalidDataException>(()=>services.Facts(death with {Tick=clearedAt+136*frequency}));
+                    Check.Throws<InvalidDataException>(()=>services.Facts(death with
+                        {Stage=runtime.Stage with {Symbols=runtime.Stage.Symbols.SetItem(207,1)}}));
+                    var zero=services.Facts(death).OfType<StageOwnerSymbolValue>().Single();
+                    Check.True(LocalRaidRecruiting.AllowsRuntimeSymbol(death,zero));
+                    Check.True(!LocalRaidRecruiting.AllowsRuntimeSymbol(death,zero with {Value=1}));
+                    Check.True(!LocalRaidRecruiting.AllowsRuntimeSymbol(death,zero with {Symbol=new(209,"other")}));
+                    Check.True(!LocalRaidRecruiting.AllowsRuntimeSymbol(death with {NativeDeathReport=null},zero));
+                    Check.True(!LocalRaidRecruiting.AllowsRuntimeSymbol(death with {Tick=clearedAt+136*frequency},zero));
+                    foreach(var fact in services.Facts(death))
+                        Apply(death with {Stage=runtime.Stage,Mechanics=runtime.Mechanics,Runtime=runtime,EvidenceId=Guid.NewGuid()},fact);
+                    Check.Equal(0,runtime.Stage.Symbols[208]);
+                    Check.Equal(1,runtime.Stage.Symbols[209]);
+                }
                 var clear=Context(LocalRaidSharedRuntimeEventKind.Clear,clearedAt,run);
                 foreach(var fact in services.Facts(clear))
                 {
                     Apply(Context(LocalRaidSharedRuntimeEventKind.Clear,clearedAt,run),fact);
                     if(runtime.Stage.Cleared)break;
                 }
-                Check.Equal(StageDungeonState.Cleared,runtime.Stage.Dungeons[new((int)dungeonId)]);
+                Check.Equal(dungeonId==100000598?StageDungeonState.Closed:StageDungeonState.Cleared,runtime.Stage.Dungeons[new((int)dungeonId)]);
                 if (dungeonId == 100000604)
                 {
                     Check.Equal((100002883u, (byte)4, (byte)0), (run.Room.MapId, run.Room.X, run.Room.Y));

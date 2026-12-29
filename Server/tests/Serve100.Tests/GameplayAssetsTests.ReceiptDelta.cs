@@ -35,6 +35,62 @@ internal static partial class GameplayAssetsTests
             receipt=>receipt with {Input="changed"})));
     }
 
+    private sealed class ReceiptLookupCounter : IEqualityComparer<string>
+    {
+        public int Lookups { get; set; }
+        public bool Equals(string? a,string? b)=>StringComparer.Ordinal.Equals(a,b);
+        public int GetHashCode(string key)
+        {
+            Lookups++;
+            return StringComparer.Ordinal.GetHashCode(key);
+        }
+    }
+
+    private static Task CombatReceiptChecks()
+    {
+        static LocalRewardReceipt Maintenance(LocalGmMaintenanceKind kind)
+        {
+            var cmd=new LocalGmMaintenanceCommand("test",1,kind,Guid.NewGuid(),"synthetic");
+            return new(LocalGmMaintenanceRules.ReceiptKey(cmd.OperationId),
+                JsonSerializer.Serialize(new LocalGmMaintenanceAuditInput("test","1",cmd)),"ok");
+        }
+
+        var keys=new ReceiptLookupCounter();
+        var oldGm=Maintenance(LocalGmMaintenanceKind.FillStorageCapacity);
+        var oldStage=new LocalRewardReceipt(LocalMidsummer2021Rules.Stage2023ReceiptPrefix+"old","a","old");
+        var history=Enumerable.Range(1,5000).ToImmutableDictionary(i=>"old:"+i,
+            i=>new LocalRewardReceipt("old:"+i,"input","result",1),keys)
+            .Add(oldGm.Key,oldGm).Add(oldStage.Key,oldStage);
+        var before=new LocalAssetsSnapshot(Guid.NewGuid(),1,1,1,[]){Receipts=history};
+        var killed=LocalReceiptChanges.Add(before,new("dungeon-death:1","input","ok"));
+        var ordinary=LocalReceiptChanges.Add(killed,new(LocalMidsummer2021Rules.Event2024ReceiptPrefix+"1","a","b"));
+        var replay=LocalReceiptChanges.Add(LocalReceiptChanges.Add(ordinary,oldStage),oldGm);
+        Check.Equal(2,LocalReceiptChanges.NewReceipts(before,replay).Length);
+        Check.Throws<ArgumentException>(()=>LocalReceiptChanges.Add(ordinary,oldGm with {Result="rewritten"}));
+        keys.Lookups=0;
+        foreach(var row in new[]{before,killed,ordinary,replay})
+        {
+            Check.True(LocalAssetsRules.NewGmMaintenanceKind(before,row) is null);
+            Check.True(!LocalMidsummer2021Rules.HasNewStage2023Receipt(before,row));
+        }
+        Check.Equal(0,keys.Lookups);
+
+        var stage=LocalReceiptChanges.Add(ordinary,new(LocalMidsummer2021Rules.Stage2023ReceiptPrefix+"1","a","b"));
+        var mixed=LocalReceiptChanges.Add(stage,Maintenance(LocalGmMaintenanceKind.FillTalismanRunes));
+        var saved=LocalReceiptChanges.MapNewReceipts(before,mixed,r=>r with {Revision=2}) with {Revision=2};
+        var untracked=mixed with {ReceiptDelta=null};
+        Check.True(!LocalReceiptChanges.TryGet(before,untracked,out _));
+        foreach(var row in new[]{mixed,saved,untracked})
+        {
+            Check.True(LocalAssetsRules.NewGmMaintenanceKind(before,row)==LocalGmMaintenanceKind.FillTalismanRunes);
+            Check.True(LocalMidsummer2021Rules.HasNewStage2023Receipt(before,row));
+        }
+        var stale=mixed with {Receipts=mixed.Receipts.Remove("old:12")};
+        Check.Throws<InvalidDataException>(()=>LocalAssetsRules.NewGmMaintenanceKind(before,stale));
+        Check.Throws<InvalidDataException>(()=>LocalMidsummer2021Rules.HasNewStage2023Receipt(before,stale));
+        return Task.CompletedTask;
+    }
+
     private static async Task PickupReceiptPartitions()
     {
         var id=Guid.NewGuid();var second=Guid.NewGuid();

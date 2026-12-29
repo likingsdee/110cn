@@ -32,9 +32,10 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         public ImmutableArray<ushort> ActiveAny { get; init; }=[];
         public bool DeathValleyEpisode { get; init; }
         public byte? ForceLevelMin { get; init; }
+        public bool SaintLandStoryQualified { get; init; }
         public static readonly Permission Empty = new(0, [], [], [], false);
         public bool Unconditional => !Blocked && All.IsEmpty && Any.IsEmpty && Except.IsEmpty && Started.IsEmpty && ActiveAny.IsEmpty;
-        public string Signature => $"{Level}:{Blocked}:{ForceLevelMin}:{string.Join(',', All)}:{string.Join(',', Any)}:{string.Join(',', Except)}:{string.Join(',', Started)}:{string.Join(',', ActiveAny)}:{DeathValleyEpisode}";
+        public string Signature => $"{Level}:{Blocked}:{ForceLevelMin}:{string.Join(',', All)}:{string.Join(',', Any)}:{string.Join(',', Except)}:{string.Join(',', Started)}:{string.Join(',', ActiveAny)}:{DeathValleyEpisode}:{SaintLandStoryQualified}";
         public bool Allows(byte level, LocalCharacter? character, bool relaxedQuestGates = false)
         {
             if (Blocked) return false;
@@ -63,6 +64,7 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         ImmutableArray<TownNpcPlacements.Placement> Npcs, bool AirshipRoomMenu, bool DockMenu)
     {
         public ImmutableArray<RoomDoor> RoomDoors { get; init; }=[];
+        public ImmutableArray<RoomDoor> DungeonGateDoors { get; init; }=[];
         public ImmutableArray<RoomDoor> WalkRegions { get; init; }=[];
         public ImmutableArray<RoomDoor> StreetGates { get; init; }=[];
         public bool HasWalkGeometry { get; init; }
@@ -78,7 +80,7 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         ImmutableArray<TownProtocolNote> ProtocolNotes, ImmutableArray<InactiveActivityNpcNote> InactiveActivityNpcs,
         ImmutableArray<SeriaWarpCatalog.Warp> Warps, ImmutableArray<SeriaWarpCatalog.Warp> SpecialDungeonGuideWarps,
         ImmutableArray<NpcWarp> NpcWarps, TransportMenus Menus, ImmutableArray<NpcMove> NpcMoves,
-        TownCommerceVisibility? NpcVisibility);
+        TownCommerceVisibility? NpcVisibility, DumplingHouse? DumplingHouse);
     private sealed class Gaps
     {
         private readonly HashSet<(ushort, ushort, string, string)> _seen = [];
@@ -203,12 +205,19 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
             string xui = resources.ReadText(SeriaWarpCatalog.ResourcePath, scriptBudget);
             AddProbe(SeriaWarpCatalog.ResourcePath);
             var npcs=new Dictionary<uint,string>();
-            if(definitions.Any(d=>d.Town==82))
+            bool hasEpisode=definitions.Any(d=>d.Town==82);
+            bool hasDumplingHouse=isClient110 && definitions.Any(d=>d.Town==127);
+            if(hasEpisode || hasDumplingHouse)
             {
                 var npcIndex=resources.ReadIndex("npc",listBudget);AddProbe(npcIndex.SourcePath);
-                foreach(uint npc in new uint[]{352,100000338})
-                    if(npcIndex.Entries.TryGetValue(npc,out string? path))
-                    {npcs[npc]=resources.ReadText(path,scriptBudget);AddProbe(path);}
+                if(hasEpisode)
+                    foreach(uint npc in new uint[]{352,100000338})
+                        if(npcIndex.Entries.TryGetValue(npc,out string? path))
+                        {npcs[npc]=resources.ReadText(path,scriptBudget);AddProbe(path);}
+                if(hasDumplingHouse)
+                    foreach(uint npc in new uint[]{500000035,500000036})
+                        if(npcIndex.Entries.TryGetValue(npc,out string? path) && TryReadProviderText(path) is {} text)
+                        {npcs[npc]=text;AddProbe(path);}
             }
             string? ReadMenu(string path)
             {
@@ -409,11 +418,12 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         var npcWarps=ReadNpcWarps(readable,maps,npcDefinitions,gaps);
         var menus=ReadTransportMenus(dock,board,gaps,isClient110);
         var (npcMoves,npcVisibility,inactiveNpcs)=ReadNpcMoves(readable,maps,npcDefinitions,resources,probes,gaps);
+        var dumplingHouse=isClient110 ? ReadDumplingHouse(readable,maps,npcDefinitions,readMap) : null;
         return new(readable, maps.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase), phases.ToImmutableDictionary(),
             roomStreets, room.Gate, towns.Count, declared.Count, declaredRoutes, probes.ToImmutableArray(), gaps.Freeze(),
             metadataNotes.ToImmutableArray(), gaps.FreezeProtocolNotes(), inactiveNpcs, warps,
             isClient110 ? ReadSpecialDungeonGuideWarps(dungeonGuide, textBudget) : [],
-            npcWarps,menus,npcMoves,npcVisibility);
+            npcWarps,menus,npcMoves,npcVisibility,dumplingHouse);
     }
 
     private static ImmutableArray<PhaseRule> ReadPhases(string text, AreaKey key, string path, Gaps gaps)
@@ -462,6 +472,12 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         byte? forceLevelMin = null;
         bool blocked = !PolicyBoundary(text, route, isClient110);
         if (blocked) issue("Qualification has an incomplete or unexpected token boundary and stays closed");
+        // Keep the compound account-level clause closed everywhere else. This
+        // exact road is interpreted only by the two verified 110CN map routes.
+        bool saintLand = route && !blocked && fields.Count == 3
+            && fields.TryGetValue("level acc level condition", out var levels) && levels.SequenceEqual(new[]{"101","101"})
+            && fields.TryGetValue("quest condition", out var opens) && opens.SequenceEqual(new[]{"12411"})
+            && fields.TryGetValue("close quest condition", out var closes) && closes.SequenceEqual(new[]{"12422"});
         var all = new List<ushort>(); var any = new List<ushort>(); var except = new List<ushort>();
         var started = new List<ushort>(); var activeAny = new List<ushort>();
         foreach (var (tag, values) in fields)
@@ -522,7 +538,8 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
             Started = started.ToImmutableArray(),
             ActiveAny = activeAny.Distinct().Order().ToImmutableArray(),
             DeathValleyEpisode = isClient110&&deathValleyEpisode&&!blocked,
-            ForceLevelMin = forceLevelMin
+            ForceLevelMin = forceLevelMin,
+            SaintLandStoryQualified = saintLand
         };
     }
 
@@ -532,6 +549,7 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         var issues = new List<string>();
         var routes = new Dictionary<AreaKey, Permission>();
         var roomDoors = new List<RoomDoor>();
+        var dungeonGateDoors = new List<RoomDoor>();
         var roadGeometry = new List<(int[] Row,Permission Permission)>();
         bool ordinaryOutdoorDoor = false, marriageRoomDoor = false;
         var conflicts = new HashSet<AreaKey>();
@@ -571,7 +589,12 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
             foreach(var (row,permission) in MapGeometryRows(body,6,"Ordinary road",issues.Add))
             {
                 if (row[4] == -1 && row[5] == -1)
-                { issues.Add("Dungeon selector destination -1/-1 requires its own owner and does not authorize town36"); continue; }
+                {
+                    if (row[2] > 0 && row[3] > 0)
+                        dungeonGateDoors.Add(new(row[0], row[1], row[2], row[3], permission, dungeonGateDoors.Count));
+                    issues.Add("Dungeon selector destination -1/-1 requires its own owner and does not authorize town36");
+                    continue;
+                }
                 if (row[4] == -2 && row[5] == -2)
                 { issues.Add("Reserved destination -2/-2 has no confirmed town36 target and stays closed"); continue; }
                 if (row[2] < 0 || row[3] < 0)
@@ -627,13 +650,16 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         // Other town maps keep their existing road/metadata contract. Only a
         // street with a room entrance needs retained collision/arrival geometry.
         bool roomStreet=!room&&roomDoors.Count!=0;
-        ImmutableArray<RoomDoor> walkRegions=roomStreet?ReadWalkRegions(text,issues.Add):[];
+        ImmutableArray<RoomDoor> walkRegions=roomStreet
+            ?ReadWalkRegions(text,issues.Add)
+            :dungeonGateDoors.Count!=0?ReadWalkRegions(text,_=>{}):[];
         ImmutableArray<RoomDoor> streetGates=roomStreet?roadGeometry.Select((row,index)=>new RoomDoor(
             row.Row[0],row.Row[1],row.Row[2],row.Row[3],row.Permission,index)).ToImmutableArray():[];
         return new(routes.ToImmutableDictionary(), issues.Distinct().ToImmutableArray(),
             metadataTags.ToImmutableArray(), declared, TownNpcPlacements.Read(text, isClient110), HasAirshipRoomMenu(text),HasDockMenu(text))
         {
-            RoomDoors=roomDoors.ToImmutableArray(),StreetGates=streetGates,WalkRegions=walkRegions,
+            RoomDoors=roomDoors.ToImmutableArray(),DungeonGateDoors=dungeonGateDoors.ToImmutableArray(),
+            StreetGates=streetGates,WalkRegions=walkRegions,
             HasWalkGeometry=roomStreet&&BareTagCount(text,"virtual movable area")>0,
             HasOrdinaryOutdoorDoor = ordinaryOutdoorDoor, HasMarriageRoomDoor=marriageRoomDoor,
             UsesImportedRoomExit = isClient110 && room && BareTagCount(text, "import script") > 0
@@ -680,6 +706,8 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
     public bool AllowsTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint to) => ResolveTransition(character, from, to) is not null;
     public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested) =>
         Transition(Current(), from, requested, character.Level, character, RelaxedClient110QuestGates);
+    public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested, LocalSceneTransition? previous) =>
+        Transition(Current(), from, requested, character.Level, character, RelaxedClient110QuestGates, previous);
     public bool AllowsSeriaWarp(LocalCharacter character, LocalTownPoint from, LocalTownPoint to, byte kind)
     {
         var snapshot = Current();
@@ -690,7 +718,8 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
             && Position(snapshot, new(to.Town, to.Area), character.Level, to.X, to.Y, character, RelaxedClient110QuestGates)
             && (SeriaWarpCatalog.Allows(snapshot.Warps, character, from, to, kind, RelaxedClient110QuestGates)
                 || (to.Direction == 5 || to.Town == 136 && to.Area == 0)
-                    && SeriaWarpCatalog.Allows(snapshot.SpecialDungeonGuideWarps, character, from, to, kind, RelaxedClient110QuestGates));
+                    // A guide card's explicit open condition is independent of town-area compatibility gates.
+                    && SeriaWarpCatalog.Allows(snapshot.SpecialDungeonGuideWarps, character, from, to, kind));
     }
     public bool AllowsClient110SeonWarpGate(LocalCharacter character, LocalTownPoint from, LocalTownPoint to)
     {
@@ -757,7 +786,8 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         return ids.Order().ToImmutableArray();
     }
     private static bool IsReturnDistrict(AreaKey key) => key != Home && key != TeachingRoomReturn && key != MarriageRoom;
-    public bool RecordsRoomReturnFrom(ushort town, ushort area) => IsReturnDistrict(new(town, area));
+    public bool RecordsRoomReturnFrom(ushort town, ushort area) => IsReturnDistrict(new(town, area))
+        && !(town==127 && area==0 && Current().DumplingHouse is not null);
     private static bool Position(Snapshot snapshot, AreaKey key, byte level, ushort x, ushort y, LocalCharacter? character, bool relaxedQuestGates = false) =>
         x <= short.MaxValue && y <= short.MaxValue && snapshot.Areas.TryGetValue(key, out var area)
         && (area.Permission.Allows(level, character, relaxedQuestGates)
@@ -777,7 +807,8 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         && !area.Permission.Except.IsEmpty
         && (area.Permission with { Except = [] }).Allows(level, character, relaxedQuestGates)
         && EffectiveMaps(snapshot, area, character).All(path => snapshot.Maps.ContainsKey(path));
-    private static LocalTownPoint? Transition(Snapshot snapshot, LocalTownPoint from, LocalTownPoint to, byte level, LocalCharacter? character, bool relaxedQuestGates = false)
+    private static LocalTownPoint? Transition(Snapshot snapshot, LocalTownPoint from, LocalTownPoint to, byte level, LocalCharacter? character,
+        bool relaxedQuestGates = false, LocalSceneTransition? previous = null)
     {
         var source = new AreaKey(from.Town, from.Area); var target = new AreaKey(to.Town, to.Area);
         bool sourceOk = Position(snapshot, source, level, from.X, from.Y, character, relaxedQuestGates)
@@ -793,6 +824,18 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
             return Position(snapshot, Home, level, homeTarget.X, homeTarget.Y, character, relaxedQuestGates) ? homeTarget : null;
         }
         if (!Position(snapshot, target, level, to.X, to.Y, character, relaxedQuestGates)) return null;
+        if (relaxedQuestGates && BastetReturn(snapshot,source,from,to,character,previous)) return to;
+        if (relaxedQuestGates && SaintLandStoryRoad(snapshot,source,target,level,character)) return to;
+        if (snapshot.DumplingHouse is {} venue && source == new AreaKey(127, 0) && target == Home && to.Direction == 5)
+        {
+            // back_bt can restore the inn arrival XY rather than the position saved at NPC interaction.
+            if (character is not null && character.Town == from.Town && character.Area == from.Area
+                && venue.HomeFloor.Any(r => r.Contains(to.X, to.Y) && r.Allows(level, character))) return to;
+            if (to == snapshot.RoomPoint || previous is { RoomReturn: false, TransitionKind: 0, TargetNpcId: 500000036,
+                NativeNpc: false, From: { Town: 38, Area: 1 }, To: { Town: 127, Area: 0 } }
+                && previous.CharacterId == character?.Id && previous.From.X == to.X && previous.From.Y == to.Y)
+                return to;
+        }
         if (source == target)
         {
             // 110CN 多阶段城镇（如 166/1、182/1、140/2、139/0）切阶段或退图后会发同区 C36 刷新坐标。
@@ -811,6 +854,22 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         bool wahrheitReturn = relaxedQuestGates && target == new AreaKey(139, 0) && level >= 110;
         return road || wahrheitReturn || AirshipRoomReturn(snapshot, source, to, character, relaxedQuestGates) || MenuTransport(snapshot,source,to,character,relaxedQuestGates) ? to : null;
     }
+    private static bool SaintLandStoryRoad(Snapshot snapshot, AreaKey source, AreaKey target, byte level, LocalCharacter? character)
+    {
+        if (source.Town != 80 || source.Area is not (0 or 3) || target != new AreaKey(97,0)
+            || level < 98 || character is null || character.Town != source.Town || character.Area != source.Area
+            || character.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)12411) == 0
+            || character.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)12422) != 0
+               && !character.Gameplay.Quests.Active.ContainsKey(12412)
+            || !snapshot.Areas.TryGetValue(source,out var area)) return false;
+        string expected = source.Area == 0
+            ? "map/Cataclysm/Town/Destroyed_ChestTown/Destroyed_ChestTown_Main.map"
+            : "map/Cataclysm/Town/Destroyed_ChestTown/BlackPurgatory_WaitRoom.map";
+        return area.Phases.Prepend(area.Path).Contains(expected,StringComparer.OrdinalIgnoreCase)
+            && snapshot.Maps.TryGetValue(expected,out var map)
+            && map.Routes.TryGetValue(target,out var rule) && rule.SaintLandStoryQualified;
+    }
+
     private static bool Road(Snapshot snapshot, AreaKey source, AreaKey target, byte level, LocalCharacter? character, bool relaxedQuestGates = false)
     {
         if (!snapshot.Areas.TryGetValue(source, out var area) || !snapshot.Areas.ContainsKey(target)) return false;
@@ -818,7 +877,10 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
         if (EffectiveMaps(snapshot, area, character).All(path => snapshot.Maps.TryGetValue(path, out var map)
             && map.Routes.TryGetValue(target, out var permission) && permission.Allows(level, character, relaxedQuestGates)))
             return true;
-        if (relaxedQuestGates && !area.Phases.IsEmpty)
+        // Relaxing quest gates cannot establish which event map is active. In towns
+        // with event phases the selected quest map or the common exits above are final.
+        if (relaxedQuestGates && !area.Phases.IsEmpty
+            && (PhaseExempt(source) || snapshot.Phases[source.Town].All(rule => rule.Kind == "completed quest")))
         {
             return area.Phases.Prepend(area.Path).Any(path => snapshot.Maps.TryGetValue(path, out var map)
                 && map.Routes.TryGetValue(target, out var permission) && permission.Allows(level, character, relaxedQuestGates));
@@ -891,6 +953,78 @@ internal sealed partial class TownRouteCatalog : ILocalTownRoutes
     {
         if(!Current().Areas.TryGetValue(new(town,area),out var value))return null;
         return value.DungeonGate is >=0 ? value.DungeonGate : null;
+    }
+
+    public LocalTownPoint? DungeonGateReturnPoint(LocalCharacter character)
+    {
+        var snapshot = Current();
+        var key = new AreaKey(character.Town, character.Area);
+        if (!snapshot.Areas.TryGetValue(key, out var area) || area.DungeonGate is not >= 0)
+            return null;
+
+        Map? map = null;
+        foreach (string path in EffectiveMaps(snapshot, area, character, includeEventVariants: false))
+        {
+            if (snapshot.Maps.TryGetValue(path, out var candidate) && !candidate.DungeonGateDoors.IsEmpty)
+            {
+                map = candidate;
+                break;
+            }
+        }
+        if (map is null)
+            return null;
+
+        (ushort X, ushort Y, bool ContainsY, long DistSq)? best = null;
+        void ConsiderRect(int x0, int y0, int x1, int y1)
+        {
+            int cx0 = Math.Max(0, x0);
+            int cx1 = Math.Min(short.MaxValue + 1, x1);
+            int cy0 = Math.Max(0, y0);
+            int cy1 = Math.Min(short.MaxValue + 1, y1);
+            if (cx1 <= cx0 || cy1 <= cy0)
+                return;
+
+            ushort rx = (ushort)((cx0 + cx1 - 1) / 2);
+            ushort ry = (ushort)Math.Clamp(character.Y, cy0, cy1 - 1);
+            bool containsY = character.Y >= cy0 && character.Y < cy1;
+            long dx = rx - character.X;
+            long dy = ry - character.Y;
+            long distSq = dx * dx + dy * dy;
+            if (best is null
+                || (containsY && !best.Value.ContainsY)
+                || (containsY == best.Value.ContainsY && distSq < best.Value.DistSq))
+            {
+                best = (rx, ry, containsY, distSq);
+            }
+        }
+
+        foreach (var door in map.DungeonGateDoors)
+        {
+            if (!door.Allows(character.Level, character, RelaxedClient110QuestGates))
+                continue;
+            int dx0 = door.X, dy0 = door.Y, dx1 = door.X + door.Width, dy1 = door.Y + door.Height;
+            bool intersected = false;
+            foreach (var walk in map.WalkRegions)
+            {
+                if (!walk.Allows(character.Level, character, RelaxedClient110QuestGates))
+                    continue;
+                int ix0 = Math.Max(dx0, walk.X);
+                int iy0 = Math.Max(dy0, walk.Y);
+                int ix1 = Math.Min(dx1, walk.X + walk.Width);
+                int iy1 = Math.Min(dy1, walk.Y + walk.Height);
+                if (ix1 > ix0 && iy1 > iy0)
+                {
+                    intersected = true;
+                    ConsiderRect(ix0, iy0, ix1, iy1);
+                }
+            }
+            if (!intersected)
+                ConsiderRect(dx0, dy0, dx1, dy1);
+        }
+
+        return best is { } picked
+            ? new LocalTownPoint(character.Town, character.Area, picked.X, picked.Y, character.Direction)
+            : null;
     }
 
     private static Dictionary<string, List<string>> Fields(string text)

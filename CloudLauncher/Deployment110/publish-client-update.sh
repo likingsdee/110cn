@@ -29,7 +29,8 @@ def allowed(rel):
     low = rel.lower()
     ext = os.path.splitext(low)[1]
     return (
-        low in ('script.pvf', 'dnf.exe', 'sk.dat', 'dstr.dat')
+        low in ('script.pvf', 'dnf.exe', 'sk.dat', 'dstr.dat', 'audio.xml',
+                'soundpacks/sounds_char_wizard.npk', 'soundpacks/sounds_char_wizard_effect.npk')
         or ('/' not in low and ext == '.dll')
         or (low.startswith('imagepacks2/') and ext == '.npk')
     )

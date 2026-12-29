@@ -75,8 +75,11 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
         => ResolveTransition(character, from, to) is not null;
 
     public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested)
+        => ResolveTransition(character, from, requested, null);
+
+    public LocalTownPoint? ResolveTransition(LocalCharacter character, LocalTownPoint from, LocalTownPoint requested, LocalSceneTransition? previous)
     {
-        if (ordinary.ResolveTransition(character, from, requested) is { } normal)
+        if (ordinary.ResolveTransition(character, from, requested, previous) is { } normal)
             return normal;
         if (!enabled || character.Level < MinimumLevel)
             return null;
@@ -127,6 +130,9 @@ public sealed class Client110NightmareTownRoutes(ILocalTownRoutes ordinary, bool
         => enabled && IsNightmareArea(town, area)
             ? NightmareGate
             : ordinary.DungeonGate(town, area);
+
+    public LocalTownPoint? DungeonGateReturnPoint(LocalCharacter character)
+        => ordinary.DungeonGateReturnPoint(character);
 
     public bool AllowsNpcTransition(LocalTownPoint from, LocalTownPoint to, byte level, uint npc)
     {

@@ -8,9 +8,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>DNF110.CloudLauncher</RootNamespace>
     <AssemblyName>DNF110CloudLauncher</AssemblyName>
-    <ApplicationIcon>../UI/Assets/launcher.ico</ApplicationIcon>
+    <ApplicationIcon>../Shared/Assets/launcher.ico</ApplicationIcon>
     <CETCompat>false</CETCompat>
-    <Version>1.2.6</Version>
+    <Version>1.2.11</Version>
     <Product>DNF110 云服登录器</Product>
     <Description>DNF110 原生直连云服登录器</Description>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;artifacts/**</DefaultItemExcludes>
@@ -26,14 +26,14 @@
   <ItemGroup>
     <Compile Include="../../Server/src/Serve100.Host/DanjinContracts.cs" Link="DanjinContracts.cs" />
     <Compile Include="../Updates/LauncherUpdateManifest.cs" Link="Updates/LauncherUpdateManifest.cs" />
-    <Compile Include="../UI/LauncherSelfUpdater.cs" Link="Shared/LauncherSelfUpdater.cs" />
-    <Compile Include="../UI/LauncherUpdateHandoff.cs" Link="Shared/LauncherUpdateHandoff.cs" />
+    <Compile Include="../Shared/LauncherSelfUpdater.cs" Link="Shared/LauncherSelfUpdater.cs" />
+    <Compile Include="../Shared/LauncherUpdateHandoff.cs" Link="Shared/LauncherUpdateHandoff.cs" />
     <Compile Include="../Updates/UpdateManifest.cs" Link="Updates/UpdateManifest.cs" />
     <Compile Include="../Updates/DeltaPatch.cs" Link="Updates/DeltaPatch.cs" />
-    <Compile Include="../UI/RememberedCredentialStore.cs" Link="Shared/RememberedCredentialStore.cs" />
-    <Compile Include="../UI/UpdateTransaction.cs" Link="Shared/UpdateTransaction.cs" />
-    <Compile Include="../UI/ClientUpdater.cs" Link="Shared/ClientUpdater.cs" />
-    <Resource Include="../UI/Assets/launcher.ico" Link="Assets/launcher.ico" />
+    <Compile Include="../Shared/RememberedCredentialStore.cs" Link="Shared/RememberedCredentialStore.cs" />
+    <Compile Include="../Shared/UpdateTransaction.cs" Link="Shared/UpdateTransaction.cs" />
+    <Compile Include="../Shared/ClientUpdater.cs" Link="Shared/ClientUpdater.cs" />
+    <Resource Include="../Shared/Assets/launcher.ico" Link="Assets/launcher.ico" />
     <Resource Include="$(Launcher110AssetsDirectory)/winbg.png" Link="Assets/Native/winbg.png" />
     <Resource Include="$(Launcher110AssetsDirectory)/gamerole.png" Link="Assets/Native/gamerole.png" />
     <Resource Include="$(Launcher110AssetsDirectory)/aside-bg.png" Link="Assets/Native/aside-bg.png" />

@@ -14,7 +14,7 @@ public sealed record Client110Levelup368Config(
     short MinLevel = 1,
     short MaxLevel = 110);
 
-public readonly record struct Client110BufferJobGrow(byte Job, byte GrowType);
+public readonly record struct Client110BladeJobGrow(byte Job, byte GrowType);
 
 public sealed record Client110SongOfBladeMissionConfig(
     int Index,
@@ -23,7 +23,7 @@ public sealed record Client110SongOfBladeMissionConfig(
     ImmutableArray<int> RequireConditions,
     int GoalCount,
     Client110GrowthRewardGrant NormalReward,
-    Client110GrowthRewardGrant BufferReward,
+    Client110GrowthRewardGrant BladeReward,
     string Title);
 
 public sealed record Client110SongOfBlade851Config(
@@ -31,7 +31,7 @@ public sealed record Client110SongOfBlade851Config(
     short MinSelectLevel,
     short MaxSelectLevel,
     short RewardLevel,
-    ImmutableHashSet<Client110BufferJobGrow> BufferJobs,
+    ImmutableHashSet<Client110BladeJobGrow> BladeJobs,
     ImmutableArray<Client110SongOfBladeMissionConfig> Missions);
 
 public sealed record Client110Roadmap619NodeConfig(
@@ -40,7 +40,7 @@ public sealed record Client110Roadmap619NodeConfig(
     uint Price,
     ImmutableArray<int> PrevIndices,
     Client110GrowthRewardGrant Reward,
-    bool BufferDoubleReward);
+    bool BladeDoubleReward);
 
 public sealed record Client110Roadmap619Config(
     uint PayItemId,
@@ -77,8 +77,8 @@ public sealed record Client110Levelup368State(
 public sealed record Client110SongOfBladeCharacterRecord(
     byte SlotIndex,
     uint CharacterId,
-    bool IsBuffer,
-    string CharacterName);
+    string CharacterName,
+    bool? IsBlade = null);
 
 public sealed record Client110SongOfBladeCharacterProgress(
     long DailyPeriod = 0,
@@ -323,16 +323,34 @@ public static class Client110GrowthSupportRules
         100003157u, 100003158u, 100003159u, 100003160u, 100003161u, 100003162u, 100003163u, 100003164u, 100003165u
     ];
 
-    public static bool IsBufferCharacter(LocalCharacter character, Client110SongOfBlade851Config? config)
+    // 851 的 PVF 沿用了 buffer 标签，这一版实际配置的是利剑专属职业。高四位是觉醒阶段。
+    private static bool CanDesignateBlade(LocalCharacter character, Client110SongOfBlade851Config config)
+        => config.BladeJobs.Contains(new(character.Job, (byte)(character.Gameplay.Progression.GrowType & 0x0F)));
+
+    // 旧 JSON 的 IsBuffer 是按奶职推断的，未保存玩家选择。只为没有新标记的记录补位，
+    // 按原指定顺序把首个符合条件的角色放入专属栏，不重置任务、领取记录或 368 绑定。
+    private static Client110GrowthSupportState ResolveLegacyBladeSlots(
+        Client110GrowthSupportState state, LocalAccountSnapshot account, Client110SongOfBlade851Config? config)
     {
-        byte growType = character.Gameplay.Progression.GrowType;
-        if (config is not null && !config.BufferJobs.IsEmpty)
-            return config.BufferJobs.Contains(new Client110BufferJobGrow(character.Job, growType));
-        // 兜底：奶爸(Job=4,Grow=1)、奶妈(Job=13,Grow=1)、奶萝(Job=3,Grow=5)、缪斯(Job=16,Grow=1)
-        return (character.Job == 4 && growType == 1)
-            || (character.Job == 13 && growType == 1)
-            || (character.Job == 3 && growType == 5)
-            || (character.Job == 16 && growType == 1);
+        var song = state.SongOfBlade851;
+        if (config is null || config.BladeJobs.IsEmpty || !song.Characters.Any(c => c.IsBlade is null))
+            return state;
+
+        bool taken = song.Characters.Any(c => c.IsBlade == true);
+        var rows = song.Characters.ToBuilder();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.IsBlade.HasValue)
+                continue;
+            var character = account.Characters.FirstOrDefault(c => c.Id == row.CharacterId);
+            if (character is null)
+                continue;
+            bool blade = !taken && CanDesignateBlade(character, config);
+            rows[i] = row with { IsBlade = blade, CharacterName = character.Name };
+            taken |= blade;
+        }
+        return state with { SongOfBlade851 = song with { Characters = rows.ToImmutable() } };
     }
 
     public static Client110GrowthSupportState NormalizeForCharacter(
@@ -384,6 +402,10 @@ public static class Client110GrowthSupportRules
             }
         }
 
+        // 换日后用已清空的每日进度作比较基准，保留同一周内的累计数。
+        if (cp.DailyPeriod != today || cp.WeeklyPeriod != thisWeek)
+            cp = cp with { MissionProgress = map.ToImmutable(), ClaimedMissions = claimed.ToImmutable() };
+
         if (addOnlineSeconds > 0)
             weeklySec = Math.Min(86400 * 7, weeklySec + addOnlineSeconds);
 
@@ -414,7 +436,7 @@ public static class Client110GrowthSupportRules
         }
 
         // 刷新组合任务（clear mission）：计算其依赖的前置任务中已完成的个数
-        RefreshCompositeMissions(songCfg, map, claimed);
+        RefreshCompositeMissions(songCfg, map, claimed, cp);
 
         var nextCp = new Client110SongOfBladeCharacterProgress(
             today,
@@ -446,25 +468,10 @@ public static class Client110GrowthSupportRules
     {
         if (preferDisplayIndex)
         {
-            if (selected is null)
-            {
-                if (rawArg >= 0 && rawArg < account.Characters.Length)
-                    return account.Characters[rawArg];
-                if (rawArg > 0 && account.Characters.FirstOrDefault(c => c.Id == (uint)rawArg) is { } byId)
-                    return byId;
+            // 851 的 C681 和 C5 联动均使用列表下标，即使下标刚好也是另一个角色的 ID。
+            if ((uint)rawArg >= (uint)account.Characters.Length)
                 throw new InvalidDataException($"目标角色下标 {rawArg} 不存在");
-            }
-
-            if (rawArg > 0)
-            {
-                var byId = account.Characters.FirstOrDefault(c => c.Id == (uint)rawArg)
-                    ?? (selected.Id == (uint)rawArg ? selected : null);
-                if (byId is not null)
-                    return byId;
-            }
-            if (rawArg >= 0 && rawArg < account.Characters.Length)
-                return account.Characters[rawArg];
-            return selected;
+            return account.Characters[rawArg];
         }
 
         if (selected is null)
@@ -502,7 +509,8 @@ public static class Client110GrowthSupportRules
         if (character is null && !SupportsAccountLevelExecution(request.Operation))
             throw new InvalidDataException("Selected character is absent");
         var previous = (saved ?? Client110GrowthSupportState.Empty).Normalize();
-        var current = NormalizeForCharacter(previous, character, catalog, now, request.CurrentFame, request.AddOnlineSeconds);
+        var withSlots = ResolveLegacyBladeSlots(previous, account, catalog.SongOfBlade851);
+        var current = NormalizeForCharacter(withSlots, character, catalog, now, request.CurrentFame, request.AddOnlineSeconds);
         long nowSec = now.ToUnixTimeSeconds();
         long nextSeq = checked(current.OperationSequence + 1);
 
@@ -630,16 +638,24 @@ public static class Client110GrowthSupportRules
                     throw new InvalidDataException($"角色等级需在 Lv.{cfg.MinSelectLevel}~{cfg.MaxSelectLevel} 之间");
 
                 var updatedState = current;
+                if (request.Arg1 is not (0 or 1))
+                    throw new InvalidDataException("无效的成长支援角色类型");
+                bool isBlade = request.Arg1 == 1;
                 var existing = current.SongOfBlade851.FindCharacter(target.Id);
+                if (existing is not null && existing.IsBlade != isBlade)
+                    throw new InvalidDataException("该角色已指定到另一活动栏位");
                 bool changed = false;
                 if (existing is null)
                 {
                     if (current.SongOfBlade851.Characters.Length >= cfg.MaxCharacters)
                         throw new InvalidDataException($"成长支援角色最多指定 {cfg.MaxCharacters} 名");
 
-                    bool isBuffer = IsBufferCharacter(target, cfg);
+                    if (isBlade && !CanDesignateBlade(target, cfg))
+                        throw new InvalidDataException("该职业无法指定为利剑出鞘角色");
+                    if (current.SongOfBlade851.Characters.Any(c => c.IsBlade == isBlade))
+                        throw new InvalidDataException(isBlade ? "已指定利剑出鞘角色" : "已指定一般活动角色");
                     byte slotIdx = (byte)current.SongOfBlade851.Characters.Length;
-                    var added = new Client110SongOfBladeCharacterRecord(slotIdx, target.Id, isBuffer, target.Name);
+                    var added = new Client110SongOfBladeCharacterRecord(slotIdx, target.Id, target.Name, isBlade);
                     updatedState = updatedState with
                     {
                         SongOfBlade851 = updatedState.SongOfBlade851 with
@@ -700,13 +716,13 @@ public static class Client110GrowthSupportRules
                 if (progress < mission.GoalCount)
                     throw new InvalidDataException($"成长任务 {missionIndex} 尚未达成 ({progress}/{mission.GoalCount})");
 
-                var grant = designated.IsBuffer ? mission.BufferReward : mission.NormalReward;
+                var grant = designated.IsBlade == true ? mission.BladeReward : mission.NormalReward;
                 rewards.Add((grant, SongMailTitle, SongMailBody, $"growth851:c{activeChar.Id}:m{missionIndex}:{nextSeq}", false));
 
                 var map = cp.MissionProgress!.ToBuilder();
                 var claimed = cp.ClaimedMissions.ToBuilder();
                 claimed.Add(missionIndex);
-                RefreshCompositeMissions(cfg, map, claimed);
+                RefreshCompositeMissions(cfg, map, claimed, cp);
 
                 var nextCp = cp with { MissionProgress = map.ToImmutable(), ClaimedMissions = claimed.ToImmutable() };
                 string charKey = activeChar.Id.ToString(CultureInfo.InvariantCulture);
@@ -750,7 +766,7 @@ public static class Client110GrowthSupportRules
 
                 if (changed)
                 {
-                    RefreshCompositeMissions(cfg, map, claimed);
+                    RefreshCompositeMissions(cfg, map, claimed, cp);
                     string charKey = activeChar.Id.ToString(CultureInfo.InvariantCulture);
                     nextState = current with
                     {
@@ -794,7 +810,7 @@ public static class Client110GrowthSupportRules
 
                 if (changed)
                 {
-                    RefreshCompositeMissions(cfg, map, claimed);
+                    RefreshCompositeMissions(cfg, map, claimed, cp);
                     string charKey = activeChar.Id.ToString(CultureInfo.InvariantCulture);
                     nextState = current with
                     {
@@ -833,9 +849,8 @@ public static class Client110GrowthSupportRules
                 }
 
                 var activeChar = character!;
-                bool isBuffer = current.SongOfBlade851.FindCharacter(activeChar.Id)?.IsBuffer
-                    ?? IsBufferCharacter(activeChar, catalog.SongOfBlade851);
-                uint grantCount = node.BufferDoubleReward && isBuffer ? checked(node.Reward.Count * 2) : node.Reward.Count;
+                bool isBlade = current.SongOfBlade851.FindCharacter(activeChar.Id)?.IsBlade == true;
+                uint grantCount = node.BladeDoubleReward && isBlade ? checked(node.Reward.Count * 2) : node.Reward.Count;
                 rewards.Add((new Client110GrowthRewardGrant(node.Reward.TemplateId, grantCount),
                     RoadmapMailTitle, RoadmapMailBody, $"growth619:node{nodeIndex}:{nextSeq}", false));
 
@@ -1033,67 +1048,45 @@ public static class Client110GrowthSupportRules
     private static void RefreshCompositeMissions(
         Client110SongOfBlade851Config cfg,
         ImmutableDictionary<string, int>.Builder map,
-        ImmutableArray<int>.Builder claimed)
+        ImmutableArray<int>.Builder claimed,
+        Client110SongOfBladeCharacterProgress before)
     {
-        // 两轮扫描以支持 每日完成 -> 每周累计每日完成 的二级依赖
-        for (int pass = 0; pass < 2; pass++)
+        // 每日汇总(18) -> 跨日累计(19) -> 每周汇总(23)。即使配置逆序，三轮也能传递到末级。
+        for (int pass = 0; pass < 3; pass++)
         {
+            bool changed = false;
             foreach (var m in cfg.Missions)
             {
-                if (!m.MissionType.Equals("clear mission", StringComparison.OrdinalIgnoreCase)
+                if (m.Category is not (3 or 4)
+                    || !m.MissionType.Equals("clear mission", StringComparison.OrdinalIgnoreCase)
                     || m.RequireConditions.IsDefaultOrEmpty)
                     continue;
-                string key = m.Index.ToString(CultureInfo.InvariantCulture);
-                int cur = map.TryGetValue(key, out int existing) ? existing : 0;
 
-                if (m.Category == 4)
+                int done = 0, previousDone = 0;
+                bool countsDailies = m.Category == 3;
+                foreach (int index in m.RequireConditions)
                 {
-                    // 每日总任务：计算当日子任务中达成数
-                    int done = 0;
-                    foreach (int subIdx in m.RequireConditions)
-                    {
-                        var sub = cfg.Missions.FirstOrDefault(x => x.Index == subIdx);
-                        if (sub is null) continue;
-                        int subProg = map.TryGetValue(subIdx.ToString(CultureInfo.InvariantCulture), out int sp) ? sp : 0;
-                        if (subProg >= sub.GoalCount || claimed.Contains(subIdx))
-                            done++;
-                    }
-                    int val = Math.Min(m.GoalCount, done);
-                    if (val > cur) map[key] = val;
+                    var sub = cfg.Missions.FirstOrDefault(x => x.Index == index);
+                    if (sub is null) continue;
+                    countsDailies &= sub.Category == 4;
+                    if (claimed.Contains(index)
+                        || (map.TryGetValue(index.ToString(CultureInfo.InvariantCulture), out int progress)
+                            && progress >= sub.GoalCount))
+                        done++;
+                    if (before.IsClaimed(index) || before.GetProgress(index) >= sub.GoalCount)
+                        previousDone++;
                 }
-                else if (m.Category == 3)
-                {
-                    // 每周汇总任务：idx=19（累计完成成长支援每日任务次数）按当日已领每日任务增量累加，idx=23（完成所有每周任务）按 19..22 达成数计数
-                    bool isAllWeekly = m.RequireConditions.All(subIdx =>
-                        cfg.Missions.FirstOrDefault(x => x.Index == subIdx)?.Category == 3);
-                    if (isAllWeekly)
-                    {
-                        int done = 0;
-                        foreach (int subIdx in m.RequireConditions)
-                        {
-                            var sub = cfg.Missions.FirstOrDefault(x => x.Index == subIdx);
-                            if (sub is null) continue;
-                            int subProg = map.TryGetValue(subIdx.ToString(CultureInfo.InvariantCulture), out int sp) ? sp : 0;
-                            if (subProg >= sub.GoalCount || claimed.Contains(subIdx))
-                                done++;
-                        }
-                        int val = Math.Min(m.GoalCount, done);
-                        if (val > cur) map[key] = val;
-                    }
-                    else
-                    {
-                        // 依赖每日任务（如 idx=19 依赖 15,16,17,18）：只要今天有每日任务达成或已领，至少确保进度不低于当日完成数
-                        int todayDone = 0;
-                        foreach (int subIdx in m.RequireConditions)
-                        {
-                            if (claimed.Contains(subIdx))
-                                todayDone++;
-                        }
-                        if (todayDone > cur)
-                            map[key] = Math.Min(m.GoalCount, todayDone);
-                    }
-                }
+
+                // 同一次操作的多轮计算共用更新前快照。只累加今天新完成的项目，领取和重登不重复计数。
+                if (countsDailies)
+                    done += Math.Max(0, Math.Min(m.GoalCount, before.GetProgress(m.Index)) - previousDone);
+                string key = m.Index.ToString(CultureInfo.InvariantCulture);
+                int value = Math.Min(m.GoalCount, done);
+                if (value <= (map.TryGetValue(key, out int current) ? current : 0)) continue;
+                map[key] = value;
+                changed = true;
             }
+            if (!changed) break;
         }
     }
 

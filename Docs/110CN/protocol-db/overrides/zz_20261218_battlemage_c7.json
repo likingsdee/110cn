@@ -1,0 +1,35 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x2a084c0",
+      "name": "mage_dance_of_apostle_phase_tick",
+      "class_or_module": "女法师 / 使徒之舞",
+      "summary_cn": "使徒之舞的阶段分派。调用 0x4858c20 读角色 +0xfe1c，按无符号 0 至 12 索引 0x2a09744 的 RVA 表。大于 12 跳往 0x2a096e4。阶段数不等于命中次数。",
+      "key_offsets": "0x2a08521 e8fa06e501 0x2a08526 83f80c 0x2a08529 0f87b5110000 0x2a0852f 4898 0x2a08531 488d15c87a5ffd 0x2a08538 8b8c824497a002 0x2a0853f 4803ca 0x2a08542 ffe1。目标 RVA 依次为 0x2a08544 0x2a087f3 0x2a08944 0x2a08a95 0x2a08c6f 0x2a08dc0 0x2a08f11 0x2a09062 0x2a091c3 0x2a09313 0x2a09463 0x2a0958d 0x2a096b3",
+      "related_opcodes": [],
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a09af0",
+      "name": "mage_dance_of_apostle_motion_update",
+      "class_or_module": "女法师 / 使徒之舞",
+      "summary_cn": "非空参数序列首项存入 ESI，经 0x48a88c0 写入角色 +0xfe1c。两个参数读取与回调后以 ESI 在 0x2a0a424 查动作分支。表共 13 项。下一次阶段判断另读角色字段，不依赖本次 ESI。",
+      "key_offsets": "0x2a09b2b 488b4b08 0x2a09b3d 0f84da080000 0x2a09b49 486331 0x2a09b66 8bd6 0x2a09b6c e84fede901 0x2a09bb6 83fe0c 0x2a09bb9 0f87a8030000 0x2a09bc6 8b8cb224a4a002 0x2a09bd0 ffe1。目标 RVA 依次为 0x2a09bd2 0x2a09c70 0x2a09d9b 0x2a09e51 0x2a09f22 0x2a09faf 0x2a0a03d 0x2a0a047 0x2a0a0d5 0x2a0a222 0x2a0a25e 0x2a0a2e2 0x2a0a323",
+      "related_opcodes": [],
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_dance_phase_on_precencia",
+      "domain": "skill",
+      "title": "使徒之舞中段与太古化身事件共用动作阶段",
+      "sequence_summary": "动作状态 103 登记技能 304。起手按形态选择初始参数，更新入口写阶段，阶段分派再次读取。原生 397 事件 0x1685baf 也通过 0x48a88c0 写 +0xfe1c。C6 零事件对状态 103 仍写 0，可使下一次分派进入阶段 0。C7 仅在原有三个状态外增加 103 的零事件保护。回放每个阶段并重复交付零事件，C6 均选 0，C7 保持原索引。",
+      "pitfalls": "397 事件参数 2 的退出判断与零事件不同。0x1685b6a 和原 0x1685b7b 的 LEA 均指向 0xb499688。0x40134e0 的 12 字节是 48895118c7412000000000c3，仅存来源和清游标，保留 RCX。C7 复用该指针须核验函数及调用点，不能假设任意调用均保留 RCX。阶段表包含不同形态的分支，不能据此推断一次施放必经 13 段或应强制切换形态动作。",
+      "related_opcodes": [],
+      "related_rvas": ["0x2a084c0","0x2a09af0","0x1685b30","0x40134e0","0x4858c20","0x48a88c0","0x4f92db0"],
+      "verified_source": "110CN 47.0.16.0，SHA256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7 x64、pefile 2024.8.26、Unicorn 2.1.4。Plugins/BattleMage110/test_precencia_seven.py 对照 E8D8EE12 和 9AC4A648 的局部指令。未运行完整游戏、渲染、网络或命中结算。"
+    }
+  ]
+}

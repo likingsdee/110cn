@@ -27,7 +27,7 @@ public sealed class PvfResourceProvider : IResourceProvider
     private readonly string? _stringPoolCachePath;
     private readonly string? _indexCachePath;
     private readonly PvfTextDiskCache? _textDiskCache;
-    private readonly PvfPreparationCache? _preparationCache;
+    private PvfPreparationCache? _preparationCache;
     private readonly ResourceCacheSettings _settings;
     private readonly ResourceBudgetPolicy _budgetPolicy;
     private readonly ResourceLoadObserver? _observer;
@@ -106,16 +106,30 @@ public sealed class PvfResourceProvider : IResourceProvider
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> _rawSha256Cache=new(StringComparer.OrdinalIgnoreCase);
     internal T Cached<T>(string category,string key,Func<T> factory,bool replaceCategory=false) where T:class
     {
-        if(_preparationCache is null)return factory();
+        if(_preparedIdentity is null)return factory();
         using var read=Acquire();SourceCurrent(read.Archive);
-        T value=_preparationCache.Cached(category,key,factory,replaceCategory);
+        var cache=Volatile.Read(ref _preparationCache);
+        T value=cache is null?factory():cache.Cached(category,key,factory,replaceCategory);
         SourceCurrent(read.Archive);return value;
     }
     public void FlushPreparationCache(bool pruneUnusedCategories = false)
     {
-        if(_preparationCache is null)return;
-        using var read=Acquire();SourceCurrent(read.Archive);_preparationCache.Flush(pruneUnusedCategories);SourceCurrent(read.Archive);
+        var cache=Volatile.Read(ref _preparationCache);
+        if(cache is null)return;
+        using var read=Acquire();SourceCurrent(read.Archive);cache.Flush(pruneUnusedCategories);SourceCurrent(read.Archive);
     }
+    // Only call after the last startup flush. The typed catalogs and the bounded
+    // live LRUs remain valid. Late misses read the same source under a provider lease.
+    internal (long TextBytes, long PreparedBytes) ReleaseStartupCaches()
+    {
+        // Cached() may already be in a factory. Detach, don't dispose the managed
+        // dictionary beneath an active reader. No file handles survive a cache operation.
+        var cache=Interlocked.Exchange(ref _preparationCache,null);
+        long prepared=cache?.Info.Bytes??0;
+        long text=_textDiskCache?.ReleaseSnapshot()??0;
+        return (text,prepared);
+    }
+
     public string PreparationCacheSkipped=>_preparationCache?.Skipped??"";
     public (int Entries,long Bytes,long Hits,long Misses) PreparationCacheInfo=>_preparationCache?.Info??default;
     public (int Entries,long Bytes) PreparationCachePruned=>_preparationCache?.Pruned??default;
@@ -294,21 +308,21 @@ public sealed class PvfResourceProvider : IResourceProvider
     public ResourceProbe Probe(string resourcePath)=>Cached("probe-v2",resourcePath,()=>ProbeCore(resourcePath));
     internal string ReadRawSha256Cached(string resourcePath)
         =>_rawSha256Cache.GetOrAdd(resourcePath,ReadRawSha256);
-    internal string? PreviousSoloWeaponHash(string path)
+    internal (string? Original,string? FirstSolo) PreviousSoloWeaponHashes(string path)
     {
         using var read=Acquire();
         var archive=read.Archive;
         int index=Entry(archive,path,_budgetPolicy.MaxListBytes);
-        if(archive.Items[index].DataType!=1)return null;
-        var hash=PreviousSoloWeaponHash(Raw(archive,index),archive.ResolveString);
+        if(archive.Items[index].DataType!=1)return default;
+        var hash=PreviousSoloWeaponHashes(Raw(archive,index),archive.ResolveString);
         SourceCurrent(archive);
         return hash;
     }
-    internal static string? PreviousSoloWeaponHash(ReadOnlySpan<byte> raw,Func<int,string> resolve)
+    internal static (string? Original,string? FirstSolo) PreviousSoloWeaponHashes(ReadOnlySpan<byte> raw,Func<int,string> resolve)
     {
         // 2026.12.18-live.1 的 solo_mist.py 只在首个 buff option 之前（原来没有则在末尾）
         // 插入一个块。只认发布包中五种完整块的 SHA-256，保留旧词条和其余所有字节。
-        if(raw.Length%5!=0)return null;
+        if(raw.Length%5!=0)return default;
         int start=-1;
         for(int i=0;i<raw.Length;i+=5)
         {
@@ -316,25 +330,57 @@ public sealed class PvfResourceProvider : IResourceProvider
             var tag=resolve(BinaryPrimitives.ReadInt32LittleEndian(raw.Slice(i+1,4)));
             if(tag=="[buff option]")
             {
-                if(start!=-1)return null;
+                if(start!=-1)return default;
                 start=i;
             }
             if(start<0 || tag!="[/buff option]")continue;
             int end=i+5;
             if(end!=raw.Length && (raw[end]!=3 ||
-                resolve(BinaryPrimitives.ReadInt32LittleEndian(raw.Slice(end+1,4)))!="[buff option]"))return null;
-            if(Convert.ToHexString(SHA256.HashData(raw[start..end])) is not (
+                resolve(BinaryPrimitives.ReadInt32LittleEndian(raw.Slice(end+1,4)))!="[buff option]"))return default;
+            var block=raw[start..end];
+            byte[]? firstSolo=RestoreFirstSoloBlock(block);
+            if(Convert.ToHexString(SHA256.HashData(firstSolo is null ? block : firstSolo)) is not (
                 "8D3AE5B63CE1C763B147E2212A34309FEACFD8AF6D3ED7A664D36328E10F210A" or // 女魔法师
                 "402B928BCFE6CAB00BCC22D12319C5AA13808AEDA0BE258CD183D534B58DD9E7" or // 弓箭手
                 "859EAAA7D2ABD71FFB003CA1B2607C6D839E61A986E49CAAA1E09CFC02FBB92B" or // 男圣职者
                 "CE60E116C537DC3E9084E05C548933C3D17930FB43187CBFD3E14EA86E1D013E" or // 女圣职者
-                "E59FAC00D437CEC8BB35C22D9F9652358A942DE0F7B9FF6B947F1BFC63565816"))return null; // 圣职者通用
+                "E59FAC00D437CEC8BB35C22D9F9652358A942DE0F7B9FF6B947F1BFC63565816"))return default; // 圣职者通用
             using var previous=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             previous.AppendData(raw[..start]);
             previous.AppendData(raw[end..]);
-            return Convert.ToHexString(previous.GetHashAndReset());
+            string original=Convert.ToHexString(previous.GetHashAndReset());
+            if(firstSolo is null)return (original,null);
+            previous.AppendData(raw[..start]);
+            previous.AppendData(firstSolo);
+            previous.AppendData(raw[end..]);
+            return (original,Convert.ToHexString(previous.GetHashAndReset()));
         }
-        return null;
+        return default;
+    }
+    // solo_range.py 每个职业只删除 [not my appendage] 44037 并将施加编号换成 44991。
+    // 检查每个被覆盖的字节，再由上面的完整首版块摘要校验其余字节，不接受任意增益块。
+    private static byte[]? RestoreFirstSoloBlock(ReadOnlySpan<byte> block)
+    {
+        const int token=5, roleBytes=91*token;
+        int roles=block.Length switch { 2*token+roleBytes=>1, 2*token+2*roleBytes=>2, _=>0 };
+        if(roles==0)return null;
+        ReadOnlySpan<byte> guard=[3,0xc8,0x0e,1,0, 0,5,0xac,0,0];
+        var restored=new byte[block.Length+roles*guard.Length];
+        int cursor=0;
+        for(int i=0;i<roles;i++)
+        {
+            int insert=47*token+i*roleBytes, id=56*token+i*roleBytes;
+            if(block[id]!=0 || BinaryPrimitives.ReadInt32LittleEndian(block[(id+1)..])!=44991)return null;
+            var output=restored.AsSpan(i*guard.Length);
+            block[cursor..insert].CopyTo(output[cursor..]);
+            guard.CopyTo(output[insert..]);
+            output=output[guard.Length..];
+            block[insert..id].CopyTo(output[insert..]);
+            guard[token..].CopyTo(output[id..]);
+            cursor=id+token;
+        }
+        block[cursor..].CopyTo(restored.AsSpan(cursor+roles*guard.Length));
+        return restored;
     }
     internal ImmutableDictionary<uint,string> PreviousTicketStackHashes(string resourcePath)
     {
@@ -696,7 +742,7 @@ public sealed class PvfResourceProvider : IResourceProvider
                     if(id<0 && category.Equals("monster",StringComparison.OrdinalIgnoreCase))id=unchecked((uint)id);
                     string entry=archive.ResolveString(BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(at+6)));
                     if(entry.Length==0)throw new InvalidDataException("Native PVF list contains an empty path");
-                    entries.TryAdd(id,IndexPath(category,fullPaths,entry));
+                    entries.TryAdd(id,IndexPath(archive,category,fullPaths,entry));
                     at+=5;
                 }
             }
@@ -706,12 +752,20 @@ public sealed class PvfResourceProvider : IResourceProvider
                 {
                     long id=long.Parse(row.Groups[1].Value,CultureInfo.InvariantCulture);
                     if(id<0 && category.Equals("monster",StringComparison.OrdinalIgnoreCase))id=unchecked((uint)id);
-                    entries.TryAdd(id,IndexPath(category,fullPaths,row.Groups[2].Value));
+                    entries.TryAdd(id,IndexPath(archive,category,fullPaths,row.Groups[2].Value));
                 }
             }
             if(entries.Count==0)throw new InvalidDataException("PVF list has no index entries: "+sourcePath);
             SourceCurrent(archive);
             return new(sourcePath,entries.ToFrozenDictionary());
+    }
+    private static string IndexPath(PvfArchive archive,string category,bool fullPaths,string path)
+    {
+        string entry=path.Replace('\\','/');
+        if(entry.StartsWith(category+"/",StringComparison.OrdinalIgnoreCase))return entry;
+        if(!fullPaths)return category+"/"+entry;
+        string prefixed=category+"/"+entry;
+        return archive.Find(entry)<0 && archive.Find(prefixed)>=0?prefixed:entry;
     }
     private static string IndexPath(string category,bool fullPaths,string path)
     {

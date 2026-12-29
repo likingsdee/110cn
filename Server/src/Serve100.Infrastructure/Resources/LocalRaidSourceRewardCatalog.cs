@@ -98,7 +98,7 @@ public sealed partial class LocalRaidSourceRewardCatalog:ILocalRaidSourceRewardC
                     .Select(group=>new LocalRaidRewardVerifiedPool(SourceRewardV1+":"+group.Key,LocalRaidRewardAudience.EveryEligibleMember,
                         group.Select(row=>row.Ordinal).ToImmutableArray())).ToImmutableArray();
                 bindings.Add((type,phase.WireIndex),new(phase.WireIndex,program.Source.RuleEntrySha256,evidence,
-                    type is 2 or 3 or 7?LocalRaidRewardCountScope.Cumulative:LocalRaidRewardCountScope.CurrentPhase,pools,excluded.ToImmutable()));
+                    LocalRaidRewardRules.SourceCountScope(type),pools,excluded.ToImmutable()));
             }
         }
         return new(resources,raids,stages,gifts,resets.ToImmutable(),bindings.ToImmutable(),unlimitedChallenges,guaranteedGoldCards,materialMultiplier);
@@ -168,6 +168,22 @@ public sealed partial class LocalRaidSourceRewardCatalog:ILocalRaidSourceRewardC
         {
             foreach(var mode in PrepareGuide(pair.Key,pair.Value))modes.Add(mode.Key,mode.Value);
             foreach(var mode in PrepareHard(pair.Key,pair.Value))modes.Add(mode.Key,mode.Value);
+        }
+        if(_resources.BudgetPolicy.IsClient110)
+        {
+            var items=new LocalPvfItemTemplates(_resources);
+            var materials=new Client110RaidMaterials(items.Get, _resources.ReadCommerceIndex("stackable").Entries.ContainsKey(Client110RaidMaterials.Selector));
+            LocalRaidRewardSource Updated(LocalRaidRewardSource source)
+                =>source with {Materials=materials,Identity=Hash(source.Identity+"|"+materials.Version)};
+            foreach(byte type in new byte[]{6,7})
+            {
+                if(result.TryGetValue(type,out var normal))result[type]=Updated(normal);
+                if(materials.FusionRewards&&modes.TryGetValue((type,LocalRaidMode.Guide),out var guide))
+                    modes[(type,LocalRaidMode.Guide)]=guide with
+                        {Materials=materials,Identity=Hash(guide.Identity+"|"+Client110RaidMaterials.GuideVersion)};
+            }
+            if(modes.TryGetValue((6,LocalRaidMode.Hard),out var hard))
+                modes[(6,LocalRaidMode.Hard)]=Updated(hard);
         }
         var currency=ReadSharedCurrencyPolicy();
         _sharedCurrencyPolicy=currency;_modeDefinitions=modes.ToImmutable();_definitions=result.ToImmutable();return _definitions.Count;

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using Serve100.Game;
+using Serve100.Infrastructure.Resources;
 using Serve100.Protocol;
 
 namespace Serve100.Tests;
@@ -14,6 +15,11 @@ internal static class LocalAuctionItemTests
         yield return("Equipment details preserve opened sockets and ordinary or platinum emblems",EquipmentEmblemDetailTests.Detail);
         yield return("Auction134 displays the old single platinum socket without a phantom second socket",EquipmentEmblemDetailTests.AuctionLegacyPlatinum);
         yield return("Auction accepts sealed equipment only while its actual seal is intact",()=>Run(SealedPermission));
+        yield return("110CN auction wear-limited weapon preserves the seller's escrow and binds only the buyer's copy",()=>Run(WearLimitedWeapon));
+        yield return("110CN one-trade material splits keep the original remainder on direct sale and auction",()=>Run(OneTradeMaterial));
+        if(Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is {Length:>0} pvf
+            &&Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is {Length:>0} profile)
+            yield return("110CN auction wear-limited gear and one-trade dungeon tickets follow the actual PVF",()=>Run(()=>WearLimitedResources(pvf,profile)));
         yield return("Auction finite trade opt-in starts only on new grants and advances on transfer",()=>Run(FiniteTrade));
         yield return("Auction finite timed items preserve deadline and spend counts only on purchase",()=>Run(FiniteTimedLifecycle));
         yield return("Auction native packed attribute preserves proven high bits instead of hiding reseal state",()=>Run(PackedAttribute));
@@ -110,14 +116,119 @@ internal static class LocalAuctionItemTests
     private sealed class Policy:ILocalAuctionPolicy
     {
         public LocalMailAttachmentRule Rule=LocalMailAttachmentRule.Sealed;
+        public bool AllowClient110ExtendedMail {get;init;}
+        public bool OneTradeMaterial {get;init;}
         public LocalAuctionItemPermission? Permission;
         public LocalItemTemplate? Prepared;
         public LocalItemTemplate? TradeTemplate(uint id)=>Prepared?.TemplateId==id?Prepared:null;
         public long GoldAmount(uint id)=>0;
         public long GoldCarryLimit(byte level)=>int.MaxValue;
         public long ItemWeight(uint id)=>1;
-        public LocalPlayerMailAttachmentPolicy? Attachment(uint id)=>new(id,new string('A',64),Rule);
+        public LocalPlayerMailAttachmentPolicy? Attachment(uint id)=>new(id,new string('A',64),Rule)
+            {TradeOnlyAuction=Permission?.TradeOnlyAuction==true,OneTradeMaterial=OneTradeMaterial};
         public LocalAuctionItemPermission? AuctionAttachment(uint id)=>Permission??new(id,new string('A',64),Rule);
+    }
+    private static void WearLimitedWeapon()
+    {
+        const string text="[equipment type]\n`[weapon]` 23\n[trade limit]\n1 `[account equipped not trade]`\n[trade only auction]\n";
+        var template=new LocalItemTemplate(101001019,LocalItemKind.Weapon,9,64,12,1,45,100,1,new string('A',64));
+        LocalAuctionItemPermission Parse(string script,LocalItemTemplate? prepared)
+            =>LocalAuctionItemCatalog.ParsePermission(template.TemplateId,script,template.ResourceHash,prepared);
+        var permission=Parse(text,template);
+        var policy=new Policy{Permission=permission,Rule=permission.Rule,AllowClient110ExtendedMail=true};
+        Check.Throws<InvalidDataException>(()=>Parse(text,null));
+        Check.Throws<InvalidDataException>(()=>Parse(text,template with {ResourceHash=new string('B',64)}));
+        foreach(var bad in new[]{text.Replace("1 `","2 `"),text.Replace("[trade only auction]",""),
+            text+"[attach type]\n`[account]`\n",text+"[trade limit max]\n1\n",text+"[trade only auction]\n"})
+            Check.Throws<InvalidDataException>(()=>Parse(bad,template));
+        WearLimitedLifecycle(template,policy);
+    }
+    private static void WearLimitedResources(string pvf,string profile)
+    {
+        using var resources=new PvfResourceProvider(pvf,profile,budgetPolicy:ResourceBudgetPolicy.Client110);
+        var templates=new LocalPvfItemTemplates(resources);
+        var catalog=new LocalAuctionCatalog(resources,new LocalPlayerMailPolicy(resources,templates));
+        uint[] limited=[101040730,101001019,100150950,100313226];
+        catalog.Prepare([..limited,100313340,10326955,10326956]);
+        foreach(uint id in limited)WearLimitedLifecycle(templates.Get(id)!,catalog);
+        Check.Equal(LocalMailAttachmentRule.Unsupported,catalog.AuctionAttachment(100313340)!.Rule);
+        foreach(uint id in new uint[]{10326955,10326956})MaterialLifecycle(templates.Get(id)!,catalog);
+    }
+    private static void OneTradeMaterial()
+    {
+        var template=LocalPlayerTradeTests.Stack with {TemplateId=10326955};
+        var verified=template with {PvfGiftItem=true,AccountAfterFirstTrade=true,TradePolicy=new(1,true,template.ResourceHash)};
+        var policy=new Policy{Rule=LocalMailAttachmentRule.TradeLimit,AllowClient110ExtendedMail=true,OneTradeMaterial=true,
+            Permission=new(template.TemplateId,template.ResourceHash,LocalMailAttachmentRule.Free,TradeLimit:1,AccountAfterTrade:true),Prepared=verified};
+        MaterialLifecycle(template,policy);
+        policy.Prepared=null;
+        var row=LocalPlayerTradeTests.Item(1) with {Template=template};
+        Check.Throws<InvalidDataException>(()=>LocalAuctionRules.RequireTradable(row,policy,100));
+        Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(row,1,policy,100));
+    }
+    private static void MaterialLifecycle(LocalItemTemplate template,ILocalAuctionPolicy policy)
+    {
+        const long now=1770000000;
+        uint id=template.TemplateId;
+        var row=LocalPlayerTradeTests.Item(3) with {Template=template};
+        Check.True(policy.Attachment(id) is {OneTradeMaterial:true,TradeOnlyAuction:false});
+        var seller=LocalPlayerTradeTests.Participant(1,"cloud:1",25000,row);
+        var buyer=LocalPlayerTradeTests.Participant(2,"cloud:2",10000);
+        var direct=LocalPlayerTradeRules.Plan(seller,buyer,new(Guid.NewGuid(),[new(3,row,1)],[],0,0,now),policy);
+        direct.Proof.Validate(direct,policy);
+        Check.True(LocalItemRules.Same(row with {Count=2},direct.SenderNext.Assets!.Items.Single()));
+        var list=LocalAuctionRules.List(seller.Account,seller.Assets!,new(0,0,row.Slot,id,2,100),policy,now);
+        var listing=list.Character.Gameplay.Auction.Listings.Single();
+        Check.True(LocalItemRules.Same(row with {Count=1},list.Assets.Items.Single()));
+        Check.True(listing.Item!.Attributes.TradeState is null);
+        var listed=list.Character with {Gameplay=list.Character.Gameplay.MaterializePendingAssets(Guid.NewGuid)};
+        seller=new(seller.Account with {Selected=listed,Characters=[listed]},list.Assets);
+        var sale=LocalAuctionRules.Purchase(buyer,seller,1,listing.Id,1,100,id,0,policy,now);
+        sale.Proof.Validate(sale,policy);
+        Check.True(sale.RecipientNext.Character.Gameplay.Auction.Listings.Single().Item!.Attributes.TradeState is null);
+        var received=sale.SenderNext.Character.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset;
+        foreach(var copy in new[]{received,direct.RecipientNext.Assets!.Items.Single()})
+        {
+            Check.Equal(new LocalItemTradeState(1,1,true,template.ResourceHash),copy.Attributes.TradeState);
+            var item=copy with {InstanceId=Guid.NewGuid()};
+            Check.Throws<InvalidDataException>(()=>LocalAuctionRules.RequireTradable(item,policy,now));
+            Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(item,1,policy,now));
+        }
+    }
+    private static void WearLimitedLifecycle(LocalItemTemplate template,ILocalAuctionPolicy policy)
+    {
+        uint id=template.TemplateId;
+        Check.True(policy.AuctionAttachment(id) is {TradeOnlyAuction:true,TradeLimit:1,AccountAfterTrade:true,WearLimitedEquipment:not null});
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var grant=LocalGiftBoxRules.Grant(template,1,DateTimeOffset.FromUnixTimeSeconds(now),12345);
+        var row=new LocalItemAsset(Guid.NewGuid(),template,1,0,9,grant.Attributes,grant.Raw119,[]);
+        Check.Throws<InvalidDataException>(()=>LocalPlayerTradeRules.RequireOffer(row,1,policy,now));
+        var worn=new LocalItemTradeState(1,1,true,template.ResourceHash){BoundByWear=true};
+        foreach(var invalid in new[]{row with {Attributes=row.Attributes with {Locked=true}},
+            row with {Attributes=row.Attributes with {TradeState=worn}},
+            row with {Attributes=row.Attributes with {Binding=1},Raw119=row.Raw119.SetItem(13,1)},
+            row with {Raw119=row.Raw119.SetItem(89,1)},row with {Template=template with {MinimumLevel=99}}})
+            Check.Throws<InvalidDataException>(()=>LocalAuctionRules.RequireTradable(invalid,policy,now));
+        var seller=LocalPlayerTradeTests.Participant(1,"seller",25000);
+        var buyer=LocalPlayerTradeTests.Participant(2,"buyer",10000);
+        var before=LocalItemRules.WithItems(seller.Assets!,[row]);
+        var list=LocalAuctionRules.List(seller.Account,before,new(0,0,row.Slot,id,1,100),policy,now);
+        LocalAuctionRules.ValidatePlan(seller.Account,before,list,policy,now);
+        var listing=list.Character.Gameplay.Auction.Listings.Single();
+        Check.True(LocalItemRules.Same(row,listing.Item!));
+        var cancelled=LocalAuctionRules.CloseCharacter(list.Character,listing.Id,false,policy,now);
+        Check.True(LocalItemRules.Same(row,cancelled.Gameplay.Mailbox.Mails.Single().Attachments.Single().Asset));
+        seller=new(seller.Account with {Selected=list.Character,Characters=[list.Character]},list.Assets);
+        var sale=LocalAuctionRules.Purchase(buyer,seller,1,listing.Id,1,100,id,0,policy,now);
+        sale.Proof.Validate(sale,policy);
+        var bought=sale.SenderNext.Character;
+        var attachment=bought.Gameplay.Mailbox.Mails.Single().Attachments.Single();
+        var claim=LocalMailboxRules.ClaimIntoInventory(buyer.Account with {Selected=bought,Characters=[bought]},sale.SenderNext.Assets!,[attachment.ClaimId]);
+        var item=LocalItemRules.All(claim.Assets).Single();
+        Check.Equal(row.InstanceId,item.InstanceId);
+        Check.True(LocalItemRules.Bytes(row.Raw119,item.Raw119));
+        Check.Equal(new LocalItemTradeState(1,1,true,template.ResourceHash),item.Attributes.TradeState);
+        Check.Throws<InvalidDataException>(()=>LocalAuctionRules.RequireTradable(item,policy,now));
     }
     private static void SealedPermission()
     {

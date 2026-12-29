@@ -267,11 +267,13 @@ internal sealed class FoundationService(TcpServer server,IStateStore store,IReso
                             exile.Modes.Length,purgatory.Modes.Length,blackExileRewards.Prepare(rewardDefinitions));
                         WorldPhase("BlackExile");
                     }
-                    fateLayouts=fate is null?0:RunLegacyCatalog(isClient110,log,"Fate",()=>fate.Prepare(),0);
-                    fateExchangeCount=fateExchange is null?0:RunLegacyCatalog(isClient110,log,"FateExchange",()=>fateExchange.Prepare(fate?.Definition),0);
-                    fateRewardBoxCount=fateRewardBoxes is null?0:RunLegacyCatalog(isClient110,log,"FateRewardBoxes",()=>fateRewardBoxes.Prepare(fateExchange?.Definition),0);
-                    WorldPhase("Fate");
                 }
+                // 命运的抉择Ⅱ(4171) 资源在 110CN 官方 PVF 中已存在（补齐索引后可解析），
+                // 110CN 也必须准备命运目录，否则活动打开时服务端没有 Definition。
+                fateLayouts=fate is null?0:RunLegacyCatalog(isClient110,log,"Fate",()=>fate.Prepare(),0);
+                fateExchangeCount=fateExchange is null?0:RunLegacyCatalog(isClient110,log,"FateExchange",()=>fateExchange.Prepare(fate?.Definition),0);
+                fateRewardBoxCount=fateRewardBoxes is null?0:RunLegacyCatalog(isClient110,log,"FateRewardBoxes",()=>fateRewardBoxes.Prepare(fateExchange?.Definition),0);
+                WorldPhase("Fate");
                 dungeonExperience?.Prepare();
                 WorldPhase("DungeonExperience");
                 bool oculusEquipmentReady=false;
@@ -763,6 +765,11 @@ internal sealed class FoundationService(TcpServer server,IStateStore store,IReso
                     {
                         log.LogWarning(bgError,"PostListenWarmupFailed");
                     }
+                    finally
+                    {
+                        // Never pin a failed warmup's scratch data for the lifetime of the service.
+                        if (isClient110 && resources is PvfResourceProvider pvf) ReleaseStartupCaches(pvf);
+                    }
                 };
             }
             var battlePassSchedule=commerce.BattlePass?.Schedule;
@@ -833,6 +840,7 @@ internal sealed class FoundationService(TcpServer server,IStateStore store,IReso
             var pruned=preparedResources.PreparationCachePruned;
             log.LogInformation("PvfPreparationCache Entries={Entries} Bytes={Bytes} Hits={Hits} Misses={Misses} PrunedEntries={PrunedEntries} PrunedBytes={PrunedBytes} Skipped={Skipped}",
                 cache.Entries,cache.Bytes,cache.Hits,cache.Misses,pruned.Entries,pruned.Bytes,preparedResources.PreparationCacheSkipped);
+            if (isClient110) ReleaseStartupCaches(preparedResources);
         }
         Phase("CacheFlush");
         await RequireStorageOwnershipAsync(cancellationToken);
@@ -847,10 +855,30 @@ internal sealed class FoundationService(TcpServer server,IStateStore store,IReso
             _postListenWarmup=Task.Run(postListenWarmupWork);
         log.LogInformation("FoundationReady LocalEntry={LocalEntry} OtherGameplay=PENDING ClientUI=NOT_OBSERVED",localStore!=null);
     }
+    private void ReleaseStartupCaches(PvfResourceProvider provider)
+    {
+        var released = provider.ReleaseStartupCaches();
+        log.LogInformation("PvfStartupCachesReleased TextSnapshotBytes={TextBytes} PreparedBudgetBytes={PreparedBytes}",
+            released.TextBytes, released.PreparedBytes);
+    }
+
     private async Task WatchAsync()
     {
         using var timer=new PeriodicTimer(TimeSpan.FromMilliseconds(100));
-        try { while(await timer.WaitForNextTickAsync(_watchStop.Token)) if(File.Exists(stopFile)) {lifetime.StopApplication();return;} }
+        var window = new ServiceWatchWindow(Environment.TickCount64, GC.GetTotalPauseDuration().Ticks / TimeSpan.TicksPerMillisecond,
+            server.PartyTcpDroppedWrites, server.PartyUdpSendErrors);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_watchStop.Token))
+            {
+                if (File.Exists(stopFile)) { lifetime.StopApplication(); return; }
+                var sample = window.Sample(Environment.TickCount64, GC.GetTotalPauseDuration().Ticks / TimeSpan.TicksPerMillisecond,
+                    server.PartyTcpDroppedWrites, server.PartyUdpSendErrors);
+                if (sample is { } s)
+                    log.LogWarning("ServiceWatchDelay WindowMs={WindowMs} LongGaps={LongGaps} MaxGapMs={MaxGapMs} SinceGapMs={SinceGapMs} GcPauseMs={GcPauseMs} PartyTcpDroppedWrites={TcpDrops} PartyUdpSendErrors={UdpErrors}",
+                        s.WindowMs, s.LongGaps, s.MaxGapMs, s.SinceGapMs, s.GcPauseMs, s.TcpDrops, s.UdpErrors);
+            }
+        }
         catch(OperationCanceledException) when(_watchStop.IsCancellationRequested) { }
     }
 

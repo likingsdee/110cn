@@ -1,0 +1,209 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f9e140",
+      "name": "mage_handstrike_motion_setup",
+      "class_or_module": "女法师 / 落花掌",
+      "summary_cn": "技能 14 的一条地面位移路径。先取本机判定、朝向和横向按键，反向键走静止分支。前进分支读取静态数值，设置速度、制动及限时开关，再按朝向提交 X 方向，Y 为 4。",
+      "key_offsets": "0x4f9e41f ff90c01e0000，0x4f9e547 ff9058050000，0x4f9e557 ff90d0020000，0x4f9e55f e8dcfb64ff，0x4f9e56e 41ff90f01d0000，0x4f9e59a ff90d8150000，0x4f9e5aa e8d11aa8ff，0x4f9e5e1 e89a1aa8ff，0x4f9e5e6 c644243800c64424300189442428c644242000448bcf448bc733d2498bceff93d8150000，0x4f9e624 ff9300160000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x47216f0",
+      "name": "actor_get_z_from_controller",
+      "class_or_module": "角色 / 位置",
+      "summary_cn": "读角色 +0x148 的控制器，EDX 传入轴 2 并尾调用 0x496cb70。对应 0x4721600 和 0x47216c0 的轴 0、1。",
+      "key_offsets": "0x47216f0 488b8948010000ba02000000e96fb42400",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x47dbb10",
+      "name": "character_apply_signed_axis_motion",
+      "class_or_module": "角色 / 运动控制",
+      "summary_cn": "虚表 +0x15f8 按索引从 +0x4200 或 +0x4208 选速度，+0x4210 取加速度。方向 0、2 取负，1、3 取正，4 为零。另有 +0x4250 倍率。普通路径提交速度和加速度，+0x4218 相应标志置位时调用制动时限计算，方向记入 +0x4240。",
+      "key_offsets": "0x47dbb3d 8b8ca908420000，0x47dbb46 8b8ca900420000，0x47dbbc0 f30f59c1f30f59f1，0x47dbc0a 0f28d68bd5e82c771900488b8b48010000458bc68bd5e8bb4f1900，0x47dbc38 e833521900，0x47dbc47 89b4ab40420000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4970e70",
+      "name": "motion_compute_axis_stop_delay",
+      "class_or_module": "角色 / 运动控制",
+      "summary_cn": "使用控制器 +8 指向的运动对象或内嵌 +0x18，按轴读 +0x2c 的加速度和虚表 +0x18 的当前速度。二者异号时将 -1000 × 速度 / 加速度截断为整数毫秒并写入 +0x38 的相应轴。",
+      "key_offsets": "0x4970ea7 ff5018，0x4970eb7 f30f59d0，0x4970ec4 f30f5905f8a54b034885c0480f45d8f30f5ec3f30f2cc08944bb38。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4f9a110",
+      "name": "mage_phase_shift_enter",
+      "class_or_module": "女法师 / 替身草人",
+      "summary_cn": "替身草人的位移、草人生成和持续时间处理。R14 为施放者，R13 指向状态参数容器。第 1、2 项为位移坐标，第 3、4 项为计时值，第 5 项为草人技能等级，均从第 0 项开始计数。",
+      "key_offsets": "0x4f9a2dd ff9058050000，0x4f9a2f5 c74500d9590000，0x4f9a34b e8209561ff，0x4f9a386 ff90b0010000，0x4f9a576 e8f5239b00，0x4f9a5ac e8ef219b00，0x4f9a5cd 4189867c290100（原版）。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4d6a130",
+      "name": "mage_phase_shift_doll_apply",
+      "class_or_module": "女法师 / 草人 23001",
+      "summary_cn": "草人拾取后通过 0x381a6d0 创建 98 号增益，利用虚表 +0x148、+0x498 和 +0x138 设置持续时间、属性变化和生效对象。原技能 3 依次读取第 1 至 5 列。",
+      "key_offsets": "0x4d6a19b b962000000e82b05abfe，0x4d6a1ef ff9348010000，0x4d6a23b 418d500b498bceff9398040000，0x4d6a28e 418d500a498bceff9398040000，0x4d6a3ae ff9038010000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4723310",
+      "name": "object_contains_type_mask",
+      "class_or_module": "对象 / 类型掩码",
+      "summary_cn": "对象虚表 +0x80 的该实现要求 +0x134 全部包含 EDX 指定位。测试工程枚举活动对象时传入 0x211。",
+      "key_offsets": "0x4723310 8b813401000023c23bc20f94c0c3。类型筛选本身不代表敌对、存活或可被技能选中。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x47aab90",
+      "name": "active_object_dead_flag_eq_one",
+      "class_or_module": "活动对象 / 死亡状态",
+      "summary_cn": "活动对象虚表 +0x9f0 的该实现判断 +0x41b8 字节是否等于 1。测试工程同时检查当前 HP 和敌对关系。",
+      "key_offsets": "0x47aab90 80b9b8410000010f94c0c3。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x47a59f0",
+      "name": "active_object_get_max_hp",
+      "class_or_module": "活动对象 / 最大生命值",
+      "summary_cn": "活动对象虚表 +0xb68 的该实现从 +0x1148 参数接口读取索引 3，再转入 0x5d4ac30。测试工程将其视作 64 位最大生命值。",
+      "key_offsets": "0x47a59f0 4883ec28488b01ba03000000ff9048110000。0x47a5a0b e920525a01。当前生命值另走 +0xb60。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4f69830",
+      "name": "mage_has_owned_stage_object_action_two",
+      "class_or_module": "女法师 / 场景对象查询",
+      "summary_cn": "原版先确认 +0x168 控制块的 +8 非零及 +0x170 场景对象存在。读取场景列表长度后逐个取出对象，经类型转换、虚表 +0x218 返回值 2 和 +0x520 归属人比较，决定是否存在符合条件的对象。",
+      "key_offsets": "0x4f6984a 488b8168010000。0x4f69877 调 0x49566b0。0x4f698b0 调 0x4956610。0x4f698e0 ff9218020000。0x4f698f1 ff9220050000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4d5e560",
+      "name": "mage_chaser_construct",
+      "class_or_module": "女法师 / 炫纹及技能计时",
+      "summary_cn": "炫纹对象构造。写入主虚表，派生元素及变身炫纹共用。构造时清除旧地址对应的待命中记录可避免销毁后同地址误计。",
+      "key_offsets": "0x4d5e595 488d05cc18b403 指向 0x889fe68，+0xc00 为 0x4d5fe40。0x4d5e5b8 4c89bfe0290000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4d5fbb0",
+      "name": "mage_chaser_owner_skill",
+      "class_or_module": "女法师 / 炫纹及技能计时",
+      "summary_cn": "炫纹读取持有者的 128 号技能。+0x2a70 和其 +8 都非空时读取 +0x2a78，减去 0x30 得角色对象。",
+      "key_offsets": "0x4d5fbd9 488b99782a0000，0x4d5fbf0 488d4bd0，+0x1ec0 取技能，0x4d5fc04 调 0x4a20080。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4d5fe40",
+      "name": "mage_chaser_contact",
+      "class_or_module": "女法师 / 炫纹及技能计时",
+      "summary_cn": "炫纹碰撞分派，状态 3 / 12。先处理持有者的附加效果，再判断目标及 R9B。R9B 非零走 +0x590，零且 +0x558 通过才继续本地状态 4。C13 仅在后一分支消费本地发射标记。",
+      "key_offsets": "0x4d5ff49 488d48d0，0x4d5ff5a 调 0x4fb0910。0x4d5ff90 488b03488bcb4084f6，0x4d5ffa8 ff9058050000，0x4d5ffb6 0f57c0f30f7f45d8，0x4d6008c ff90a00c0000。",
+      "domain": "skill",
+      "related_opcodes": []
+    },
+    {
+      "rva": "0x4a32190",
+      "name": "skill_timer_set_adjustment",
+      "class_or_module": "女法师 / 炫纹及技能计时",
+      "summary_cn": "技能计时调整量写入器。R8B 为零写主计时 +0x1a88，非零写副计时 +0x1a8c。0x4a1c790 取剩余时间时会扣除对应的调整量。",
+      "key_offsets": "0x4a32190 4584c07407，0x4a3219c 8991881a0000。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_c13_112_forward_motion",
+      "domain": "skill",
+      "title": "煌龙天临按前方向键移动及状态 57 的命中与打断清理",
+      "sequence_summary": "状态 57 对应 0x4f5138e 488d05cb570500 的阶段入口和 0x4f50d4e 488d059bce0100 的清理入口，两项登记键分别见 0x4f5139f 和 0x4f50d5f 的 c785a008000039000000。C12 阶段 0 的 0x4fa6c68 至 0x4fa6c8b 将 X 速度和加速度清零，0x4fa6d06 ba04000000448bc2 选择双轴静止，0x4fa6d11 ff9000160000 应用。C13 仿照 0x4f96ff3 4c8b0733d2488bcf41ff90f01d00008bd8488b17488bcfff92d00200003bd8750a 的按键与朝向对比，仅在本机战法、Z 为零、水平按键与朝向相同的起手使用落花掌的速度 500、制动 -800。保留原生 +0x15d8、+0x15f0、+0x1600 调用和正常形态选择。0x4fa7585 498b1c248d511b 处进入阶段 3，0x4f6dc13 83b9f829010000 处执行状态清理，二者均只在匹配该速度、加速度和限时标记时复原，随后续接原指令。",
+      "pitfalls": "方向 4 表示静止，不能把方向 0 当作无输入。落花掌的判定会允许未按键前移，112 采用严格前键判定。试验速度取自旧版技能 14，未经晚期 112 实际位移标定。625 毫秒是基准倍率下的控制器制动上限，命中或中断可以更早停止。离线回放使用模拟输入、形态和运动对象，未验证联机同步、实际打击位置、碰撞及地形。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4fa6b60",
+        "0x4f6dbf0",
+        "0x4f9e140",
+        "0x47216f0",
+        "0x47dc0c0",
+        "0x47fb620",
+        "0x47dbec0",
+        "0x47dbb10",
+        "0x4970e70"
+      ],
+      "verified_source": "110CN 47.0.16.0 C12 本地测试基线 SHA-256 211ccff720278555791c19f27e58a520b5bdec85a8c44f6d7bd49c4a4e1ca32c，ImageBase 0x140000000。Capstone 5.0.7 x86-64，Tool/Private110/test_battle_thirteen_dash.py 用 Unicorn 回放起手至人形 57 或变身 373 动作分派及命中和退出两种停止路径，实跑轴向、加速度和制动时限计算。"
+    },
+    {
+      "flow_id": "client110_battlemage_c13_phase_shift_416",
+      "domain": "skill",
+      "title": "C13 实战型替身草人按 416 学级选择技能路径",
+      "sequence_summary": "0x4c339cf 比较 0x59d9，0x4c339dc 跳转至 0x4c3436e，0x4c3438c 调用 0x4d69f90 构造草人。在 C12 基础上改动 0x4f7e631、0x4fb0fb4，女法师职业 3 且转职 3、虚表 +0x1e00 返回 416 等级大于 0、+0x1ec0 返回有效技能对象时允许站立快捷栏。受击/倒地和原技能 3 的 0x4fb1050 施放许可仍保留。0x4f9a2e5 保留本地角色判定，已学 416 时直接使用 98 号效果，取 416 等级 1 的三列 5000/100/100 设置时长与属性 11、10，施放者与受益者相同。0x4f9a564 仅已学时跳过开关及延时清除并写入零僵直，0x4f9a5cd 恢复原版写入，0x4f7e6f6 沿用原有计时比较。未学或缺失 416 时走原技能路径。",
+      "pitfalls": "效果编号及调用来自原客户端。两次开关操作的无敌含义依据技能数据和配对调用推断。仅增加站立快捷栏，未允许任意技能中强制切出。回放替代了引擎方法，实际速度、冷却引用、组队同步、角色受击及实际收招需游戏内核验。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4fb0f70",
+        "0x4f7afd0",
+        "0x4f9a110",
+        "0x4d69f90",
+        "0x4d6a130",
+        "0x381a6d0",
+        "0x4a21880",
+        "0x594c970",
+        "0x594c7a0"
+      ],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，C12 SHA-256 211CCFF720278555791C19F27E58A520B5BDEC85A8C44F6D7BD49C4A4E1CA32C，ImageBase 0x140000000。Capstone 5.0.7、Unicorn 2.1.4。Plugins/BattleMage110/test_battle_thirteen_shift.py 使用本地 .bm13 指令回放，覆盖 12 组角色与等级组合、7 种状态、14 个键位、许可/拒绝、增益列值变化、空对象及参数数量。技能 416 数据来自本地 UTPro34 导出 skill/mage/warpondamagebm.skl。"
+    },
+    {
+      "flow_id": "client110_battlemage_c13_passive_395_target",
+      "domain": "skill",
+      "title": "C13 超级炫纹 123 命中优先与太古之力 395 无命中选敌",
+      "sequence_summary": "原版 0x4f807d6 和 0x4f8085c 的普通炫纹调用 0x4f4c9b0 后用 41c787e0300100ffffffff 清空 +0x130e0，再清空 +0x130d8。C12 的超级炫纹在 0x4f8185f 检查截止时间、缓存对象和 +0xd90，0x4f818ba 通过 +0x2010 授权。C13 保留这次授权和 0x4f818c0 返回位置，优先现有命中。命中不可用时，仅本地转职 3、被动 395 有效、队伍 0 的角色尝试扫描当前场景，同一角色和房间的普通球已用窗口内不重复发射。候选须通过类型、队伍、敌对关系、死亡、HP、可选中和 XY 距离检查。发射前复选，使用现有发射和收尾，不把自动锁定结果写入普通命中字段。",
+      "pitfalls": "C13 用半径 800 像素、最大生命值优先、同值取近、再同取场景顺序，属于适配规则，尚未确认晚期客户端精确优先级。原生虚表的场景及角色返回值由回放夹具模拟。授权后瞬间失去全部目标时不会发射，已获授权的耗蓝、补球与冷却是否保留还需实机观察。正式游戏、团队副本及 UI 未验证。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4f69830",
+        "0x49566b0",
+        "0x4956610",
+        "0x4723310",
+        "0x47aab90",
+        "0x47a59f0",
+        "0x48e18f0",
+        "0x4f4c9b0"
+      ],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，C12 SHA-256 211CCFF720278555791C19F27E58A520B5BDEC85A8C44F6D7BD49C4A4E1CA32C，ImageBase 0x140000000。Capstone 核对两版指令和 Plugins/QuickTest110/native/quicktest110.c 槽位，Plugins/BattleMage110/test_battle_thirteen_target.py 用 Unicorn 回放测试差分的普通发射尾段、超级炫纹授权和发射路径。"
+    },
+    {
+      "flow_id": "client110_battlemage_c13_precencia_contact",
+      "domain": "skill",
+      "title": "太古化身冷却按普通和超级炫纹本地命中递减",
+      "sequence_summary": "C12 的 0x4f4d03d 区分 39 和 123。0x4f4ce91 488bcbff97c0050000 提交来源，C13 在此登记本地角色与投射物。0x4d5ffb6 按持有者和发射记录去重，取 397 实际等级及对象，主冷却为正时每次最多抵扣 1000 ms。同一轮最多抵扣 40000 ms。参数取自 34.3.5.6 Precencia 静态表末两项。0x4a321f7 4489b3701a0000 初始化主计时，同对象新一轮才重置额度。速度修正会改变截止时间，不能以截止时间变化判断新一轮。未证明 R9B 覆盖全部实机未命中情形。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4f4c9b0",
+        "0x4d5e560",
+        "0x4d5fbb0",
+        "0x4d5fe40",
+        "0x4a32190",
+        "0x4a321c0",
+        "0x4a1c790"
+      ],
+      "verified_source": "C12 参考 211ccff720278555791c19f27e58a520b5bdec85a8c44f6d7bd49c4a4e1ca32c，ImageBase 0x140000000。Capstone 5.0.7 x86-64 静态核对，Unicorn 回放实际命中分支和计时读写，角色、时钟和场景使用测试替身。"
+    }
+  ]
+}

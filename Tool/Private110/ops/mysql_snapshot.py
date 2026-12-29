@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,43 @@ KEEP = 4
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+def mysql_group(container):
+    pid = int(subprocess.check_output(["docker", "inspect", "-f", "{{.State.Pid}}", container]))
+    require(pid > 0, "MySQL is not running")
+    group = next(row[3:] for row in Path(f"/proc/{pid}/cgroup").read_text().splitlines() if row.startswith("0::/"))
+    return Path("/sys/fs/cgroup") / group.lstrip("/")
+
+
+def check_headroom(group, starting=False, meminfo=Path("/proc/meminfo")):
+    # File cache is normally reclaimable. Anonymous pages, tmpfs and kernel memory need headroom.
+    stats = {k: int(v) for k, v in (row.split() for row in (group / "memory.stat").read_text().splitlines())}
+    maximum = (group / "memory.max").read_text().strip()
+    available = int(next(row.split()[1] for row in meminfo.read_text().splitlines() if row.startswith("MemAvailable:")))
+    require(available >= (512 if starting else 320) * 1024, "snapshot deferred: low host memory")
+    if maximum != "max":
+        remaining = int(maximum) - stats["anon"] - stats["kernel"] - stats["shmem"]
+        require(remaining >= (160 if starting else 96) * 1024**2, "snapshot deferred: low MySQL memory")
+
+
+def dump_blocks(proc, group):
+    # Bound the time spent waiting for a slow SELECT. Closing the docker exec pipe on
+    # abort stops this export, without signalling the database or rotating snapshots.
+    deadline = 0
+    try:
+        while True:
+            if time.monotonic() >= deadline:
+                check_headroom(group)
+                deadline = time.monotonic() + 0.20
+            if not select.select([proc.stdout], [], [], 0.20)[0]:
+                continue
+            block = os.read(proc.stdout.fileno(), 1024 * 1024)
+            if not block:
+                return
+            yield block
+    finally:
+        proc.stdout.close()
 
 
 def digest(path):
@@ -80,13 +118,15 @@ def snapshot(container, schema, defaults, root):
                      "--max-allowed-packet=512M", "--databases", schema]
     with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        group = mysql_group(container)
+        check_headroom(group, starting=True)
         before = inventory(mysql)
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             archive = Path(tmp) / "snapshot.gz"
             with archive.open("xb") as out, subprocess.Popen(dump, stdout=subprocess.PIPE) as proc:
                 with gzip.GzipFile(fileobj=out, mode="wb", compresslevel=2) as gz:
-                    while block := proc.stdout.read(1024 * 1024):
+                    for block in dump_blocks(proc, group):
                         gz.write(block)
                 require(proc.wait() == 0, "mysqldump failed")
                 out.flush()

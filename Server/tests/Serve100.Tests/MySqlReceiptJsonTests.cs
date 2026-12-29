@@ -14,6 +14,10 @@ internal static partial class MySqlReceiptJsonTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("Large history sweep preserves dependent rewards across interruption and expires only seven-day archives", LargeReceiptSweep);
+        yield return ("Receipt maintenance bounds memory, cache age and failed retries", ReceiptMaintenanceBudgets);
+        yield return ("Roster weekly reads skip oversized cold histories, reuse sealed login and reject stale generations", WeeklyLoginHistory);
+        yield return ("MySQL receipt window preserves prefix and generation while expiring archives", ReceiptWindowMySql);
         yield return ("Receipt integrity append parser rejects duplicate keys while preserving legacy interpretation", DuplicateAppendKeys);
         yield return ("MySQL receipt generation seals every physical mutation and rolls back with history", GenerationMutations);
         yield return ("MySQL receipt generation maintenance resumes before its marker and rejects lost seals", GenerationUpgrade);

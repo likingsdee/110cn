@@ -1,0 +1,41 @@
+{
+  "domain": "bakal_legion",
+  "functions": [
+    {
+      "rva": "0xe2d740",
+      "name": "FormatCloisterRewardTooltip",
+      "class_or_module": "DimensionCloister",
+      "summary_cn": "次元回廊详情按三个领主分别显示剩余次数，旧版的减数基准与显示上限均固定为 1。",
+      "key_offsets": "0xe2d886/0xe2d98c/0xe2da8b 读计数行 +2/+4/+6 的 U16 已领数。0xe2d88b/0xe2d991/0xe2da90 的 bb01000000 设置减数基准，0xe2d89c/0xe2d9a2/0xe2daa1 的 41b901000000 设置传给 0x5a04e70 的分母。",
+      "related_opcodes": [
+        "N2262",
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1dccd5b9c866bcefd8a1db855d02d57eb8ebe34d06bdb4353421806d0534dfeb，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.7 x64 定向核对文件指令和调用。客户端界面未观察。"
+    },
+    {
+      "rva": "0xe2cd60",
+      "name": "FormatCloisterPartyRewardTooltip",
+      "class_or_module": "DimensionCloister",
+      "summary_cn": "次元回廊队伍头像的三行共用一个上限寄存器。临时对象清理仍需要原标志。",
+      "key_offsets": "0xe2d0af 的 41bc01000000 初始化 r12d，0xe2d0b8/0xe2d171/0xe2d232 的 2bd8 分别扣除各阶段已领次数。最后一行格式化之后有 0xe2d258 的 0f1f840000000000，0xe2d29f 的 4489642420 再次将 r12d 用于清理状态。",
+      "related_opcodes": [
+        "N2262",
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1dccd5b9c866bcefd8a1db855d02d57eb8ebe34d06bdb4353421806d0534dfeb，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.7 x64 定向核对文件指令和调用。客户端界面未观察。"
+    },
+    {
+      "rva": "0xabb8c0",
+      "name": "FormatDuskyRewardTooltip",
+      "class_or_module": "DuskyIsland",
+      "summary_cn": "幽暗岛从配置读取显示上限。队员数据和本人数据走不同取值分支，均按上限减阶段已领次数。",
+      "key_offsets": "0xabb410 内 0xabb6c3 调用。0xabb8ff 的 488b4148 取 [rcx+48h]，0xabb903 的 440fbfa09a010000 读 [rax+19ah] 为 r12d。0xabb966 直接读成员副本，或 0xabb999 调用 0x1843eb0 后于 0xabb9a1 取行 +2/+4/+6 的 U16。0xabb9a6 和 0xabb9a9 计算剩余，0xabb9b5 设置分母。",
+      "related_opcodes": [
+        "N2262",
+        "N9"
+      ],
+      "verified_source": "110CN 47.0.16.0 DNF.exe SHA256 1dccd5b9c866bcefd8a1db855d02d57eb8ebe34d06bdb4353421806d0534dfeb，ImageBase 0x140000000，pefile 2024.8.26、Capstone 5.0.7 x64 定向核对文件指令和调用。客户端界面未观察。"
+    }
+  ]
+}

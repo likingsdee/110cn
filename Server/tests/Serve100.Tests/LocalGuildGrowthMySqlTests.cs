@@ -181,6 +181,16 @@ internal static class LocalGuildGrowthMySqlTests
         Check.True(LocalGuildGrowthRules.Same(donated.Progress,(await cold.ReadGuildGrowthAsync(f.Account,token)).Progress));
         Check.True(LocalItemRules.SameAssets(f.Assets,await cold.ReadAssetsAsync(f.Account,token)));
     }
+    // Removing guild columns alone leaves an impossible hybrid with the later
+    // material and extended-cargo checks. Reuse the published pre-expansion DDL.
+    internal static string LegacyCheck(string table, string check)
+    {
+        var definition=MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(t=>t.Name==table);
+        var expression=MySqlSchemaDefinition.AccountMaterialCheck(definition,check);
+        return $"ALTER TABLE {table} DROP CHECK {check}, ADD CONSTRAINT {check} CHECK ({expression});";
+    }
+    internal static string RestoreOldItemSlots => LegacyCheck("local_item_assets","local_item_assets_chk_5")
+        + LegacyCheck("local_item_assets","local_item_assets_chk_11");
     internal static readonly string RemoveProgressSql="""
         DROP TABLE local_guild_progress_receipts;DROP TABLE local_guild_progress;
         ALTER TABLE local_entry_accounts DROP CHECK local_entry_accounts_chk_26,DROP COLUMN guild_progress_format;
@@ -278,15 +288,29 @@ internal static class LocalGuildGrowthMySqlTests
         }
         async Task Sql(string text)
         {await using var db=await database.Factory.OpenAsync(token);using var sql=db.CreateCommand();sql.CommandText=text;await sql.ExecuteNonQueryAsync(token);}
+        Guid databaseId;
+        await using(var db=await database.Factory.OpenAsync(token))
+            databaseId=(await MySqlSchemaMigrations.ReadStateAsync(db,null,"",token))!.DatabaseId;
         await Sql(RemoveProgressSql+RestoreOldMemoCheck);
+        var items=MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(t=>t.Name=="local_item_assets");
+        await Sql(RestoreOldItemSlots);
         await using(var db=await database.Factory.OpenAsync(token))
         {
+            // The pre-expansion slot guards require the legacy inventory upgrade path.
+            using var version=db.CreateCommand();
+            version.CommandText="UPDATE s9a1_storage_state SET format_version=13 WHERE singleton=1";
+            Check.Equal(1,await version.ExecuteNonQueryAsync(token));
+            await MySqlSchemaValidator.ValidateTableAsync(db,items,token);
             await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.PreGuildProgressLocalEntry.Single(t=>t.Name=="local_entry_accounts"),token);
             await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.GuildServicesTables.Single(),token);
         }
         // Resume after a crash created just the first empty progress table.
         await Sql(MySqlSchemaDefinition.GuildProgressTables[0].CreateSql);
-        var state=await MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],token);
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],token,databaseId));
+        var state=await MySqlSchemaMigrations.PrepareAsync(database.Factory,["foundation","local-entry"],token,databaseId,activeCloudOnly:true);
+        Check.Equal(databaseId,state.DatabaseId);
+        await using(var db=await database.Factory.OpenAsync(token))
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.ForModule("local-entry").Single(t=>t.Name=="local_item_assets"),token);
         await using(var lease=await MySqlWriteLease.AcquireAsync(database.Factory,state.DatabaseId,token))
         {
             var cold=Store(lease);var restored=await cold.ReadGuildGrowthAsync(account,token);

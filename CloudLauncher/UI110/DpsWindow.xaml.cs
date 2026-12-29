@@ -40,6 +40,43 @@ internal sealed record DamageLine(int Rank, string Name, string Total, string Sh
     };
 }
 
+// One meter per launched game. Keep the last projection only for display across a sampling gap.
+// Never use its provisional damage as input to a new sample.
+internal sealed class DpsRunMeter
+{
+    private DpsView? last;
+    private long started;
+
+    internal DpsView Update(DpsView basis, IReadOnlyDictionary<ushort, decimal>? sample, long now, bool readerReady)
+    {
+        if (last is null || basis.RunId == Guid.Empty || last.RunId != basis.RunId)
+        {
+            last = null;
+            started = now - basis.ElapsedMs;
+        }
+        if (basis.Cleared)
+        {
+            // Shared raids may finish without a server kill ledger.
+            if (basis.Rows.Length == 0 && last is { Rows.Length: > 0, RaidCombat: true } raid)
+                return last = LiveDamage.DuringPause(raid, now - started) with { Cleared = true, Live = false };
+            return last = basis with { Live = false };
+        }
+        long elapsed = Math.Max(250, now - started);
+        // An unsupported reader must not silently switch to kill-only updates.
+        if (!readerReady) return last = basis with { Rows = [], Live = false, ElapsedMs = elapsed };
+        var view = LiveDamage.Combine(basis, sample, elapsed);
+        if (last is { Rows.Length: > 0 } previous && !previous.Cleared
+            && (view.Rows.Length == 0 || (basis.Alive is not { Length: 0 }
+                && (!view.Live || sample is { Count: 0 })
+                && view.Rows.Sum(row => row.Damage) < previous.Rows.Sum(row => row.Damage))))
+            view = LiveDamage.DuringPause(previous, elapsed);
+        return last = view;
+    }
+
+    internal DpsView? Pause(long now) => last is { Rows.Length: > 0 } view
+        ? LiveDamage.DuringPause(view, now - started) : null;
+}
+
 public partial class DpsWindow : Window
 {
     private readonly CancellationTokenSource lifetime = new();
@@ -85,42 +122,62 @@ public partial class DpsWindow : Window
     private async Task FollowAsync(Process game, Launcher110Settings settings, string ticket)
     {
         var stop = lifetime.Token;
+        LiveDamage? live = null;
         try
         {
             using var client = new Cloud110Client(settings.ServerUrl, settings.CertificateSha256);
-            using var live = await Task.Run(() => LiveDamage.Open(game), stop);
+            string status = "等待游戏";
+            long nextOpen = 0;
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
             DpsView? basis = null;
-            Guid previousRun = default;
-            long nextFetch = 0, start = 0;
+            var meter = new DpsRunMeter();
+            long nextFetch = 0, lastFetch = 0;
+            bool fetchFailed = false;
             while (await timer.WaitForNextTickAsync(stop) && !game.HasExited)
             {
                 if (!InFront(game.Id)) { HideMeter(); nextFetch = 0; continue; }
                 long now = Environment.TickCount64;
+                if (live is null && now >= nextOpen)
+                {
+                    (live, status) = await Task.Run(() => LiveDamage.OpenAsync(game, client, stop), stop);
+                    now = Environment.TickCount64;
+                    nextOpen = now + 30000;
+                }
                 if (now >= nextFetch)
                 {
                     nextFetch = now + 1000;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                     timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                    try { basis = await client.ReadDpsAsync(ticket, timeout.Token); }
+                    try
+                    {
+                        basis = await client.ReadDpsAsync(ticket, timeout.Token);
+                        lastFetch = Environment.TickCount64;
+                        fetchFailed = false;
+                    }
                     catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized) { break; }
                     catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException)
                     {
-                        basis = null;
-                    }
-                    if (basis is not null && previousRun != basis.RunId)
-                    {
-                        previousRun = basis.RunId;
-                        start = now - basis.ElapsedMs;
+                        fetchFailed = true;
                     }
                 }
                 if (stop.IsCancellationRequested || game.HasExited) break;
                 if (basis is not { Rows.Length: <= 16 }) { HideMeter(); continue; }
+                if (fetchFailed)
+                {
+                    long tick = Environment.TickCount64;
+                    if (tick - lastFetch <= 5000 && meter.Pause(tick) is { } paused) Present(paused, "等待同步");
+                    else HideMeter();
+                    continue;
+                }
                 var sample = live is null || basis.Cleared ? null : await Task.Run(() => live.Sample(basis), stop);
                 if (stop.IsCancellationRequested || game.HasExited) break;
-                var view = LiveDamage.Combine(basis, sample, Math.Max(250, Environment.TickCount64 - start));
-                if (!InFront(game.Id) || view.Rows.Length is 0 or > 16) { HideMeter(); continue; }
-                Present(view);
+                var view = meter.Update(basis, sample, Environment.TickCount64, live is not null);
+                string? reason = basis.Cleared ? null : live is null ? status
+                    : basis.Members is not { Length: > 0 } || basis.Alive is null ? "缺少战斗数据"
+                    : basis.Alive.Length == 0 && !basis.RaidCombat ? "等待战斗" : !view.Live ? live.WaitingFor ?? "等待读取" : null;
+                if (!InFront(game.Id) || view.Rows.Length > 16 || (view.Rows.Length == 0 && reason is null))
+                { HideMeter(); continue; }
+                Present(view, reason);
                 if (!IsVisible) Show();
                 Align();
             }
@@ -129,19 +186,22 @@ public partial class DpsWindow : Window
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         finally
         {
+            live?.Dispose();
             game.Dispose();
             if (!stop.IsCancellationRequested) Close();
             lifetime.Dispose();
         }
     }
 
-    private void Present(DpsView view)
+    private void Present(DpsView view, string? reason = null)
     {
-        if (last?.ElapsedMs == view.ElapsedMs && last.Cleared == view.Cleared && last.Live == view.Live && last.Rows.SequenceEqual(view.Rows)) return;
+        string status = view.Cleared ? "已通关" : view.Live ? "实时统计" : reason ?? "等待战斗";
+        if (Status.Text == status && last?.RunId == view.RunId && last.ElapsedMs == view.ElapsedMs && last.Cleared == view.Cleared
+            && last.Live == view.Live && last.Rows.SequenceEqual(view.Rows)) return;
         last = view;
         long seconds = Math.Max(0, view.ElapsedMs) / 1000;
         Elapsed.Text = $"{seconds / 60:00}:{seconds % 60:00}";
-        Status.Text = view.Cleared ? "已通关" : view.Live ? "实时统计" : "按击杀更新";
+        Status.Text = status;
         Ranking.ItemsSource = view.Rows.Select(DamageLine.From).ToArray();
     }
 
@@ -216,6 +276,58 @@ public partial class DpsWindow : Window
         var panel = new DpsWindow();
         try
         {
+            // 单个首领存活时，首击就要有排行。连续采样取累计值，击杀后只保留服务端结果。
+            var meter = new DpsRunMeter();
+            var boss = new DpsView(0, false, [], [new(1, "队员", 2)], [408], Guid.NewGuid());
+            panel.Present(meter.Update(boss, null, 10000, true), "等待读取");
+            var hits = new Dictionary<ushort, decimal> { [1] = 200 };
+            panel.Present(meter.Update(boss, hits, 10250, true));
+            if (panel.Status.Text != "实时统计" || panel.Ranking.Items.Count != 1 || panel.last?.Rows[0].Damage != 200)
+                throw new InvalidOperationException("DPS first boss hit missing.");
+            hits[1] = 450;
+            panel.Present(meter.Update(boss, hits, 10500, true));
+            if (panel.last?.Rows[0].Damage != 450 || panel.last.Rows[0].Dps != 900)
+                throw new InvalidOperationException("DPS accumulated boss hits twice.");
+            var killed = boss with { Alive = [], ElapsedMs = 1000, Rows = [new("队员", 500, 100, 500, 2)] };
+            panel.Present(meter.Update(boss, null, 10750, true), "等待读取");
+            if (panel.last is not { Live: false, Rows: [{ Damage: 450, Dps: 600 }] })
+                throw new InvalidOperationException("DPS dropped a live hit during a read gap.");
+            panel.Present(meter.Update(killed, null, 11000, true), "等待战斗");
+            if (panel.Status.Text != "等待战斗" || panel.Ranking.Items.Count != 1 || panel.last?.Rows[0].Damage != 500)
+                throw new InvalidOperationException("DPS lost the cleared room.");
+            var loading = boss with { Alive = [] };
+            if (meter.Update(loading, null, 11500, true) is not { Rows: [{ Damage: 500 }] }
+                || meter.Pause(12000) is not { Live: false, Rows: [{ Damage: 500, Dps: 250 }] })
+                throw new InvalidOperationException("DPS lost the previous room while loading.");
+            var next = killed with { Alive = [409] };
+            hits[1] = 150;
+            panel.Present(meter.Update(next, hits, 12500, true));
+            if (panel.last is not { Live: true, Rows: [{ Damage: 650, Dps: 260 }] }
+                || meter.Update(next, hits, 13000, true).Rows[0].Damage != 650)
+                throw new InvalidOperationException("DPS duplicated the previous room or restarted the clock.");
+            if (meter.Update(next, new Dictionary<ushort, decimal>(), 13250, true) is not { Live: false, Rows: [{ Damage: 650 }] })
+                throw new InvalidOperationException("DPS dropped the current room before the next kill report.");
+            var clear = next with { Cleared = true, ElapsedMs = 3500, Rows = [new("队员", 700, 100, 200, 2)] };
+            panel.Present(meter.Update(clear, hits, 14000, true));
+            if (panel.Status.Text != "已通关" || panel.last is not { ElapsedMs: 3500, Rows: [{ Damage: 700 }] })
+                throw new InvalidOperationException("DPS did not reconcile the boss kill.");
+            var retry = boss with { RunId = Guid.NewGuid() };
+            panel.Present(meter.Update(retry, null, 15000, true), "等待战斗");
+            if (panel.Ranking.Items.Count != 0 || panel.Elapsed.Text != "00:00")
+                throw new InvalidOperationException("DPS leaked damage into a retry.");
+            hits[1] = 80;
+            if (meter.Update(retry, hits, 15500, true) is not { ElapsedMs: 500, Rows: [{ Damage: 80, Dps: 160 }] }
+                || new DpsRunMeter().Update(killed, null, 16000, false).Rows.Length != 0)
+                throw new InvalidOperationException("DPS retry or unsupported-reader handling failed.");
+
+            var raid = boss with { RaidCombat = true, Alive = [], RunId = Guid.NewGuid() };
+            var loadingRaid = raid with { RaidCombat = false };
+            if (meter.Update(raid, hits, 16000, true) is not { Live: true, Rows: [{ Damage: 80 }] }
+                || meter.Update(loadingRaid, null, 16500, true) is not { Rows: [{ Damage: 80 }] }
+                || meter.Update(loadingRaid with { Cleared = true }, null, 17000, true)
+                    is not { Cleared: true, ElapsedMs: 1000, Rows: [{ Damage: 80 }] })
+                throw new InvalidOperationException("Shared raid room transition lost live damage.");
+
             var view = new DpsView(65000, false, [legacy, new("队友", 3000000000, 25, 1500000000, 4)]);
             panel.Present(view);
             var content = (FrameworkElement)panel.Content;

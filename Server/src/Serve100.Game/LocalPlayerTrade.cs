@@ -28,7 +28,8 @@ public sealed record LocalPlayerTradeProof(Guid TradeId,ImmutableArray<LocalPlay
 {
     public static void RequireUnexpired(ImmutableArray<LocalPlayerTradeOffer> first,ImmutableArray<LocalPlayerTradeOffer> second,long now)
     {
-        if(first.Any(o=>o.Source.Attributes.ExpiresAt<=now)||second.Any(o=>o.Source.Attributes.ExpiresAt<=now))
+        if(first.Any(o=>LocalFixedExpirationPolicy.IsExpired(o.Source,now))
+            ||second.Any(o=>LocalFixedExpirationPolicy.IsExpired(o.Source,now)))
             throw new LocalPlayerTradeItemExpiredException();
     }
     public override void Validate(LocalSocialTransferPlan plan,ILocalPlayerMailPolicy policy)
@@ -114,6 +115,12 @@ public static class LocalPlayerTradeRules
     {
         if(OfferRejection(row,count,policy,now) is {} reason)throw new InvalidDataException(reason);
     }
+    // A saved position can be structurally valid even when its expansion is closed.
+    // Both the temporary quote and the bilateral debit must use the owner's capacity.
+    public static string? OfferRejection(LocalAssetsSnapshot inventory,LocalItemAsset row,uint count,ILocalPlayerMailPolicy policy,long now)
+        =>row.Location==0&&!LocalItemQuickSlots.OpenInventory(row,inventory)
+            ?"该背包格尚未开放，无法放入交易栏。":OfferRejection(row,count,policy,now);
+
     public static string? OfferRejection(LocalItemAsset row,uint count,ILocalPlayerMailPolicy policy,long now)
     {
         if(LocalWeiyangAssetRules.IsWeiyang(row.Template))return WeiyangOfferRejection(row,count,policy);
@@ -126,8 +133,10 @@ public static class LocalPlayerTradeRules
         if(row.Attributes.Locked)return "道具已锁定，无法放入交易栏。";
         if(row.Raw119.Length!=119||row.Raw119[89]!=0||row.Attributes.Amalgamation is not null||!row.Detail.IsEmpty)
             return "玩家交易暂不支持此道具的实例属性。";
-        if(row.Attributes.ExpiresAt is {} end&&end<=now)return "道具已到期，无法放入交易栏。";
+        if(LocalFixedExpirationPolicy.IsExpired(row,now))return "道具已到期，无法放入交易栏。";
         var rule=policy.Attachment(row.Template.TemplateId);
+        if(rule?.TradeOnlyAuction==true)return "此道具仅限拍卖行交易，无法放入交易栏。";
+        if(rule?.OneTradeMaterial==true)row=LocalItemTradeRules.PrepareOneTradeMaterial(row,policy);
         var verified=policy.TradeTemplate(row.Template.TemplateId);
         bool sealedOffer=(rule?.Rule==LocalMailAttachmentRule.Sealed
             ||rule?.Rule==LocalMailAttachmentRule.TradeLimit&&row.Template.InitialSealed)&&IsSealedTradableEquipment(row);
@@ -162,11 +171,31 @@ public static class LocalPlayerTradeRules
                 baseCore=row with {Attributes=row.Attributes with {EnchantUpgradeCount=0},Raw119=row.Raw119.SetItem(18,0)};
             if(row.Template.Kind==LocalItemKind.Stackable&&!LocalItemRules.OrdinaryCore(baseCore))
                 return "无法核对该道具的期限或交易属性，无法放入交易栏。";
-            if(timed&&!LocalItemTradeRules.SupportedDeadline(baseCore,now))
+            if(timed&&!SupportedTradeDeadline(baseCore,policy,now))
                 return "此道具缺少与期限规则一致的有效截止时间，无法放入交易栏。";
         }
         return rule.Rule==LocalMailAttachmentRule.Free||sealedOffer||limited&&rule.Rule==LocalMailAttachmentRule.TradeLimit
             ?null:"此道具的交易类型不允许放入玩家交易栏。";
+    }
+    private static bool SupportedTradeDeadline(LocalItemAsset row,ILocalPlayerMailPolicy policy,long now)
+    {
+        if(LocalItemTradeRules.SupportedDeadline(row,now))return true;
+        // Only an otherwise verified historical stack may carry a suppressed timestamp.
+        // OrdinaryCore above has already checked the typed deadline against the native bytes.
+        var t=row.Template;
+        if(!policy.AllowClient110ExtendedMail||t.Kind!=LocalItemKind.Stackable
+            ||!(t.PvfGiftItem||t.CashPackage||t.CashPackageReward)||!LocalItemRules.ValidTemplate(t)
+            ||!LocalFixedExpirationPolicy.IsLegacyFixedExpiry(row)||row.Attributes.ExpiresAt is not {} end
+            ||end is <=0 or >int.MaxValue||now is <=0 or >int.MaxValue)return false;
+        if(t.ResourceExpiration==end&&(end<=now||t.RelativeLifetimeSeconds==0&&!t.DailyDeletion
+            &&t.WeeklyDeletionDay is null&&!t.FatigueTimeMonthlyDeletion))return true;
+        if(t.FatigueTimeMonthlyDeletion&&LocalFixedExpirationPolicy.DisableFixedExpirations)
+        {
+            var local=DateTimeOffset.FromUnixTimeSeconds(end).ToOffset(TimeSpan.FromHours(8));
+            return local.Day==1&&local.TimeOfDay==TimeSpan.FromHours(6);
+        }
+        // Validate the original relative/calendar window, without changing the saved deadline.
+        return end<=now&&LocalItemTradeRules.SupportedDeadline(row,end-1);
     }
     private static bool IsSealedTradableEquipment(LocalItemAsset row)
         =>row.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment
@@ -190,7 +219,8 @@ public static class LocalPlayerTradeRules
         {
             var row=rows.SingleOrDefault(r=>r.InstanceId==offer.Source.InstanceId);
             if(row is null||!LocalItemRules.Same(row,offer.Source))throw new InvalidDataException("Player trade source changed after quotation");
-            RequireOffer(row,offer.Count,policy,now);rows.Remove(row);
+            if(OfferRejection(before,row,offer.Count,policy,now) is {} reason)throw new InvalidDataException(reason);
+            rows.Remove(row);
             if(offer.Count<row.Count)rows.Add(row with {Count=row.Count-offer.Count});
         }
         return rows;
@@ -203,8 +233,8 @@ public static class LocalPlayerTradeRules
             var row=offer.Source;ushort first=LocalItemRules.BagFirstSlot(row.Template),last=LocalItemRules.BagLastSlot(row.Template,before);
             byte location=LocalItemRules.BagLocation(row.Template);
             var verified=policy.TradeTemplate(row.Template.TemplateId);
-            var transferable=row;
-            if(UsesDisplayedTradeCount(row,verified))
+            var transferable=LocalItemTradeRules.PrepareOneTradeMaterial(row,policy);
+            if(UsesDisplayedTradeCount(transferable,verified))
             {
                 var template=row.Template with {TradePolicy=verified!.TradePolicy};
                 transferable=row with {Template=template,Attributes=row.Attributes with {TradeState=LocalItemTradeRules.NewState(template)}};

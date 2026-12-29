@@ -91,7 +91,8 @@ public static class UpdateRules
         string lower = path.ToLowerInvariant();
         string extension = System.IO.Path.GetExtension(lower);
         bool allowed = lower is "script.pvf" or "sk.dat" or "dstr.dat" or "clienttools/cloud-tools.json" ||
-            (expectedProfile == Profile110 && lower == "dnf.exe") ||
+            (expectedProfile == Profile110 && lower is "dnf.exe" or "audio.xml" or
+                "soundpacks/sounds_char_wizard.npk" or "soundpacks/sounds_char_wizard_effect.npk") ||
             (!lower.Contains('/') && extension == ".dll") ||
             (lower.StartsWith("imagepacks2/") && extension == ".npk") ||
             ((lower.StartsWith("clienttools/launcher/") || lower.StartsWith("clienttools/resourcecompatibility/")) &&

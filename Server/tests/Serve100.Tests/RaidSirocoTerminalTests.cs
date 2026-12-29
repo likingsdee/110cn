@@ -8,6 +8,38 @@ internal static partial class RaidMechanicsTests
 {
     public static IEnumerable<(string,Func<Task>)> TrustedTerminalCases()
     {
+        yield return("Normal Siroco coffin accepts current 9999 offset and death in either order before timer",async()=>
+        {
+            await using var fixture=new TerminalFixture(LocalRaidMode.Normal);var input=fixture.Input(0x12345678,7777);
+            var run=fixture.Run;var context=fixture.Context;var binding=fixture.Bindings;
+            var form=binding.Forms.Single(f=>f.TypeValue==context.Stage.Symbols[221]);
+            var qualifiedRun=new SirocoSharedHpRun(run.PartyId,run.RunId,run.RoomGeneration,run.Leader.Uid,
+                [run.Leader.Uid],new((int)run.Prepared.Dungeon),0,0,form.TypeValue,binding.Identity,true){
+                NativeController=new(run.ActorFirst,LocalRaidSirocoModeSource.Controller(LocalRaidMode.Normal),
+                    run.Prepared.SourceHash,run.Prepared.Layout.ResourceHash,binding.ProcSource,form)};
+            LocalRaidSharedPlanningContext WithDamage(int damage,SirocoSharedHpRun source,int aggregate=10000)
+            {
+                var symbols=context.Stage.Symbols.SetItem(226,aggregate).SetItem(227,damage);
+                var hp=new SirocoSharedHpSnapshot(context.Stage.Scope,"synthetic","synthetic",2,[run.Leader.Uid],symbols,
+                    ImmutableDictionary<int,SirocoSharedHpStream>.Empty.Add(227,new(0,source,1,damage)),1,new(0,0),
+                    ImmutableDictionary<Guid,SirocoSharedHpReceipt>.Empty);
+                return context with {Stage=context.Stage with {Symbols=symbols},Mechanics=context.Mechanics with {SirocoSharedHp=hp}};
+            }
+            var early=WithDamage(9998,qualifiedRun);
+            fixture.Services.PreQualifyPendingSirocoTerminal(early,input);
+            Check.Throws<InvalidDataException>(()=>fixture.Services.QualifySirocoTerminal(early,input));
+            var ready=WithDamage(9999,qualifiedRun);
+            var proof=fixture.Services.QualifySirocoTerminal(ready,input);
+            Check.Equal(LocalRaidSharedSirocoTerminalWitness.Policy,proof.PolicyIdentity);
+            Check.Equal(10000,ready.Stage.Symbols[226]);
+            Check.True(run.DeadActors.IsEmpty);
+            _=fixture.Services.QualifySirocoTerminal(WithDamage(5999,qualifiedRun,6000),input);
+            foreach(var stale in new[]{qualifiedRun with {RunId=Guid.NewGuid()},qualifiedRun with {RunVersion=run.RoomGeneration+1},
+                qualifiedRun with {NativeController=null},qualifiedRun with {Active=false}})
+                Check.Throws<InvalidDataException>(()=>fixture.Services.QualifySirocoTerminal(WithDamage(9999,stale),input));
+            Check.Throws<InvalidDataException>(()=>fixture.Services.QualifySirocoTerminal(ready with {
+                Stage=ready.Stage with {Symbols=ready.Stage.Symbols.SetItem(227,9998)}},input));
+        });
         yield return("Hard Siroco native terminal follows its source clear rule and requires depleted or covered shared HP",async()=>
         {
             await using var fixture=new TerminalFixture(LocalRaidMode.Hard);var input=fixture.Input(0x12345678,7777);

@@ -35,6 +35,7 @@ internal sealed partial class MySqlStateStore:ILocalGuildPartyDungeonStore
                 if(currentGuild is null||!LocalGuildLifecycleRules.SameGuild(currentGuild,guild))
                     throw new InvalidDataException("Guild party members do not share one complete durable guild");
             }
+            var clearTime = _clock.GetUtcNow();
             var proposed=ImmutableArray.CreateBuilder<LocalPartyDungeonMemberResult>(plan.Members.Length);
             foreach(var member in plan.Members)
             {
@@ -48,7 +49,11 @@ internal sealed partial class MySqlStateStore:ILocalGuildPartyDungeonStore
                 }
                 var prepared=await PrepareGameplayChangeCore(member.Expected,member.Before,member.Character,member.Assets,null,token,
                     sharedWrite:write,battlePassCombat:member.BattlePassCombat,petGrowth:member.PetGrowth);
-                proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
+                proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets)
+                {
+                    BattlePassProgress=prepared.BattlePassProgress,
+                    ClearProgress=await PreparePartyClearAsync(write, member, prepared, clearTime, token)
+                });
                 if(qualification is not null)
                 {
                     var receipt=prepared.ProposedAssets.Receipts[qualification.Key];
@@ -60,18 +65,12 @@ internal sealed partial class MySqlStateStore:ILocalGuildPartyDungeonStore
                 }
             }
             if(!LocalGuildGrowthRules.Same(guild.Progress,progress))await SaveGuildProgressCoreAsync(write,guild.Progress,progress,token);
-            token.ThrowIfCancellationRequested();return new GuildPartyDungeonWrite(write,proposed.MoveToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {
             DisposeFailedLocalWrite(write,error);token.ThrowIfCancellationRequested();
             if(error is MySqlException)throw new LocalEntryPersistenceException("GuildPartyDungeonPrepare",error);throw;
         }
-    }
-    private sealed class GuildPartyDungeonWrite(MySqlWriteTransaction write,ImmutableArray<LocalPartyDungeonMemberResult> proposed):IPreparedLocalPartyDungeonWrite
-    {
-        public ImmutableArray<LocalPartyDungeonMemberResult> ProposedMembers=>proposed;
-        public void Commit()=>write.Commit();
-        public void Dispose()=>write.Dispose();
     }
 }

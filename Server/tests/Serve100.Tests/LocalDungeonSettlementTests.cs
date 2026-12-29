@@ -18,7 +18,12 @@ internal static partial class LocalDungeonSettlementTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN mixed story late boss rules require cleared base room and new terminal death",MixedStoryLateBossRules);
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("S9A1_MYSQL_TEST_CONFIG")))
+            yield return("110CN mixed story late boss reaches one settlement and preserves normal rooms",MixedStoryLateBoss);
         yield return("Special-card receipt templates retain historical inventory flag shapes across login",SpecialCardInventoryFlagHistory);
+        yield return("110CN B28 card paid receipt accepts only complete current and pre-rental shapes",PaidCardHistoryRules);
+        yield return("110CN B32 dungeon card rewards verify quick fixed and account slots against the template",CardDestinationRules);
         yield return("Memory Land all six named kill orders reserve the surviving boss and hide its original spawn without shifting actors",MemoryLandRouteRules);
         yield return ("Storm card gold multiplier covers normal hidden scope zero overflow policy source and unchanged items cost",StormCardGoldRules);
         foreach(var test in ClearExperienceRuleCases())yield return test;
@@ -34,6 +39,8 @@ internal static partial class LocalDungeonSettlementTests
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
         yield return ("Grandine batched stone breaks retain independent rolls and receipts on rollback, replay and lost commit", GrandineBreakBatch);
+        if(Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is {Length:>0} pvf && Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is {Length:>0} profile)
+            yield return("110CN Chaos Gate Q12391 real layered boss completes exactly once without movie actors",()=>ChaosGateLayeredEnding(pvf,profile));
         yield return (StormWrathReturnCase,StormWrathReturnAfterCardCompletion);
         yield return (StormWrathMenuCase,StormWrathMenuAfterLayout);
         yield return("Dungeon rental clear real TCP balance notification replay and town exit retain one star",()=>FreeGoldTcp(false,rentalClear:true));
@@ -109,6 +116,9 @@ internal static partial class LocalDungeonSettlementTests
         yield return("Dungeon crystal vein146 scripted clear settles through the synthesized actor0 confirmation",CrystalVein146ScriptedClear);
         yield return("Dungeon 236 Anton upper Type0 body script removal clears once the boss receipt exists",AntonTowerUpperCleanup);
         foreach(var test in CardTimeoutCases())yield return test;
+        yield return("Automatic free card real MySQL preserves direct bag or mails overflow once",AutomaticOverflowMailAcceptance);
+        yield return("110CN B28 card MySQL replays pre-rental settlement and paid claim without another charge",PaidCardHistoryReplay);
+        yield return("110CN B32 dungeon MySQL paid consumables split into quick slots and replay without charging twice",PaidQuickSlotReplay);
         yield return("Wisdom story battle layer terminal quest proof rollback replay settlement and return",WisdomStorySynthetic);
         yield return("Wisdom story deferred layer rollback stale request and room return",()=>WisdomStorySynthetic(true));
         yield return("Wisdom story early layer TCP waits for committed death and preserves sequence",WisdomStoryDeferredTcp);

@@ -10,7 +10,7 @@ internal static class Client110AdvancedDungeonNaturalFlowTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
-        yield return ("110CN Meister clear retry after failed grid notification still grants rewards exactly once",
+        yield return ("110CN Meister clear retry after failed grid notification records weekly reward usage exactly once",
             Client110AdvancedAndNoblesseTests.MeisterClearRetryAfterFailedNotice);
         string? pvf = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
         string? profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
@@ -26,8 +26,10 @@ internal static class Client110AdvancedDungeonNaturalFlowTests
         catalogQuests.Prepare();
         var catalog = new LocalDungeonCatalog(provider, catalogQuests);
         var quests = new LocalGameplayRulesTests.QuestCatalog();
-        var store = new SqliteStateStore(Path.Combine(Program.Work, "advanced-natural-" + Guid.NewGuid().ToString("N") + ".db"));
-        await store.InitializeLocalEntryAsync(default);
+        // This route also commits account-wide Storm's Wrath progress, absent from the legacy SQLite fixture.
+        await using var database = await MySqlTestDatabase.CreateAsync();
+        await using var lease = await MySqlLocalEntryTests.Activate(database);
+        var store = new MySqlStateStore(lease, fastRuntimePath: true);
         LocalAccountSnapshot account;
         using (var write = await store.PrepareLoginAsync(Guid.NewGuid(), default)) { write.Commit(); account = write.Proposed; }
         using (var write = await store.PrepareSaveAsync(account, account with { Phase = LocalEntryPhase.CharacterList }, false, default))
@@ -75,7 +77,9 @@ internal static class Client110AdvancedDungeonNaturalFlowTests
             };
             if (LocalStormWrathWeeklyRules.Supports(dungeon))
             {
-                var now = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+                // The weekly route must write to the same database as the
+                // subsequent death and fresh-login assertions.
+                var now = DateTimeOffset.UtcNow;
                 var admission = LocalStormWrathWeeklyRules.Admission(account, now);
                 run = run with { StormWrathWeek = admission.Week };
                 var nextAssets = LocalStormWrathWeeklyRules.Attach(assets, run);
@@ -84,6 +88,7 @@ internal static class Client110AdvancedDungeonNaturalFlowTests
                 { Progression = LocalProgressionRules.ChargeFatigue(hero.Gameplay.Progression, now, true, cost: admission.Cost) } };
                 using var write = await store.PrepareGameplayChangeAsync(account, assets, hero, nextAssets, default);
                 write.Commit(); account = write.ProposedAccount; assets = write.ProposedAssets;
+                LocalStormWrathWeeklyRules.RequireAdmission(account, run);
             }
             string label = $"gate={gate} dungeon={dungeon} maze={definition.MazeIndex} map={room.MapId}";
             CommandContext Context() => new(account.OwnerGuid, new(true, 0, null, ImmutableDictionary<Type, IModuleState>.Empty
@@ -120,8 +125,19 @@ internal static class Client110AdvancedDungeonNaturalFlowTests
             var persisted = await store.ReadAssetsAsync(account, default);
             Check.True(persisted.Receipts.Keys.Any(key => key.StartsWith($"dungeon-death:{run.RunId:N}:", StringComparison.Ordinal)),
                 $"{label}: permanent death receipt is missing");
+            if (LocalStormWrathWeeklyRules.Supports(dungeon))
+            {
+                var week = account.Adventure.StormWrathWeek;
+                Check.True(week?.Week == run.StormWrathWeek
+                    && week.Cleared.Contains(run.CharacterId), $"{label}: weekly clear was not recorded");
+            }
             Console.WriteLine($"NATURAL_CLEAR {label} dead={run.DeadActors.Count} UI=NOT_OBSERVED");
         }
+        using var login = await new MySqlStateStore(lease).PrepareLoginAsync(Guid.NewGuid(), default);
+        var weekly = login.Proposed.Adventure.StormWrathWeek;
+        Check.True(weekly is not null && weekly.Week == account.Adventure.StormWrathWeek?.Week
+            && weekly.Bound.Contains(account.Selected!.Id) && weekly.Cleared.Contains(account.Selected.Id),
+            "Weekly admission and clear must survive a fresh login");
     }
 
     private static bool RequiredDeath(LocalDungeonDefinition definition, LocalDungeonMonster monster)

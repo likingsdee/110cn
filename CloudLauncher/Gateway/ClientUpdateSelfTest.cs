@@ -1,3 +1,4 @@
+using DNF100.Updates;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +12,21 @@ internal static class ClientUpdateSelfTest
 {
     internal static async Task RunAsync()
     {
+        static void Reject(string path, string profile)
+        {
+            try { UpdateRules.ValidatePath(path, profile); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException($"Unexpected update path {path} for {profile}");
+        }
+        foreach (string path in new[] { "audio.xml", "SoundPacks/sounds_char_wizard.npk", "SoundPacks/sounds_char_wizard_effect.npk" })
+        {
+            UpdateRules.ValidatePath(path, UpdateRules.Profile110);
+            Reject(path, UpdateRules.Profile);
+        }
+        foreach (string path in new[] { "other.xml", "SoundPacks/audio.xml", "SoundPacks/other.npk",
+                     "SoundPacks/sounds_char_wizard.npk.bak", "SoundPacks/../audio.xml" })
+            Reject(path, UpdateRules.Profile110);
+
         string root = Path.Combine(Path.GetTempPath(), "hf100-updates-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "files"));
         try

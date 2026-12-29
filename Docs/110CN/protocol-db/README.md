@@ -1,6 +1,6 @@
 # 110CN 协议与函数知识库 (`dnf110_knowledge.db`)
 
-> 生成时间：`2026-12-14T09:04:36Z` | 构建耗时：`0.07s` | 目标二进制：`DNF.exe` (ImageBase `0x140000000`)
+> 生成时间：`2026-12-22T03:49:45Z` | 构建耗时：`2.59s` | 目标二进制：`DNF.exe` (ImageBase `0x140000000`)
 
 > 本次仅重放精标覆盖层；二进制、索引资产与源码自动扫描事实沿用当前导出，未重新验证其外部输入。
 
@@ -8,12 +8,12 @@
 
 | 维度 | 数量 | 说明 |
 | :--- | ---: | :--- |
-| **协议总记录 (`packets`)** | **4188** | C2S: 1321 / ACK: 1156 / NOTI: 1711 |
-| **客户端函数 (`functions`)** | **849** | 含 Ghidra 符号、精标函数及关键反序列化原语 |
-| **关键流程/避坑 (`flows`)** | **209** | 跨包顺序、13B基类头、dl_flag 极性等核心规则 |
+| **协议总记录 (`packets`)** | **4177** | C2S: 1317 / ACK: 1149 / NOTI: 1711 |
+| **客户端函数 (`functions`)** | **497** | 含 Ghidra 符号、精标函数及关键反序列化原语 |
+| **关键流程/避坑 (`flows`)** | **203** | 跨包顺序、13B基类头、dl_flag 极性等核心规则 |
 | **DNF.exe 二进制直扫** | C2S 1297 / ACK 1147 / NOTI 1708 | 附官方枚举名表 CMD 2163 + NOTI 2475 |
-| **C2S 服务端对接状态** | implemented 443 / silent 26 / missing 852 | 自动解析 `GameplayRoutes.CreateClient110BridgeRoutes` 与 `Client110BridgeModule` |
-| **协议验证层级** | curated 842 / index_asset 108 / auto_binary 3233 / auto_server 5 | 合并优先级：`overrides/*.json` > `index-110cn` > 二进制/源码自动扫描 |
+| **C2S 服务端对接状态** | implemented 341 / silent 25 / missing 951 | 自动解析 `GameplayRoutes.CreateClient110BridgeRoutes` 与 `Client110BridgeModule` |
+| **协议验证层级** | curated 839 / index_asset 0 / auto_binary 3332 / auto_server 6 | 合并优先级：`overrides/*.json` > `index-110cn` > 二进制/源码自动扫描 |
 
 ## 2. 常用秒查与增量回写命令
 
@@ -48,49 +48,52 @@ python build_knowledge_db.py --overrides-only
 
 | 业务域 (`domain`) | 总协议数 | C2S | ACK | NOTI | C2S 已实现 | C2S 静默 | 精标 (`curated`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `uncategorized` | 1094 | 314 | 310 | 470 | 25 | 4 | 2 |
-| `dungeon_combat` | 728 | 220 | 159 | 349 | 39 | 5 | 103 |
-| `events_misc` | 359 | 69 | 75 | 215 | 10 | 2 | 23 |
-| `quest_adventure` | 271 | 108 | 97 | 66 | 29 | 2 | 64 |
-| `inventory_assets` | 264 | 93 | 90 | 81 | 41 | 0 | 52 |
+| `uncategorized` | 1130 | 333 | 323 | 474 | 1 | 4 | 1 |
+| `dungeon_combat` | 733 | 224 | 160 | 349 | 38 | 5 | 102 |
+| `events_misc` | 360 | 70 | 75 | 215 | 10 | 2 | 23 |
+| `inventory_assets` | 280 | 99 | 100 | 81 | 23 | 0 | 53 |
+| `quest_adventure` | 275 | 110 | 99 | 66 | 29 | 2 | 65 |
 | `social_guild` | 182 | 60 | 78 | 44 | 19 | 0 | 30 |
-| `entry_assets` | 151 | 80 | 32 | 39 | 73 | 7 | 151 |
-| `entry_system` | 145 | 41 | 43 | 61 | 3 | 1 | 8 |
-| `commerce_mall` | 136 | 39 | 41 | 56 | 3 | 4 | 9 |
-| `bakal_legion` | 131 | 47 | 29 | 55 | 43 | 1 | 124 |
-| `party_coop` | 119 | 34 | 24 | 61 | 3 | 0 | 6 |
+| `entry_assets` | 153 | 80 | 32 | 41 | 74 | 6 | 153 |
+| `entry_system` | 150 | 48 | 42 | 60 | 3 | 1 | 9 |
+| `commerce_mall` | 146 | 40 | 45 | 61 | 4 | 4 | 9 |
+| `bakal_legion` | 128 | 44 | 29 | 55 | 40 | 1 | 121 |
+| `party_coop` | 119 | 34 | 24 | 61 | 4 | 0 | 8 |
 | `advanced_dungeon` | 103 | 36 | 30 | 37 | 36 | 0 | 103 |
 | `raid_shared` | 97 | 23 | 17 | 57 | 0 | 0 | 0 |
-| `social_chat` | 78 | 28 | 22 | 28 | 13 | 0 | 23 |
-| `equipment_growth` | 64 | 22 | 22 | 20 | 6 | 0 | 6 |
-| `skills_prefs` | 39 | 16 | 13 | 10 | 10 | 0 | 3 |
+| `social_chat` | 80 | 29 | 23 | 28 | 14 | 0 | 23 |
+| `equipment_growth` | 68 | 23 | 25 | 20 | 7 | 0 | 7 |
+| `skills_prefs` | 35 | 14 | 10 | 11 | 7 | 0 | 3 |
 | `party_p2p` | 28 | 11 | 7 | 10 | 11 | 0 | 28 |
-| `客户端遥测与零填充裁剪` | 28 | 26 | 2 | 0 | 26 | 0 | 0 |
 | `expert_job` | 27 | 11 | 10 | 6 | 11 | 0 | 27 |
 | `equipment_craft` | 21 | 11 | 10 | 0 | 10 | 0 | 21 |
-| `商城与礼包` | 18 | 3 | 10 | 5 | 3 | 0 | 0 |
-| `背包装备与喂养` | 18 | 7 | 11 | 0 | 7 | 0 | 1 |
-| `选角建角与进城` | 14 | 4 | 4 | 6 | 4 | 0 | 1 |
 | `events_attendance` | 8 | 2 | 1 | 5 | 2 | 0 | 8 |
-| `春节与活动道具` | 8 | 3 | 5 | 0 | 3 | 0 | 0 |
 | `event_mall` | 7 | 3 | 0 | 4 | 3 | 0 | 7 |
 | `return_system` | 6 | 1 | 1 | 4 | 1 | 0 | 6 |
 | `adventure_farm` | 5 | 1 | 1 | 3 | 1 | 0 | 5 |
+| `event_festival` | 5 | 1 | 2 | 2 | 1 | 0 | 5 |
 | `main_mission_system` | 5 | 1 | 1 | 3 | 1 | 0 | 5 |
 | `raid` | 5 | 1 | 0 | 4 | 1 | 0 | 5 |
-| `任务与商店` | 5 | 1 | 4 | 0 | 1 | 0 | 0 |
 | `dungeon_pve` | 4 | 1 | 1 | 2 | 1 | 0 | 4 |
-| `event_festival` | 3 | 1 | 1 | 1 | 1 | 0 | 3 |
+| `skill` | 4 | 1 | 1 | 2 | 1 | 0 | 4 |
 | `mall_premium` | 3 | 0 | 0 | 3 | 0 | 0 | 3 |
 | `pet` | 3 | 0 | 0 | 3 | 0 | 0 | 3 |
 | `weiyang` | 3 | 1 | 1 | 1 | 1 | 0 | 3 |
-| `社交与组队` | 3 | 0 | 2 | 1 | 0 | 0 | 0 |
+| `mall_premium` | 2 | 0 | 0 | 2 | 0 | 0 | 2 |
+| `manual_updates` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
 | `quests_npc` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
 | `town` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
 | `activity` | 1 | 0 | 0 | 1 | 0 | 0 | 1 |
+| `equipment` | 1 | 1 | 0 | 0 | 1 | 0 | 1 |
+| `背包装备与喂养` | 1 | 1 | 0 | 0 | 1 | 0 | 1 |
+| `选角建角与进城` | 1 | 1 | 0 | 0 | 1 | 0 | 1 |
 
 ## 4. 高频关键流程与避坑速查 (`flows`)
 
+- **`account_cargo_deposit_capacity_240_limit_110cn`** (`inventory_assets`) — **110CN账号仓库点击存入金币按钮时N13 list=12容量不可超过etc/accountcargo.etc上限240**
+  - 流程：客户端打开账号仓库点击存入金币弹窗时在0x55fef86取全局AccountCargoMgr(0xb498ed8)并调用0x15b9800精确查找当前AccountCargoCapacity，随后在0x55fef92直接读取[rax+4](金币上限)并与当前金币求差计算最大可存入金额。
+  - 避坑：1) etc/accountcargo.etc最高阶段为240(金币上限800000000)，无256阶段；2) 0x55fef92对0x15b9800返回值未判空，若服务端下发N13 list=12 capacity=256，点击存入按钮在发C307前即空指针(0xC0000005)闪退；3) 服务端GM拉满上限应为240，且Client110AssetsPackets.Cargo应对存量>240且无240+槽位物品的账号下发钳制为240。
+  - 关联包：`N13, C307, ACK307, C308, ACK308`
 - **`account_material_inventory44_vs_common45_native_shop`** (`inventory_assets`) — **110CN账号材料44与账号共用45的原生tag、商店计数及N13容量边界**
   - 流程：1) [stack in account inventory] I32==1 -> token5E29 -> template+1A30 -> CountMaterialsAcrossCargos选择list44；[stack in account common item inventory]空标志 -> token5F0B -> template+1A5A -> list45。2) 商店[material account inventory type]空标志将resourc
   - 避坑：不得把数字账号材料tag与空common tag等价，也不得为解决计数迁入45、伪造第二份客户端库存或仅追加N13/list0制造完成。旧普通背包材料需要沿原资产owner、完整UID和同次事务迁入正确账号库存；客户端原生静态代码不证明生产迁移或UI验收已通过。N550扩容结构与64以上容量本轮未验证，不能宣称支持256槽。
@@ -108,6 +111,12 @@ python build_knowledge_db.py --overrides-only
   - 关联包：`C507, ACK507, N13, N14, N2171`
 - **`advanced_dungeons_20261205_full_audit`** (`advanced_dungeon`) — **110CN 全高级地下城 2026-12-05 全景修复铁律（通关 state=3 即时发奖 / 严格仿官周次与名望 / 未知之森 Ch87 / 贵族机要持久化）**
 - **`advanced_dungeons_auto_entry_clear_cards_and_return_button`** (`advanced_dungeon`) — **110CN 五大周常高级本开局倒计时自动进图、Boss专属掉落、真实4选1翻牌与N261返回城镇按钮铁律**
+- **`adventure_friend_cross_map_party_and_inspect_20261217`** (`party_coop`) — **110CN 冒险团好友跨地图组队/查角色信息及同频道跨 Area 菜单交互流程**
+  - 流程：1. 对方从未进入本端当前地图（UserMgr::FindUser 为 NULL）：客户端弹出简版菜单（邀请/参加组队 + 角色信息）。
+   - 点击「角色信息」：发 52B C2147(actionType=0, lookupMode, serverGroup, 30B targetName) -> 服务端查全服在线角色回 ACK2147(U8(1)+U32(0)+U32(uid)+Mode0[3..]+Mode3[3..])；不在线回 [0,1,0]。
+   - 点击「
+  - 避坑：1) ACK2148 失败必须严格 7B (U8(0)+U16(err)+U8(group)+U8(ch)+U16(partyId))；2) C2147/C2148 目标名是定长 30B NUL 结尾 CP936 字符串而非 4B length-prefixed block；3) 巴卡尔 ch82 与 100 级基线仍保留原 SharedArea 门禁以维持招募预览语义。
+  - 关联包：`C10, N7, C2147, ACK2147, C2148, ACK2148`
 - **`adventure_full_closure_110cn`** (`quest_adventure`) — **110CN 冒险团全功能闭环（收藏簿/胶囊/他人查看/阿拉德冒险/成就/收集箱/加百利）**
   - 流程：1) 进城: N1363 + N1331(mode=0 基本资料/勋章/胶囊+0x2080/+0x208C) + N1331(mode=2 0x157C 角色收藏簿) + N1337 + N1883 + N1969(12028B 3区) + N2176 + N2433(type=0/1); 2) 角色收藏簿: C1468/C1469(ACK1469 57B无7B组前缀)/C1470 成功后补推 N1331(mode=2); 3) 查看他人 C1395(other): N133
   - 避坑：1) N1331 mode=0 会清空收藏簿，平时增量刷新必须用 mode=1; 2) mode=2 组表遇首个 (0,0) 提前终止循环; 3) 110CN ACK1469 只有 U8(1)+Block(52B)，不能带 100 级 7B 组前缀; 4) C1801 招募在 110CN 必须走 ProjectOrdinaryBagChange110Async 禁发 153B N14; 5) N1884 商品项三元组顺序为 (itemId, stock, price)，C18
@@ -120,26 +129,6 @@ python build_knowledge_db.py --overrides-only
   - 流程：1) 达芙妮批量分解循环(0x52b948d..0x52b9557)对每件装扮连续发送 C202(6B)，服务端 Used 成功回 ACK202 + 轻量 N14(list=0) 增量（不发全量 N13 list=0/list=1，仅 Replay 兜底发 N13），同时允许镶嵌 grade=0 黯淡徽章按 0 分计入；2) C256 徽章合成 Used 成功同样发 ACK256 + 轻量 N14(list=0) 增量（同槽换模板先删后写）；3) LocalPvfItemTe
   - 避坑：1) C202 每次若发全量 N13(list=0 ~17KB + list=1 ~9KB = 26KB)，批量分解 24+ 件将灌入 624KB~1MB+ 并反复重建客户端背包 CItem* 指针，直接导致主线程卡顿、44 次 Disassembly target changed 及 Connection reset by peer 断线；2) LocalItemTemplate.UsableJobs 仅 16 位(job 0..15)，多职业含 [archer] 礼盒(如
   - 关联包：`C202, ACK202, C256, ACK256, C160, C1499, C737, N14`
-- **`bakal_100_to_110_diff_01`** (`bakal_legion`) — **巴卡尔 100→110 协议破坏性差异 DIFF-01: C656, C662**
-  - 流程：C656 与 C662 末尾均新增 1 个 U8（来自 0x3d9fdf0(r14)）。对 RaidType==8（巴卡尔攻坚战），当 mode_radio/sirocoHardModeControl 控件可见时返回 (hardRaw != 0) ? 1 : 0，不可见返回 0；其他团本返回该控件勾选/选中值 0x86c8c0(ctrl)。
-  - 避坑：方向=C2S, 字节变化=+1B
-  - 关联包：`C656, C662`
-- **`bakal_100_to_110_diff_02`** (`bakal_legion`) — **巴卡尔 100→110 协议破坏性差异 DIFF-02: N577, N578, N743**
-  - 流程：CNRDRaidManager::GetRaidMemberInfo (0x39a39e0) 在原 100 级尾字段 RawB4Bool (+0xb4) 之后新增读取 1 个 U8 存入 [member+0xc4]。Metadata 本身 12 个 flag 字节顺序不变，但内嵌 Leader Member 同样 +1B。因此 N577 每行 +1B，N578 action=0 +(1+N)B / action=2 +1B / action=3 +NB（action=4 不变
-  - 避坑：方向=S2C, 字节变化=+1B per RaidMember
-  - 关联包：`N577, N578, N743`
-- **`bakal_100_to_110_diff_03`** (`bakal_legion`) — **巴卡尔 100→110 协议破坏性差异 DIFF-03: N587**
-  - 流程：N587 (0x39ab510 主路径，巴卡尔 RaidType==8 走此路径) 每张奖励卡在原 16B (U8+U32+U16+U8+U32+U32) 后无条件 ReadBytes(dst, 0x15) 追加读取 21B 词条成长/自定义属性数据并写入 item+0xbf..0xd3。
-  - 避坑：方向=S2C, 字节变化=+21B per RewardCard (16B -> 37B)
-  - 关联包：`N587`
-- **`bakal_100_to_110_diff_04`** (`bakal_legion`) — **巴卡尔 100→110 协议破坏性差异 DIFF-04: N2068**
-  - 流程：N2068 (0x126c3b0) 每条竞拍品由 U32+U32+1×U8 (9B) 扩展为 U32+U32+4×U8 (12B)。当且仅当第 4 个 U8 == 1 时，紧随其后 ReadBytes(dst, 0xbc) 读取 188B 完整物品结构（Inven_Item / 110CN ItemCore）。
-  - 避坑：方向=S2C, 字节变化=+3B fixed (+188B conditional) per AuctionItem (9B -> 12B or 200B)
-  - 关联包：`N2068`
-- **`bakal_100_to_110_diff_05`** (`bakal_legion`) — **巴卡尔 100→110 协议破坏性差异 DIFF-05: C2069, C2070, C2071, C2073, C2088, N2351, N2352**
-  - 流程：巴卡尔专属结构体封包 (C2069/C2070/C2071/C2073/C2088 及 S2C N2351/N2352) 均包含 13B (+0x00..+0x0c) 基类包头占位。C2S 侧这 13B 未初始化为栈上随机字节，服务端解码必须跳过前 13B 严禁校验；S2C N2351/N2352 服务端发包须前置 13B 零填充，有效载荷均从 +0x0d 开始。
-  - 避坑：方向=BOTH, 字节变化=13B embedded ST_PACKET_HEADER prefix
-  - 关联包：`C2069, C2070, C2071, C2073, C2088, N2351, N2352`
 - **`bakal_4p_boss_host_align_and_deferred_phase2`** (`bakal_legion`) — **巴卡尔多人 Boss 控权模 8 对齐队长、首房 N29 0xFF、正殿二阶段 DirectMove(0x3F) 无缝重入与二阶段 N570 全员就绪门控铁律**
   - 流程：1) 控权按模数 8 收敛到队长物理槽位：巴卡尔团本 C2061 进图时，LocalDungeonActorSpace.Reserve 按模数 8 与 leader.PartySlot(0..3) 对齐主 Boss 的 ActorId，使 abs(ActorId) % 8 == leader.PartySlot；同时对巴卡尔正殿 100003149 的有怪房间步进按 BakalPalaceActorAlignStep=8 向上取整，保证 (1,1) 一阶段 109014482
   - 避坑：① 客户端 0x471f5a0 取模除数是 0x45d1720 返回的固定常量 8 而非 partySize；② 多人正殿 (1,1)->(1,5) 若走运行态同图 N29 切房，UDP 0x15 与 TCP N29(CreateRoom=1) 时序竞态及 560ms 父对象 109014482 销毁会导致 PhaseShiftScreen(109105725) 无人销毁，Etc_InComing_1 永久锁死技能键（云服 events_805dada3 #7054..#70
@@ -206,3 +195,19 @@ python build_knowledge_db.py --overrides-only
   - 流程：1) 4门将(3154/3156/3157/3158)与3龙(3150/3151/3152)在PVF中(0,0)为安全补给通行房(NPC+跨格传送门，无Boss)，[LOCATION SPECIFIC XY]为Boss战斗房；2) 击破后约2s客户端发 C2069(0,0)，服务端幂等CommitDungeonClear后以 AllowBakalAfterMoveMap=true 将全小队切至(0,0)安全房并清除 LocalDungeonSettlementState，下发
   - 避坑：1) 严禁将4门将/3龙的(0,0)一刀切视为死房覆盖为null，否则已击破门将冷却期内重进会重刷活门将陷入死循环；2) LocalDungeonEnterCommand 须带 AllowUnreachableStartRoom=true 才能突破 CanReachBossByGates 校验直落(0,0)；3) C2069 切房须在 LocalDungeonOutcome.StateChanges 中同步清除 LocalDungeonSettlementState，否则进入
   - 关联包：`C2069, C2061, N29, N36, N2293, C2115, N2380, N2381, N11`
+- **`bakal_last_blow_and_minimal_clear_count_rewards_auction`** (`bakal_legion`) — **100003149 -> 100003165 最后一击衔接、[MINIMAL DUNGEON CLEAR COUNT]=2 与 110CN 结算协议与原生窗口入口**
+  - 流程：1) 每次小队通关任一巴卡尔副本，参与队员 ClearedDungeonCount + 1；2) 击败爆龙王正殿(100003149) 时，若启用 EnableLastBlowTransition，服务端置符号 201=0、将最后一击(100003165) 从 Locked(1) 解锁为 Open(0) 并广播 N572 + N570，开启 180s 倒计时；3) 以下为服务端结算包与定时器顺序。100003165 为地图内最后一击。本服将各队直接送入演出房 (1,0) /
+  - 避坑：1) N587 每张奖励卡严格 37B(16B + 21B 词条成长块)，少 21B 会直接破坏客户端流解析；2) N2068 仅在 hasItemCore188==1 时紧跟 188B，!=1 时严禁附带；3) 中标者若在结标前离线/断线或金币不足，严禁免单发拍品或凭空分红，必须流拍；4) 翻牌与竞拍奖励邮件须等角色出图回到城镇就绪后投递，避免副本中改背包状态。 5) C652 表明选牌输入，不能作为自动翻牌结束的已证回执。
+  - 关联包：`C117, C46, C72, C652, ACK652, C1901, ACK1901, N572, N574, N578, N587, N588, N2067, N2068, N2069`
+- **`bakal_member_claim_mode0_servergroup_and_reconnect_flow`** (`bakal_legion`) — **110CN 非队长认领攻坚身份(N2 Mode0 Set4b4)、两阶段 C120 重连恢复与战况表/Boss血条同步铁律**
+  - 流程：1) 进城/入团/重连 N2 Mode0 必须在倒数第 26 字节(0x43073ed->0x43073fa Set4b4)写入 character.ServerGroup(110CN=1)，使 [MyUser+0x4b4] 与 N578 成员 MatchRaw04(=1) 一致；2) 新入团或重连收到 N578(Action=0) 后，IsMeInRaid(0x39a2d80) 校验通过并调用 SetMyRaidId(0x39af5e0)，战况表(0x11f0fb0/0x1
+  - 避坑：1) 致命坑：N2 Mode0 尾部 0x43073ed 若沿用 100 级写死 U8(0)，会导致 110CN 全客户端 214 处 GetServerGroup() 读 0，使 N578(0) 认领 100% 失败，同时触发队员看不到战况表、N574(2) 被丢弃、巴卡尔/四龙顶部 Boss 血条为空、且直到有人触发 N578(Action=3) 才突然恢复的假象；2) 严禁在第 1 次 C120(SpecialLobby Ready=false) 就消费 Disconn
+  - 关联包：`N2, N578, N2309, N574, C120, C121, C654, C2071`
+- **`bakal_multiplayer_c2061_direct_move_zero_blackscreen`** (`bakal_legion`) — **巴卡尔多人 C2061 零黑屏进图、C45 过门与攻城怪房间实体注入**
+  - 流程：1) 小队长发 C2061(45B，跳13B)；2) 服务端校验小队长、1500ms 切营地冷却、正殿再入场冷却、[PARTY MAX]=1 互斥及 8 张核心图 (0,0) 死房覆盖，并按当前三条走廊活跃攻城怪(12->109014471 brute / 13->109014479 steel dragon)构造 ExtraMonstersByMapId(NativeSpawnIndex=10000, Level=140, Type=3, team=100)；3) 若分队
+  - 避坑：1) DNF.exe 0x49fbda0 -> 0x49f2b40(0x49f3493) 多人过门硬铁律：门框人数阈值 threshold = floor(N*0.5 + 1.0)（2人队必须2人都进门框，3人至少2人，4人至少3人，不足返回3永不发C45）；仅 Host([g_Party+0x120]==MySlot, 0x4a5abd0) 发 C45；任意成员 g_Party+0x1e0(0x4a57930) 或 +0x1d8(0x4a579a0) 非0均拦截 C45；N
+  - 关联包：`C2061, ACK2061, N2, N3, N9, N11, N26, N27, N28, N29, C37, C39, C45, C72, C2072, N570, N571, N572, N2293, N2294, N2298`
+- **`bakal_multiplayer_n38_n3_c2072_sync`** (`bakal_legion`) — **巴卡尔多人走廊清怪 N38 同房广播与进图 N3/C2072 对称同步**
+  - 流程：1) C2061进图时，DirectMoveFollowerIntoDungeonAsync须在N29建房后与队长侧对称补发一轮全员N3 State；2) 队长发C2072(非Host客户端0x58e9770不发C2072)后须将N2293/N2294同步推送给同小队在图队友；3) 任意队员击杀怪物发C39后，MirrorMonsterDeathToPartyPeersAsync须对齐100级团本LocalRaidRecruitDelivery.Shared.cs:383-3
+  - 避坑：1) DNF.exe 0x43fc0463/0x46c0294中CDungeon+0xcec实际为[individual map movement]标签(0x60ed0c5)，并非[check stuck in immovable](0x60ed0f3)，巴卡尔走廊100003160..3162的+0xcec为0，N29尾字节传物理槽位0..3与100团本Scene110完全一致；2) 仅修改队友内存DeadActors而不下发N38会导致非击杀方客户端缺少服务端死亡回执；3
+  - 关联包：`C2061, C2072, C37, C39, N38, N3, N29, N2293, N2294`

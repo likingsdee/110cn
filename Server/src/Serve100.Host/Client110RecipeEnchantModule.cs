@@ -6,13 +6,19 @@ namespace Serve100.Host;
 
 internal static class Client110RecipeEnchantModule
 {
-    public static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> Routes(LocalClient110WorkshopCatalog catalog)
+    public static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> Routes(
+        LocalClient110WorkshopCatalog catalog,
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false)
     {
-        yield return new(RouteTableBuilder.GameKey(Client110RecipeEnchantPackets.RecipeOpcode), new Handler(catalog));
-        yield return new(RouteTableBuilder.GameKey(Client110RecipeEnchantPackets.PortableEnchantOpcode), new Handler(catalog));
+        yield return new(RouteTableBuilder.GameKey(Client110RecipeEnchantPackets.RecipeOpcode), new Handler(catalog, quests, unlockSpecialChannelQuests));
+        yield return new(RouteTableBuilder.GameKey(Client110RecipeEnchantPackets.PortableEnchantOpcode), new Handler(catalog, quests, unlockSpecialChannelQuests));
     }
 
-    private sealed class Handler(LocalClient110WorkshopCatalog catalog) : IFrameHandler
+    private sealed class Handler(
+        LocalClient110WorkshopCatalog catalog,
+        ILocalQuestCatalog? quests,
+        bool unlockSpecialChannelQuests) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -30,11 +36,17 @@ internal static class Client110RecipeEnchantModule
             try
             {
                 if (before is null) return await Reject("No selected inventory");
+                // Slot contents and the inventory revision can both change before a retry.
+                // A freshly wrapped sequence, however, is a different operation.
+                if (context.NativeRequestIsNew == false || context.NativeRequestPosition is { } position
+                    && (position < 0 || unchecked((ushort)position) != packet.Sequence))
+                    return await Reject("Stale native workshop request");
                 var rows = LocalItemRules.All(before);
                 LocalItemAsset Find(byte list, ushort slot) => rows.SingleOrDefault(row => row.Location == list && row.Slot == slot)
                     ?? throw new InvalidDataException("Requested recipe or enchant slot is empty");
                 var previous = context.Session.Snapshot.Get<LocalClient110WorkshopReplay>();
-                bool currentReplay = previous is not null && previous.Revision == before.Revision
+                bool currentReplay = context.NativeRequestIsNew is null && previous is not null
+                    && previous.Revision == before.Revision
                     && previous.AccountRevision == before.AccountRevision && previous.CharacterId == before.CharacterId;
                 if (recipe)
                 {
@@ -101,6 +113,8 @@ internal static class Client110RecipeEnchantModule
                         packet.Sequence, Client110EntryPackets.FameUpdate(character.Id, fame), token);
                 }
                 await Reply(Client110RecipeEnchantPackets.PortableEnchantSucceeded());
+                await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                    context, packet.Sequence, quests, LocalQuestsRules.IsClient110EnchantQuest, token, unlockSpecialChannelQuests);
             }
             return new("Client110RecipeEnchantUsed");
         }

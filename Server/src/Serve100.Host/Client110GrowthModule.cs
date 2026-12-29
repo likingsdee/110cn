@@ -15,27 +15,41 @@ namespace Serve100.Host;
 /// </summary>
 public static partial class Client110GrowthModule
 {
+    internal const string OptionGrowthSucceeded = "Client110OptionGrowthSucceeded";
+
     public static Dictionary<ushort, IFrameHandler> BuildCommandHandlers(
-        Func<LocalBattlePassDefinition?>? battlePass = null)
+        Func<LocalBattlePassDefinition?>? battlePass = null,
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false)
     {
         var handlers = new Dictionary<ushort, IFrameHandler>
         {
-            [Client110GrowthPackets.OptionGrowthOpcode] = new OptionGrowth2012Handler(battlePass),
+            [Client110GrowthPackets.OptionGrowthOpcode] = new OptionGrowth2012Handler(battlePass, quests, unlockSpecialChannelQuests),
             [Client110GrowthPackets.OptionTransmitOpcode] = new OptionTransmit2013Handler(battlePass),
             [Client110GrowthPackets.EquipChangeOpcode] = new EquipChange2082Handler(),
             [Client110GrowthPackets.OptionLotteryOpcode] = new OptionLottery2053Handler(),
             [Client110GrowthPackets.OptionLevelLotteryOpcode] = new OptionLevelLottery2054Handler(),
-            [Client110GrowthPackets.MistGearExchangeOpcode] = new MistGearExchange1561Handler(),
-            [Client110GrowthPackets.CollectionExtractOpcode] = new CollectionExtract2135Handler(),
-            [Client110GrowthPackets.CollectionCollectOpcode] = new CollectionCollect2136Handler(),
-            [Client110GrowthPackets.EquipmentSpecificitySaveOpcode] = new EquipmentSpecificitySave2137Handler(),
+            [Client110GrowthPackets.MistGearExchangeOpcode] = new MistGearExchange1561Handler(quests, unlockSpecialChannelQuests),
+            [Client110GrowthPackets.CollectionExtractOpcode] = new CollectionExtract2135Handler(quests, unlockSpecialChannelQuests),
+            [Client110GrowthPackets.CollectionCollectOpcode] = new CollectionCollect2136Handler(quests, unlockSpecialChannelQuests),
+            [Client110GrowthPackets.EquipmentSpecificitySaveOpcode] = new EquipmentSpecificitySave2137Handler(quests, unlockSpecialChannelQuests),
             [Client110GrowthPackets.BakalWeaponEffectOpcode] = LocalSessionProjectionGate.Serialize(new BakalWeaponEffectHandler()),
             [Client110GrowthPackets.WeaponCloneTransformOpcode] = new WeaponCloneTransform1978Handler(isSkin: false),
             [Client110GrowthPackets.SkinCloneTransformOpcode] = new WeaponCloneTransform1978Handler(isSkin: true)
         };
-        RegisterEquipmentBookHandlers(handlers);
+        RegisterEquipmentBookHandlers(handlers, quests, unlockSpecialChannelQuests);
         return handlers;
     }
+
+    // 同模板转移、洗练后的槽位和模板号仍可相同，必须在提交新资产计划前核对原生请求。
+    private static bool StaleGrowthRequest(RouteContext context, ushort sequence)
+        => context.NativeRequestIsNew == false || context.NativeRequestPosition is { } position
+            && (position < 0 || unchecked((ushort)position) != sequence);
+
+    private static ReadOnlySpan<byte> CurrentGrowthBody(WirePacket packet, RouteContext context)
+        => StaleGrowthRequest(context, packet.Sequence)
+            ? throw new ProtocolException("Stale native growth request")
+            : packet.Body;
 
     // ======================== C507 通道次元晶体 (324 / 325 / 342 / 344) ========================
 
@@ -45,11 +59,12 @@ public static partial class Client110GrowthModule
         RouteContext context,
         CancellationToken token)
     {
-        if (dto.List != 0)
+        if (dto.List != 0 || StaleGrowthRequest(context, sequence))
         {
             await Client110FestivalItemsModule.SendAckAsync(context, Client110FestivalItemsPackets.ItemActionOpcode, sequence,
                 LocalQuestTicketPackets.Rejected(dto), token);
-            return new("Client110OptionCrystalRejected", "Crystal must be in ordinary bag");
+            return new("Client110OptionCrystalRejected", dto.List != 0
+                ? "Crystal must be in ordinary bag" : "Stale native crystal request");
         }
 
         LocalClient110OptionLotteryCommand command;
@@ -120,6 +135,12 @@ public static partial class Client110GrowthModule
                     IsEquipmentLottery: true);
                 break;
             case 344: // 0x158: arg0 = (listFlag << 16) | targetSlot, arg1 = (optSlot << 16) | newOptionId
+                if ((dto.Argument0 >> 16) > byte.MaxValue || (dto.Argument1 >> 16) > 3 || (dto.Argument1 & 0xFFFF) == 0)
+                {
+                    await Client110FestivalItemsModule.SendAckAsync(context, Client110FestivalItemsPackets.ItemActionOpcode, sequence,
+                        LocalQuestTicketPackets.Rejected(dto), token);
+                    return new("Client110OptionCrystalRejected", "Invalid single option crystal selection");
+                }
                 command = new LocalClient110OptionLotteryCommand(
                     sequence,
                     TargetList: (byte)(dto.Argument0 >> 16),
@@ -149,14 +170,18 @@ public static partial class Client110GrowthModule
             return new("Client110OptionCrystalRejected", outcome.Reason);
         }
 
+        // DNF.exe 0x1445736b0 (ACK507) 会对 dto.Slot 执行本地数量 -1（剩 1 个时清槽），随后调用 0x140df5e50 刷新洗练窗口。
+        // 因此必须：先推送目标装备更新（不含 dto.Slot）与 N2429，再发 ACK507，最后补发 dto.Slot 权威 N14 对齐，杜绝堆叠双扣。
         var bodies = BuildEquipmentGrowthProjection(
-            context, outcome.Account.Selected, before, assets, command.TargetList, command.TargetSlot);
+            context, outcome.Account.Selected, before, assets, command.TargetList, command.TargetSlot,
+            deferredBagSlot: dto.Slot);
         if (outcome.Applied?.EquipmentTransformed != true)
         {
             bodies.Add((0, Client110GrowthPackets.OptionLotteryCountNoticeOpcode,
                 Client110GrowthPackets.OptionLotteryCountNotice4(outcome.Applied?.LotteryPityCount ?? 1)));
         }
         bodies.Add((1, Client110FestivalItemsPackets.ItemActionOpcode, LocalQuestTicketPackets.Accepted(dto)));
+        bodies.Add((0, 14, Client110FestivalItemsModule.ConsumableSlotDelta188(assets, dto.Slot)));
 
         await Client110FestivalItemsModule.SendAllAsync(context, sequence, bodies, token);
         return new("Client110OptionCrystalUsed", $"action={dto.Action}; list={command.TargetList}; slot={command.TargetSlot}; lock=0x{command.LockedOptionMask:X}");
@@ -164,12 +189,15 @@ public static partial class Client110GrowthModule
 
     // ======================== C2012 装备属性成长 / 成长券 / 等级转移 ========================
 
-    private sealed class OptionGrowth2012Handler(Func<LocalBattlePassDefinition?>? battlePass = null) : IFrameHandler
+    private sealed class OptionGrowth2012Handler(
+        Func<LocalBattlePassDefinition?>? battlePass = null,
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             Client110OptionGrowthRequest req;
-            try { req = Client110GrowthPackets.ReadOptionGrowth110(packet.Body); }
+            try { req = Client110GrowthPackets.ReadOptionGrowth110(CurrentGrowthBody(packet, context)); }
             catch (ProtocolException ex)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionGrowthOpcode, packet.Sequence,
@@ -205,7 +233,9 @@ public static partial class Client110GrowthModule
             {
                 await Client110MallGiftModule.ProjectBattlePass110Async(context, packet.Sequence, outcome.Account, passDefinition, token);
             }
-            return new("Client110OptionGrowthSucceeded");
+            await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                context, packet.Sequence, quests, LocalQuestsRules.IsClient110OptionUpgradeQuest, token, unlockSpecialChannelQuests);
+            return new(OptionGrowthSucceeded);
         }
     }
 
@@ -216,7 +246,7 @@ public static partial class Client110GrowthModule
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             Client110OptionTransmitRequest req;
-            try { req = Client110GrowthPackets.ReadOptionTransmit110(packet.Body); }
+            try { req = Client110GrowthPackets.ReadOptionTransmit110(CurrentGrowthBody(packet, context)); }
             catch (ProtocolException ex)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionTransmitOpcode, packet.Sequence,
@@ -262,7 +292,7 @@ public static partial class Client110GrowthModule
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             Client110EquipChangeRequest req;
-            try { req = Client110GrowthPackets.ReadEquipChange110(packet.Body); }
+            try { req = Client110GrowthPackets.ReadEquipChange110(CurrentGrowthBody(packet, context)); }
             catch (ProtocolException ex)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.EquipChangeOpcode, packet.Sequence,
@@ -316,7 +346,7 @@ public static partial class Client110GrowthModule
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             Client110OptionLotteryRequest req;
-            try { req = Client110GrowthPackets.ReadOptionLottery110(packet.Body); }
+            try { req = Client110GrowthPackets.ReadOptionLottery110(CurrentGrowthBody(packet, context)); }
             catch (ProtocolException ex)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionLotteryOpcode, packet.Sequence,
@@ -333,15 +363,27 @@ public static partial class Client110GrowthModule
 
             if (outcome.StatusKind != LocalClient110GrowthStatus.Succeeded || outcome.Assets is not { } assets || outcome.BeforeAssets is not { } before)
             {
-                await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionLotteryOpcode, packet.Sequence,
-                    Client110GrowthPackets.Rejected3B(outcome.ErrorCode), token);
+                var failure = Client110GrowthPackets.Rejected3B(outcome.ErrorCode);
+                if (outcome.Reason == LocalClient110GrowthRules.OptionChangeLimitReached)
+                {
+                    // ACK2053 的默认错误码没有客户端提示，旧界面或重复确认仍可能提交。
+                    await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence,
+                        [(1, Client110GrowthPackets.OptionLotteryOpcode, failure),
+                         (0, LocalServerNoticePackets.Opcode, LocalServerNoticePackets.Announcement(
+                             "这件装备的属性变更次数已用完。未扣除金币和材料。"))], token);
+                }
+                else
+                    await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionLotteryOpcode,
+                        packet.Sequence, failure, token);
                 return new("Client110OptionLotteryRejected", outcome.Reason);
             }
 
             var bodies = BuildEquipmentGrowthProjection(
                 context, outcome.Account.Selected, before, assets, req.TargetList, req.TargetSlot);
-            bodies.Add((0, Client110GrowthPackets.OptionLotteryCountNoticeOpcode,
-                Client110GrowthPackets.OptionLotteryCountNotice4(outcome.Applied?.LotteryPityCount ?? 1)));
+            // 材料变更次数保存在装备自身的 UsedCount，不改动次元晶体保底计数。
+            if (outcome.Applied is { LotteryPityCount: > 0 } lottery)
+                bodies.Add((0, Client110GrowthPackets.OptionLotteryCountNoticeOpcode,
+                    Client110GrowthPackets.OptionLotteryCountNotice4(lottery.LotteryPityCount)));
             bodies.Add((1, Client110GrowthPackets.OptionLotteryOpcode, Client110GrowthPackets.OptionLotteryAccepted1()));
 
             await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence, bodies, token);
@@ -354,7 +396,7 @@ public static partial class Client110GrowthModule
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
             Client110OptionLevelLotteryRequest req;
-            try { req = Client110GrowthPackets.ReadOptionLevelLottery110(packet.Body); }
+            try { req = Client110GrowthPackets.ReadOptionLevelLottery110(CurrentGrowthBody(packet, context)); }
             catch (ProtocolException ex)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.OptionLevelLotteryOpcode, packet.Sequence,
@@ -387,7 +429,9 @@ public static partial class Client110GrowthModule
 
     // ======================== C1561 星辰百变装备兑换券 (成功 13B / 失败 15B!) ========================
 
-    private sealed class MistGearExchange1561Handler : IFrameHandler
+    private sealed class MistGearExchange1561Handler(
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -400,12 +444,14 @@ public static partial class Client110GrowthModule
                 return new("Client110MistGearExchangeRejected", ex.Message);
             }
 
-            if (req.Option0 > ushort.MaxValue || req.Option1 > ushort.MaxValue
+            bool stale = StaleGrowthRequest(context, packet.Sequence);
+            if (stale || req.Option0 > ushort.MaxValue || req.Option1 > ushort.MaxValue
                 || req.Option2 > ushort.MaxValue || req.Option3 > ushort.MaxValue)
             {
                 await Client110FestivalItemsModule.SendAckAsync(context, Client110GrowthPackets.MistGearExchangeOpcode, packet.Sequence,
                     Client110GrowthPackets.MistGearExchangeRejected15(19, req.ExchangeType), token);
-                return new("Client110MistGearExchangeRejected", "MistGear option ID exceeds U16");
+                return new("Client110MistGearExchangeRejected", stale
+                    ? "Stale native MistGear request" : "MistGear option ID exceeds U16");
             }
 
             var beforeGameplay = context.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Gameplay;
@@ -435,13 +481,17 @@ public static partial class Client110GrowthModule
                 Client110GrowthPackets.MistGearExchangeAccepted13(applied.ExchangeType, applied.ResultItemId, applied.ResultSlot)));
 
             await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence, bodies, token);
+            await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                context, packet.Sequence, quests, static q => LocalQuestsRules.IsClient110EquipmentSystemQuest(q, 16), token, unlockSpecialChannelQuests);
             return new("Client110MistGearExchangeSucceeded");
         }
     }
 
     // ======================== C2135 / C2136 定制属性图鉴提取与兑换 ========================
 
-    private sealed class CollectionExtract2135Handler : IFrameHandler
+    private sealed class CollectionExtract2135Handler(
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -481,11 +531,15 @@ public static partial class Client110GrowthModule
 
             await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence, bodies, token);
             await context.RecordResultAsync("Client110CollectionExtractSucceeded", JsonSerializer.Serialize(new { req.ItemId, req.Slot, outcome.Applied?.ResultItemId, outcome.Applied?.ResultSlot }));
+            await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                context, packet.Sequence, quests, static q => LocalQuestsRules.IsClient110EquipmentSystemQuest(q, 5), token, unlockSpecialChannelQuests);
             return new("Client110CollectionExtractSucceeded");
         }
     }
 
-    private sealed class CollectionCollect2136Handler : IFrameHandler
+    private sealed class CollectionCollect2136Handler(
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -526,6 +580,8 @@ public static partial class Client110GrowthModule
 
             await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence, bodies, token);
             await context.RecordResultAsync("Client110CollectionCollectSucceeded", JsonSerializer.Serialize(new { req.GroupId, req.OptionId, req.ExchangeCount, applied.ResultItemId, applied.RewardCount }));
+            await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                context, packet.Sequence, quests, static q => LocalQuestsRules.IsClient110EquipmentSystemQuest(q, 5), token, unlockSpecialChannelQuests);
             return new("Client110CollectionCollectSucceeded");
         }
     }
@@ -606,7 +662,8 @@ public static partial class Client110GrowthModule
         LocalAssetsSnapshot before,
         LocalAssetsSnapshot assets,
         byte targetList,
-        ushort targetSlot)
+        ushort targetSlot,
+        ushort? deferredBagSlot = null)
     {
         var oldRows = LocalItemRules.All(before)
             .Where(r => r.Location == 0 && r.Slot is >= 3 and <= 374)
@@ -615,13 +672,18 @@ public static partial class Client110GrowthModule
             .Where(r => r.Location == 0 && r.Slot is >= 3 and <= 374)
             .ToDictionary(r => r.Slot);
         var changes = newRows.Values
+            .Where(r => deferredBagSlot is not ushort skip || r.Slot != skip)
             .Select(LocalAssetsModule.ItemView)
             .Where(row => !oldRows.TryGetValue(row.Slot, out var old)
                 || !Client110AssetsPackets.ItemRow(LocalAssetsModule.ItemView(old)).AsSpan().SequenceEqual(Client110AssetsPackets.ItemRow(row)))
             .ToArray();
-        var cleared = oldRows.Keys.Except(newRows.Keys).ToArray();
+        var cleared = oldRows.Keys
+            .Except(newRows.Keys)
+            .Where(slot => deferredBagSlot is not ushort skip || slot != skip)
+            .ToArray();
         var templateChangedSlots = newRows.Values
-            .Where(row => oldRows.TryGetValue(row.Slot, out var old)
+            .Where(row => (deferredBagSlot is not ushort skip || row.Slot != skip)
+                && oldRows.TryGetValue(row.Slot, out var old)
                 && old.Template.TemplateId != row.Template.TemplateId)
             .Select(row => row.Slot)
             .ToArray();
@@ -632,8 +694,11 @@ public static partial class Client110GrowthModule
             bodies.Add((0, 14, Client110FestivalItemsPackets.OrdinaryBagDeltaWithWallet188(
                 Client110FestivalItemsModule.ClampGoldU32(assets.Gold), [], templateChangedSlots)));
         }
-        bodies.Add((0, 14, Client110FestivalItemsPackets.OrdinaryBagDeltaWithWallet188(
-            Client110FestivalItemsModule.ClampGoldU32(assets.Gold), changes, cleared)));
+        if (changes.Length > 0 || cleared.Length > 0 || before.Gold != assets.Gold || deferredBagSlot is null)
+        {
+            bodies.Add((0, 14, Client110FestivalItemsPackets.OrdinaryBagDeltaWithWallet188(
+                Client110FestivalItemsModule.ClampGoldU32(assets.Gold), changes, cleared)));
+        }
 
         if (Client110AssetsSkillsModule.BuildAccountCargoChangePacket110(before, assets) is { } accountCargoBody)
             bodies.Add((0, Client110EntryPackets.CargoNoticeOpcode, accountCargoBody));
@@ -660,7 +725,9 @@ public static partial class Client110GrowthModule
 
     // ======================== C2137 / N2432 神界装备特性 / 天赋书 ========================
 
-    private sealed class EquipmentSpecificitySave2137Handler : IFrameHandler
+    private sealed class EquipmentSpecificitySave2137Handler(
+        ILocalQuestCatalog? quests = null,
+        bool unlockSpecialChannelQuests = false) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -711,6 +778,8 @@ public static partial class Client110GrowthModule
                 (1, Client110GrowthPackets.EquipmentSpecificitySaveOpcode, Client110GrowthPackets.EquipmentSpecificitySaveAccepted1())
             ]);
             await Client110FestivalItemsModule.SendAllAsync(context, packet.Sequence, bodies, token);
+            await Client110QuestsCommerceModule.AdvanceClientActionQuestsAsync(
+                context, packet.Sequence, quests, static q => LocalQuestsRules.IsClient110EquipmentSystemQuest(q, 15), token, unlockSpecialChannelQuests);
             return new("Client110EquipmentSpecificitySucceeded");
         }
     }

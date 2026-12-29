@@ -30,7 +30,7 @@ if (!$ClientAssets) {
         if (!(Test-Path -LiteralPath (Join-Path $clientRoot 'TCLS/ui/movie/static/media') -PathType Container)) {
             throw '请用 -PvfPath 指向完整客户端内的 Script.pvf，或用 -ClientAssets 指定七张登录器 PNG 所在目录。'
         }
-        & (Join-Path $PSScriptRoot 'UI/Prepare-ClientAssets.ps1') -ClientDirectory $clientRoot -OutputDirectory $ClientAssets | Write-Host
+        & (Join-Path $PSScriptRoot 'UI110/Prepare-ClientAssets.ps1') -ClientDirectory $clientRoot -OutputDirectory $ClientAssets | Write-Host
     }
 }
 foreach ($image in $images) {

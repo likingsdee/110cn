@@ -1,0 +1,44 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x1b0d9d0",
+      "name": "mage_strength_hand_strike_input",
+      "class_or_module": "女法师 / 强袭流星打",
+      "summary_cn": "技能 68 的输入。+0x188 指向此处。除状态 174 外，另一条路径向整数序列写入 68，按条件选状态 35 或 99，三条路径汇合后调用 0x40645c0。不能仅按技能登记状态判定实际动作。",
+      "key_offsets": "0x4f94a14 e8d788b7fc 0x1b0d316 488d05a342f205 主表 0x7a315c0。0x1b0da67 e864afd402 0x1b0da86 4c8bc3 0x1b0da89 418d5144 0x1b0da8d e85ed0f202 0x1b0dbdc baae000000 0x1b0dc33 c7452844000000 0x1b0dc40 c70244000000 0x1b0dc5a ba23000000 0x1b0dc5f b863000000 0x1b0dc67 0f44d0 0x1b0dc83 e838695502",
+      "related_opcodes": [],
+      "domain": "skill"
+    },
+    {
+      "rva": "0x16811d0",
+      "name": "mage_lay_of_primitive_phase",
+      "class_or_module": "女法师 / 太古神光",
+      "summary_cn": "396 主表 0x78fa2d0 的 +0x170。经 0x4858c20 读角色 +0xfe1c，值 0 至 4 分别进入五个分支。零分支满足后续条件可传 1 调 0x16816a0 再请求 181。397 事件原本也写该字段。",
+      "key_offsets": "0x168122d e8ee791d03 0x1681234 0f8466030000 0x168123d 0f8481020000 0x1681246 0f849c010000 0x168124f 7471 0x1681254 0f8524040000 0x168166e ba01000000 0x1681679 e822000000 0x1681744 bab5000000 0x168174c e86f2e9e02",
+      "related_opcodes": [],
+      "domain": "skill"
+    },
+    {
+      "rva": "0x154fc0",
+      "name": "integer_vector_release_elements",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "若 +8 首指针非空，按 (+24 减 +8) 对齐四字节，达到 4096 时回查原分配及偏移，再调 0x5a4ee40 并清空 +8、+16、+24。首字段代理由调用方另行回收。",
+      "key_offsets": "0x1521c2 e8f92d0000 0x154fd2 488b4908 0x154fdb 488b5318 0x154fe2 4883e2fc 0x154fe6 4881fa00100000 0x154ffe 4883f81f 0x155007 e8349e8f05 0x15500e 48894308 0x155012 48894310 0x155016 48894318",
+      "related_opcodes": [],
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_command_and_phase",
+      "domain": "skill",
+      "title": "战斗法师蓄力输入、动作来源与变身事件的共享字段",
+      "sequence_summary": "35 和 99 的起手分支取序列第二项写 +0x1337c，阶段 1 有取第三项的路径。0x4f81cd7 比较 35，0x4f81ce2 取 +0x1337c，分别比较 14、68。0x4f821a1 比较 99。68、123、397 均以角色 +0xf8d0 作为输入输出序列。0x4f81849 4d8d87d0f80000，0x4f81854 e89792abff。CheckSkillInput 保存 R8 至 RDI。手搓命中和两排快捷键命中后均检查该参数。为空时跳过相应输出，非空快捷键路径可重置尾指针。状态 60 的后续判断有 0x4f8dda9 488d97d0f80000，0x4f8ddb3 41ff5070，0x4f8ddb9 0f858d010000。35 和 99 也有同类判断。另有 397 事件 0x1685baf 写 +0xfe1c。状态 61 的 0x4f81a44、174 的 0x1b0f35a、181 的 0x168122d 均依赖该字段分流。使徒之舞起手 0x2a04fef、0x2a04ffe 查询形态后另有以 8 作为首参数的分支。",
+      "pitfalls": "35 还供技能 14 使用，必须区分动作和来源。0x4f9e219 4189867c330100，0x4f9e2c1 4189867c330100，0x4f9ff0c 4189867c330100。输入写入点 0x4a3ad0d 4885ff，0x4a3aebb 4885ff，0x4a3aec8 48894710，0x4a3afbf 4885ff，0x4a3afcc 48894710，0x4a3b0c6 4885ff。分支重入证据为 0x4f81a39 41837d003d，0x4f81a44 418b871cfe0000，0x4f81a4d 0f857c000000，0x4f81aba ff9098260000，0x1b0f35a e8c198d402，0x1b0f361 0f849c000000。C6 只在 61、174、181 的 397 零事件保留原阶段。不能推断其他技能可安全复用这一处理。使徒之舞选参 0x2a0500b c7452008000000 不证明中途强制切动作安全。",
+      "related_opcodes": [],
+      "related_rvas": ["0x1b0d9d0","0x16811d0","0x16844d0","0x1685b30","0x4858c20","0x48a88c0","0x4a3aaf0","0x4f7afd0","0x4f8db80","0x154fc0"],
+      "verified_source": "仅 110CN 47.0.16.0 SHA256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。pefile 2024.8.26、Capstone 5.0.7 x64 局部静态分析，Unicorn 2.1.4 在 C5 E5759FD8 与 C6 E8D8EE12 模拟输入和事件。未执行完整游戏、命中结算、网络或渲染。"
+    }
+  ]
+}

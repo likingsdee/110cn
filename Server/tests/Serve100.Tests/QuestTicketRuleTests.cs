@@ -9,6 +9,26 @@ internal static class QuestTicketRuleTests
     private const string Hash="0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B135 quest ticket preview rejects a closed expansion slot",
+            ()=>TicketSlot(120,LocalQuestTicketStatus.Rejected));
+        yield return("110CN B135 quest ticket direct use refuses a closed expansion slot",
+            ()=>TicketSlot(120,LocalQuestTicketStatus.Rejected,use:true));
+        yield return("110CN B135 quest ticket preview skips opaque stock before a usable duplicate",
+            ()=>TicketSlot(66,LocalQuestTicketStatus.Preview,opaqueFirst:true));
+        yield return("110CN B135 quest ticket preview accepts a usable quick slot without spending it",
+            ()=>TicketSlot(3,LocalQuestTicketStatus.Preview));
+        yield return("110CN B134 quest ticket rejects an unfinished external prerequisite above its level cap",
+            ()=>OutsideLevel(51,false));
+        yield return("110CN B134 quest ticket may substitute at the external prerequisite level cap",
+            ()=>OutsideLevel(50,false));
+        yield return("110CN B134 quest ticket respects an already cleared prerequisite after leveling",
+            ()=>OutsideLevel(51,true));
+        yield return("110CN B113 quest ticket historical fixed stamp honors disabled fixed deadlines",
+            ()=>TicketLifetime(relative:false,disableAll:false,allowed:true));
+        yield return("110CN B113 quest ticket historical period honors disabled item lifetimes",
+            ()=>TicketLifetime(relative:true,disableAll:true,allowed:true));
+        yield return("110CN B113 quest ticket fixed-only exemption leaves relative deadlines active",
+            ()=>TicketLifetime(relative:true,disableAll:false,allowed:false));
         yield return("Quest ticket explicit targets include current-level unaccepted quests and preserve unrelated facts",ExplicitTargets);
         yield return("Quest ticket ordered trees preserve saved question answers and reject collisions",Choices);
         yield return("Quest ticket family rewards grant only declared gold or matching titles without filtering clear facts",Rewards);
@@ -18,6 +38,8 @@ internal static class QuestTicketRuleTests
         yield return("Equipment slot manual candidates preserve level prerequisite branch collision and unsupported boundaries",SlotCandidates);
         yield return("Quest ticket item candidates qualify the owned source and skip cascades",OwnedCandidates);
         yield return("DPL upper coupon restores only the retired upper-stage endpoint and functional scroll",DplUpper);
+        yield return("Verified all-quest ticket clears chained chapters whose prerequisites it also clears",AllTicketsSweepOwnPrerequisites);
+        yield return("Quest ticket source qualification delegates expiry checks to LocalFixedExpirationPolicy",ExpirationPolicyDelegation);
     }
 
     private static LocalCharacter Character(byte level=100,byte packed=1)=>new(1,0,"TICKET",0,level,1,0,
@@ -32,6 +54,122 @@ internal static class QuestTicketRuleTests
 
     private sealed class VisibilityCatalog(params LocalQuestTicketQuestDefinition[] rows):ILocalQuestTicketCatalog
     {public ImmutableArray<LocalQuestTicketQuestDefinition> TicketQuests=>rows.ToImmutableArray();}
+    private static Task ExpirationPolicyDelegation()
+    {
+        var ticket=Ticket(LocalQuestTicketKind.AnyQuest,5000);
+        var character=Character();
+        var template=new LocalItemTemplate(ticket.TemplateId,LocalItemKind.Stackable,65,120,ushort.MaxValue,1,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true,ResourceExpiration=1000};
+        var raw=new byte[119];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56,4),1000);
+        var expiredSource=new LocalItemAsset(Guid.NewGuid(),template,1,0,65,new(0,0){ExpiresAt=1000},raw.ToImmutableArray(),[]);
+        const long nowMs=2_000_000;
+        bool prevFixed=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        bool prevAll=LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=false;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=false;
+            Check.Throws<InvalidDataException>(()=>LocalQuestTicketExecutor.QualifySource(character,expiredSource,ticket,nowMs));
+
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=true;
+            LocalQuestTicketExecutor.QualifySource(character,expiredSource,ticket,nowMs);
+        }
+        finally
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=prevFixed;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=prevAll;
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task OutsideLevel(byte level,bool previouslyCleared)
+    {
+        var outside=Quest(1000,10,"epic") with {MaximumLevel=50};
+        var target=Quest(676,40) with {Required=[[1000]]};
+        var ticket=Ticket(LocalQuestTicketKind.AnyQuest,target.Id);
+        var actor=Character(level);
+        if(previouslyCleared)
+        {
+            var quests=actor.Gameplay.Quests;
+            actor=actor with {Gameplay=actor.Gameplay with {Quests=quests with {Cleared=quests.Cleared.Add(outside.Id,1)}}};
+        }
+        if(!previouslyCleared&&level>outside.MaximumLevel)
+            Check.Throws<InvalidDataException>(()=>Complete(actor,ticket,target,outside));
+        else
+        {
+            var result=Complete(actor,ticket,target,outside);
+            Check.True(result.Completed.SequenceEqual(new[]{target.Id}));
+            Check.Equal(previouslyCleared,result.Character.Gameplay.Quests.Cleared.ContainsKey(outside.Id));
+        }
+        return Task.CompletedTask;
+    }
+
+    private sealed class TicketItems(LocalItemTemplate template):ILocalItemTemplates
+    {
+        public LocalItemTemplate? Get(uint id)=>id==template.TemplateId?template:null;
+    }
+    private static async Task TicketSlot(ushort slot,LocalQuestTicketStatus expected,bool use=false,bool opaqueFirst=false)
+    {
+        var ticket=Ticket(LocalQuestTicketKind.Quest);
+        var actor=Character() with {Revision=1};
+        var owner=Guid.NewGuid();
+        var account=new LocalAccountSnapshot(LocalAccountSnapshot.LocalAccount,owner,1,LocalEntryPhase.TownReady,[actor],actor);
+        var template=new LocalItemTemplate(ticket.TemplateId,LocalItemKind.Stackable,65,120,ushort.MaxValue,100,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true};
+        var source=new LocalItemAsset(Guid.NewGuid(),template,1,0,slot,new(0,0),new byte[119].ToImmutableArray(),[]);
+        var assets=new LocalAssetsSnapshot(owner,1,actor.Id,actor.Revision,[]){Items=[source],BagExpansion=0};
+        if(opaqueFirst)
+        {
+            var opaque=source with {InstanceId=Guid.NewGuid(),Slot=65,Raw119=source.Raw119.SetItem(41,1)};
+            assets=assets with {Items=[opaque,source]};
+        }
+        LocalAssetsRules.Validate(assets,account);
+        var store=new Client110BakalRaidTests.InMemoryBakalMailStore();
+        store.Seed(account,assets);
+        var modules=ImmutableDictionary<Type,IModuleState>.Empty.Add(typeof(LocalAccountSnapshot),account)
+            .Add(typeof(LocalAssetsSnapshot),assets);
+        var executor=new LocalQuestTicketExecutor(store,id=>id==ticket.TemplateId?ticket:null,
+            new VisibilityCatalog(Quest(5000)),Skills,new LocalGameplayRulesTests.ProgressionCatalog(),
+            new TicketItems(template),new ExperienceItemProtocolTests.Towns(),new FoundationExecutor());
+        SessionCommand command=use?new LocalQuestTicketCommand(slot,0,0,ticket.NativeAction,0,0,1)
+            :new LocalQuestTicketPreviewCommand(ticket.TemplateId);
+        var effect=await executor.ExecuteAsync(command,new CommandContext(owner,new(true,0,null,modules)),default);
+        using var prepared=effect.Prepared;
+        Check.True(prepared is null);
+        Check.Equal(expected,((LocalQuestTicketOutcome)effect.Outcome!).Result);
+        Check.True(ReferenceEquals(assets,store.CurrentAssets));
+    }
+
+    private static Task TicketLifetime(bool relative,bool disableAll,bool allowed)
+    {
+        var ticket=Ticket(LocalQuestTicketKind.AnyQuest,5000);
+        var template=new LocalItemTemplate(ticket.TemplateId,LocalItemKind.Stackable,65,120,ushort.MaxValue,100,0,1,ushort.MaxValue,Hash)
+            {PvfGiftItem=true,RelativeLifetimeSeconds=relative?3600u:0u,ResourceExpiration=relative?null:100000};
+        var raw=new byte[119];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56),100000);
+        var source=new LocalItemAsset(Guid.NewGuid(),template,1,0,65,new(0,0,ExpiresAt:100000),raw.ToImmutableArray(),[]);
+        var assets=new LocalAssetsSnapshot(Guid.NewGuid(),1,1,0,[]){Items=[source]};
+        var catalog=new VisibilityCatalog(Quest(5000));
+        var actor=Character();
+        bool fixedBefore=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        bool allBefore=LocalFixedExpirationPolicy.DisableAllItemExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=true;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=disableAll;
+            Check.Equal(allowed,LocalQuestTicketRules.ItemCandidates(actor,catalog,assets,_=>ticket).Contains((ushort)5000));
+            if(allowed)LocalQuestTicketExecutor.QualifySource(actor,source,ticket,100000000);
+            else Check.Throws<InvalidDataException>(()=>LocalQuestTicketExecutor.QualifySource(actor,source,ticket,100000000));
+            LocalQuestTicketExecutor.QualifySource(actor,source,ticket,99999999);
+            return Task.CompletedTask;
+        }
+        finally
+        {
+            LocalFixedExpirationPolicy.DisableFixedExpirations=fixedBefore;
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=allBefore;
+        }
+    }
     private static Task OwnedCandidates()
     {
         var ticket=Ticket(LocalQuestTicketKind.AnyQuest,5000) with {MinimumLevel=90};
@@ -232,8 +370,24 @@ internal static class QuestTicketRuleTests
         return Task.CompletedTask;
     }
 
-    private sealed class SkillCatalog : ILocalSkillCatalog
+    // The verified 110CN all-quest ticket carries no target list; its scope is
+    // the whole ordinary mainline. A later chapter must clear even though its
+    // prerequisite is still pending, because the same ticket clears that too.
+    private static Task AllTicketsSweepOwnPrerequisites()
     {
+        var first=Quest(700,20,"epic");
+        var second=Quest(701,30,"epic") with {Required=[[700]]};
+        var third=Quest(702,40,"epic") with {Required=[[701]]};
+        var ticket=Ticket(LocalQuestTicketKind.All) with {TemplateId=10319239,MinimumLevel=1,VerifiedPerfectAll110=true};
+        var result=Complete(Character(),ticket,first,second,third);
+        Check.True(result.Completed.SequenceEqual(new ushort[]{700,701,702}));
+        // An ordinary ticket kind still refuses a pending external prerequisite.
+        var side=Quest(703,30,"side") with {Required=[[700]]};
+        Check.Throws<InvalidDataException>(()=>Complete(Character(),Ticket(LocalQuestTicketKind.Quest),side));
+        return Task.CompletedTask;
+    }
+
+    private sealed class SkillCatalog : ILocalSkillCatalog    {
         public bool SupportsBranch(byte job,byte grow)=>job==0&&grow==1;
         public ImmutableArray<LocalLearnedSkill> Initial(byte job)=>[];
         public LocalSkillDefinition? Get(byte job,ushort id)=>job==0&&id is 50 or 101 or 102 or 103

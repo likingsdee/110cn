@@ -7,16 +7,24 @@ using Serve100.Infrastructure.Storage;
 
 namespace Serve100.Tests;
 
-internal static class PlayerMailTests
+internal static partial class PlayerMailTests
 {
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("110CN B40 mail merges consumables before retaining the remainder in the first free quick slot",QuickSlotRemainder);
+        yield return("110CN B40 mail accepts the last quick slot with a full page and falls back only within unlocked slots",QuickSlotCapacity);
+        yield return("110CN B40 mail keeps materials and dedicated inventories out of new quick stacks",QuickSlotIsolation);
         yield return("Player mail schema7 empty v6 upgrade is idempotent with the actual capacity default",Migration);
         yield return("Player mail resource policy reads complete gold limits and does not broaden templates",Resources);
         yield return("Player mail weight resolves indexed post-startup items beyond the former cache ceiling",LargeWeightCatalog);
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
+        yield return("110CN B45 mail MySQL previous day cannot mint another allowance for either recipient type",QuotaBackwardGold);
+        yield return("110CN B45 mail MySQL text and item letters keep the newer quota across cold reads",QuotaBackwardLetter);
+        yield return("110CN B45 mail MySQL an obsolete plan cannot reverse a committed quota day",QuotaStalePlan);
+        yield return("110CN B45 mail MySQL next 0600 resets once and same day enforces the remaining limit",QuotaForward);
+        yield return("110CN B40 mail MySQL preserves quick stack identities and receipt after a cold read",QuickSlotColdRead);
         yield return("Player mail fee quota CP936 attachment permissions and pure plan boundaries",Rules);
         yield return("Player mail shared MySQL sender recipient gold full UID split UID quota and cold claim",SharedTransaction);
         yield return("Timed player mail preserves expiry and split UID through MySQL claim",TimedSharedTransaction);
@@ -24,6 +32,7 @@ internal static class PlayerMailTests
         yield return("Player mail escrow stack merge target UID residual UID complete receipt and rollback",Merging);
         yield return("Mail committed payload delivery receipts and claimed read deleted states cannot be reversed",MailboxHistory);
         yield return("Expired mail discard commits exact UID and survives cold MySQL read",ExpiredDiscardCommit);
+        yield return("110CN B9 trade MySQL rejects an obsolete discard plan after lifetime suppression",SuppressedMailDiscardCommit);
         yield return("Player mail bounded immediate retransmission independent send and unknown COMMIT recovery",Executor);
     }
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -305,6 +314,39 @@ internal static class PlayerMailTests
         var batchCold=await OpenStore(batchLease,batch.Policy).ReadLocalEntryAsync(batchAccount.OwnerGuid,batchAccount.Epoch,default);
         Check.Equal(2,batchCold.Selected!.Gameplay.Mailbox.ClaimTransfers.Count);
     }
+    private static async Task SuppressedMailDiscardCommit()
+    {
+        await using var database=await MySqlTestDatabase.CreateAsync();
+        await using var lease=await MySqlLocalEntryTests.Activate(database);
+        var f=await New(lease);
+        bool oldAll=LocalFixedExpirationPolicy.DisableAllItemExpirations,oldFixed=LocalFixedExpirationPolicy.DisableFixedExpirations;
+        try
+        {
+            LocalFixedExpirationPolicy.DisableAllItemExpirations=LocalFixedExpirationPolicy.DisableFixedExpirations=false;
+            var grant=LocalGiftBoxRules.Grant(Stack with {TemplateId=130,PvfGiftItem=true,ResourceExpiration=100},1,DateTimeOffset.FromUnixTimeSeconds(50));
+            var delivery=LocalMailboxRules.Deliver(f.Account.Selected!.Id,f.Account.Selected.Gameplay.Mailbox,
+                "suppressed-discard",new("System","title","body",0,[grant]),50);
+            LocalAccountSnapshot account;LocalAssetsSnapshot assets;
+            using(var write=await f.Store.PrepareGameplayChangeAsync(f.Account,f.Assets,
+                f.Account.Selected with {Gameplay=f.Account.Selected.Gameplay with {Mailbox=delivery.Next}},f.Assets,default))
+            {write.Commit();account=write.ProposedAccount;assets=write.ProposedAssets;}
+            var buyer=account.Selected!;
+            var source=buyer.Gameplay.Mailbox.Mails.Single().Attachments.Single();
+            var discarded=LocalMailboxRules.ChangeVisible(buyer.Gameplay.Mailbox,[delivery.MailId],0);
+            LocalFixedExpirationPolicy.DisableFixedExpirations=true;
+            await Check.ThrowsAsync<InvalidDataException>(async()=>{
+                using var write=await f.Store.PrepareGameplayChangeAsync(account,assets,
+                    buyer with {Gameplay=buyer.Gameplay with {Mailbox=discarded}},assets,default);
+            });
+            var cold=await OpenStore(lease,f.Policy).ReadLocalEntryAsync(account.OwnerGuid,account.Epoch,default);
+            var retained=cold.Selected!.Gameplay.Mailbox;
+            Check.True(retained.ExpiredDiscards.IsEmpty&&!retained.Mails.Single().Deleted);
+            Check.Equal(source.Asset.InstanceId,retained.Mails.Single().Attachments.Single().Asset.InstanceId);
+            Check.Equal(1,LocalMailboxRules.Claim(retained,[source.ClaimId]).Grants.Length);
+        }
+        finally{LocalFixedExpirationPolicy.DisableFixedExpirations=oldFixed;LocalFixedExpirationPolicy.DisableAllItemExpirations=oldAll;}
+    }
+
     private static async Task ExpiredDiscardCommit()
     {
         await using var database=await MySqlTestDatabase.CreateAsync();

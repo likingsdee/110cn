@@ -1,0 +1,58 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4a21880",
+      "name": "skill_level_table_get_adjusted_float",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 等级表与自动炫纹",
+      "related_opcodes": [],
+      "summary_cn": "按技能列和一基等级读取原始 float，随后执行原有等级倍率和装备等修正。",
+      "key_offsets": "RCX 技能对象保存在 RSI，+A8 技能号，EDX 列保存到 [RBP+3F]，R8D 等级，R9 角色保存到 R14。0x4A21989 取 R15=等级-1，RBX 选择 +1170 普通表或 +1268 备用表。0x4A219E4 f3420f1034ba 读取 [RDX+R15*4] 至 XMM6。0x4A219EA 依次检查 +98 引用和 +A0 子对象，再减 30h 取角色。0x4A21B70 以 XMM6 作为后续计算输入。"
+    },
+    {
+      "rva": "0x4a1ac80",
+      "name": "skill_level_scaled_integer",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 等级表与自动炫纹",
+      "related_opcodes": [],
+      "summary_cn": "取技能所属角色后调用等级表读取器，并对返回值继续换算。",
+      "key_offsets": "0x4A1ACCC 检查技能 +98 的有效性，0x4A1ACDE 读取 +A0，0x4A1ACE8 减 30h。0x4A1AD3D 调 0x4A21880，普通炫纹 0x4F52CD8 使用此路径。"
+    },
+    {
+      "rva": "0x4f63470",
+      "name": "mage_auto_chaser_timer_setup",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 等级表与自动炫纹",
+      "related_opcodes": [],
+      "summary_cn": "自动炫纹状态有效且计时器已启动时，重新读取等级并刷新产球间隔。",
+      "key_offsets": "角色 +12788 的虚表 +178 判有效。0x4F63545 经角色虚表 +1E00 按 40 查等级，0x4F63559 通过 +1EC0 取 40 对象。0x4F63593 e8e8e2abff 调 0x4A21880 取列 5。0x4F63598 转整数，0x4F635AF 将周期传给 +1279C 的计时器。0x4F7B349 检查计时器，0x4F7B35A 经 0x4F525A0 请求产球。 0x4F634D8 调 0x7FF560 读取计时器 +A，未启动时 0x4F634DF 跳过刷新。"
+    },
+    {
+      "rva": "0x2a30820",
+      "name": "mage_quasar_attack_setup",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 等级表与自动炫纹",
+      "related_opcodes": [],
+      "summary_cn": "星纹陨爆 305 攻击对象按贝亚娜之蜕 301 选择等级列，并将单个攻击值写入对象。",
+      "key_offsets": "0x4F93362 调用构造 0x2A2FF50，主虚表 0x7E7D900 的 +F0 指向本函数。0x2A30980 以 301 查询，阳性分支 0x2A309C5 读取列 1，另一支 0x2A309F1 读取列 0。两者从 0x748C734 取系数 1.0，0x2A309FD 写至攻击对象 +10。新版 0x5892A6F 调构造 0x326A2E0，虚表 0x8B1CB68 的 +F0 指向 0x326ACE0，0x326AE51 仅取列 0，0x326AE56 写 +10。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_362_rank_timer",
+      "domain": "skill",
+      "title": "战法共用技能等级与自动炫纹周期",
+      "sequence_summary": "34.3.6.2 炫纹 320 在 0x46D717 选第 8 列，0x46D71B 经虚表 +650 读取，0x46D73A 初始化 +348，0x46CB99 检查到期，0x46CBA5 调 0x469FF0。命中路径另从 0x46B039 条件调用 0x469FF0。测试差分保留旧端 40 入口，通过 0x4F7B249 得到 320 实际等级，在 0x4F7B24F 按此等级映射到 +1279C 的间隔，不改变计时起点、上限和计数。",
+      "pitfalls": "旧端 320 第 8 列另有用途。旧端 39 的 500 毫秒发射冷却与新版 320 一致。新版 36、39、40 三个旧表的可用上限都为 0。共用技能不能在全女法范围直接覆盖。离线验证不覆盖游戏内状态、伤害和服务端响应。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4a21880",
+        "0x4a1ac80",
+        "0x4f63470",
+        "0x2a30820"
+      ],
+      "verified_source": "Stage SHA256 2f66ef2f9acbae5dbf77948c141267354aab26585835b32e90bfbd70e2f70176，基址 0x140000000。对照 34.3.6.2 490f80ea090eb5964aac4c29d531f0200e25e3db85c90a87c6e7a5bd90ff5648 与 0D0DF6E9，Capstone 定点核验与 test_battle_362_exact.py 对 2100 个等级差值、11 个计时间隔、55 次轮询、8 组计时回退和 140 组星纹陨爆分支的 Unicorn 离线回放。"
+    }
+  ]
+}

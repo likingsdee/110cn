@@ -7,7 +7,7 @@ using Serve100.Protocol;
 
 namespace Serve100.Tests;
 
-internal static class Client110ActiveEventsFixTests
+internal static partial class Client110ActiveEventsFixTests
 {
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
@@ -24,7 +24,45 @@ internal static class Client110ActiveEventsFixTests
         yield return ("110CN cloud audit 2026-12-04 batch 9 opcodes: C65/C209/C316/C404/C500/C798/C1526/C1676/C1921 wire & handlers", CloudAuditBatch9Opcodes20261204);
         yield return ("110CN TrainingRoom persistent E2E: C1528 chunk merge + C1529 stopwatch -> C1526/C1527 exact wire & storage", TrainingRoomPersistentEndToEnd);
         yield return ("110CN DungeonAndLife persistent E2E: C1921 build/upgrade/move/deco + C1908 tree -> N2089/N2086/N2096", DungeonAndLifePersistentEndToEnd);
-        yield return ("110CN TitleBook persistent E2E: C404 put + N344 5-cat + C405 get/direct-equip swap N14 + 11B unlock fail", TitleBookPersistentEndToEnd);
+        yield return ("110CN TitleBook persistent E2E: C560 animation + C404 put + N344 5-cat + C405 get/direct-equip swap N14 + 11B unlock fail", TitleBookPersistentEndToEnd);
+        yield return ("110CN B71 social add after relog leaves both request lists empty", () => FriendWriteLogin(1431));
+        yield return ("110CN B71 social accept after logout keeps the invitation", () => FriendWriteLogin(1432));
+        yield return ("110CN B71 social delete cannot follow a different account at the same epoch", () => FriendWriteLogin(1433));
+        yield return ("110CN B71 social refuse after relog keeps both request records", () => FriendWriteLogin(1434));
+        yield return ("110CN B71 social stale memo edit is discarded after waiting for the writer", () => FriendWriteLogin(1435));
+        yield return ("110CN B71 social stale group edit is discarded after waiting for the writer", () => FriendWriteLogin(1675));
+        yield return ("110CN B71 social asset revision still permits accepting a request", () => FriendWriteLogin(1432, true));
+        yield return ("110CN B69 social add drops the request list on relog during the ACK", () => FriendReplyLogin(1431, ReplyChange.Relog));
+        yield return ("110CN B69 social accept drops a private ACK after logout during peer delivery", () => FriendReplyLogin(1432, ReplyChange.Exit));
+        yield return ("110CN B69 social accept rechecks the queued ACK before the socket write", () => FriendReplyLogin(1432, ReplyChange.Queued));
+        yield return ("110CN B69 social accept stops both lists on relog during the ACK", () => FriendReplyLogin(1432, ReplyChange.Relog));
+        yield return ("110CN B69 social accept drops the final list on account change at the same epoch", () => FriendReplyLogin(1432, ReplyChange.Account));
+        yield return ("110CN B69 social accept keeps the full reply across an asset revision", () => FriendReplyLogin(1432, ReplyChange.Revision));
+        yield return ("110CN B54 social refresh stops if the login changes during the store read", () => FriendRefresh(RefreshStep.Read));
+        yield return ("110CN B54 social refresh drops private friend data after logout during groups", () => FriendRefresh(RefreshStep.Groups));
+        yield return ("110CN B54 social refresh binds requests to the original account even at the same epoch", () => FriendRefresh(RefreshStep.Friends));
+        yield return ("110CN B54 social refresh prunes both directions at the deadline while retaining later requests", () => FriendRefresh(RefreshStep.Deadline));
+        yield return ("110CN B54 social refresh keeps the full list after a normal account revision", () => FriendRefresh(RefreshStep.Revision));
+        yield return ("110CN B54 social new outgoing request survives expiry of another during the ACK", FriendRequestDelayedAck);
+        yield return ("110CN B44 social request add replies with the persisted default group", () => AccountFriendGroupReply(1431, 255));
+        yield return ("110CN B44 social request accept replies with the group used on refresh", () => AccountFriendGroupReply(1432, 5));
+        yield return ("110CN B44 social request edit uses the saved group and canonical adventure name", () => AccountFriendGroupReply(1435, 255));
+        yield return ("110CN B44 social request valid fourth group and private memo survive all three operations", async () =>
+        {
+            foreach (ushort opcode in new ushort[] { 1431, 1432, 1435 }) await AccountFriendGroupReply(opcode, 4);
+        });
+        yield return ("110CN B39 social request stale acceptance preserves a same-second reissue", () => RequestRace(1432, false));
+        yield return ("110CN B39 social request stale refusal preserves a same-second reissue", () => RequestRace(1434, false));
+        yield return ("110CN B39 social request stale cancellation preserves a same-second reissue", () => RequestRace(1434, true));
+        yield return ("110CN B39 social request expiry is evaluated under both locks", () => RequestRace(1432, false, expire: true));
+        yield return ("110CN B39 social request lookup cannot accept an unseen incoming row", () => RequestRace(1432, false, missing: true));
+        yield return ("110CN B39 social request legacy pairs retain both groups and reject unmatched rows", LegacyRequestPair);
+        yield return ("110CN B34 social friend request reaches the peer despite a lost sender ACK", () => AccountFriendNotification(1431));
+        yield return ("110CN B34 social accepted friend and request lists stay together after a failed reply", () => AccountFriendNotification(1432));
+        yield return ("110CN B34 social deletion reaches the peer despite a lost sender ACK", () => AccountFriendNotification(1433));
+        yield return ("110CN B34 social refusal clears the sender list despite a failed reply", () => AccountFriendNotification(1434));
+        yield return ("110CN B34 social cancellation clears the receiver list despite a failed reply", () => AccountFriendNotification(1434, cancel: true));
+        yield return ("110CN B34 social stopped recipient cannot suppress the sender ACK or change a retry", AccountFriendPeerFailure);
         yield return ("110CN AccountFriends persistent E2E: C1431~1435 + C1675/C1676 + N1364/N1365/N1366/N1690 full lifecycle", AccountFriendsPersistentEndToEnd);
         yield return ("110CN Tournament Shonan (100003298/100003299 mainline & 120/121 daily): multi-difficulty entry, N372/N373, C449/C450 & claim proof", TournamentMainlineAndDaily110CnEndToEnd);
         yield return ("110CN cloud audit 2026-12-05 fixes: Exile/Raid C39 trailer & C72, op18 110CN equipment/fusion materials, op19 cargo DestTemplate=0, op33 Boss clear, C332 reset, C863 silent, 100000194 awakening alias", CloudAuditFixes20261205EndToEnd);
@@ -735,6 +773,7 @@ internal static class Client110ActiveEventsFixTests
         AssertDecodedLength(Client110PreferencePackets.UdpCharacteristicOpcode, [1, 0, 0, 3, 0, 0, 0], 7);
         AssertDecodedLength(Client110PreferencePackets.OperateRidableObjectOpcode, [3, 1, 2, 3, 4, 0xFF, 0xFF], 7);
         AssertDecodedLength(Client110PreferencePackets.TitleBookPutOpcode, new byte[20], 20);
+        AssertDecodedLength(Client110TitleBookPackets.CloneOpcode, [1, 2, 3, 4], 4);
         AssertDecodedLength(Client110TitleBookPackets.GetOpcode, new byte[20], 20);
         AssertDecodedLength(Client110TitleBookPackets.OtherUserListOpcode, [10, 0], 2);
         AssertDecodedLength(LocalComboPackets.UploadOpcode, [0, 1, 0x76, 0x00, 2, 0x2E, 0x00, 0x08, 0x00, 0], 10);
@@ -769,8 +808,8 @@ internal static class Client110ActiveEventsFixTests
         Check.Equal((ushort)65, sent[0].Opcode);
         Check.True(sent[0].Body.SequenceEqual(new byte[] { 0, 210, 0 }));
 
-        // Existing clients wait for failure ACKs even when these optional features are unavailable.
-        foreach (var (opcode, size) in new (ushort Opcode, int Size)[] { (2147, 56), (1984, 0), (375, 8) })
+        // Existing clients wait for failure ACKs even when these optional features are unavailable or payload is blank.
+        foreach (var (opcode, size) in new (ushort Opcode, int Size)[] { (2147, 52), (1984, 0), (375, 8) })
         {
             sent.Clear();
             byte[] request = new byte[size];
@@ -783,6 +822,38 @@ internal static class Client110ActiveEventsFixTests
             Check.Equal(opcode, ack.Opcode);
             Check.Equal((ushort)39, ack.Sequence);
             Check.Bytes([0, 0, 0], ack.Body);
+        }
+
+        // C2147 missing player returns [0, 1, 0]; online lookup by character or adventure name returns Mode0[3..]+Mode3[3..].
+        byte[] BuildC2147(int lookupMode, string targetName)
+        {
+            byte[] buf = new byte[Client110PartyPackets.ExpandingPartyUserInfoRequestBytes];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(17, 4), lookupMode);
+            buf[21] = (byte)Client110ChannelDirectoryPackets.DefaultServerGroup;
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            System.Text.Encoding.GetEncoding(54936).GetBytes(targetName).CopyTo(buf, 22);
+            return buf;
+        }
+        var c2147Handler = routes[new(TransportKind.Game, PacketDirection.ClientToServer, 1, 2147)];
+        sent.Clear();
+        var missingRes = await c2147Handler.HandleAsync(
+            new(TransportKind.Game, PacketDirection.ClientToServer, 1, 2147, 40, false, BuildC2147(0, "MissingHero"), []),
+            MakeCtx(), CancellationToken.None);
+        Check.Equal("Client110ExpandingPartyUserInfoNotFound", missingRes.Outcome);
+        Check.Bytes([0, 1, 0], sent.Single().Body);
+
+        foreach (var (lookupMode, queryName) in new[] { (0, "AuditHero"), (1, "AuditAdv") })
+        {
+            sent.Clear();
+            var foundRes = await c2147Handler.HandleAsync(
+                new(TransportKind.Game, PacketDirection.ClientToServer, 1, 2147, 41, false, BuildC2147(lookupMode, queryName), []),
+                MakeCtx(), CancellationToken.None);
+            Check.Equal("Client110ExpandingPartyUserInfoProjected", foundRes.Outcome);
+            var ack = sent.Single();
+            Check.Equal((byte)1, ack.Body[0]);
+            Check.Equal(0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(ack.Body.AsSpan(1, 4)));
+            Check.Equal(99u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(ack.Body.AsSpan(5, 4)));
+            Check.True(ack.Body.Length > 9 + 196 + 67);
         }
 
         // C209 & C316 -> Observed, 0 reply frames
@@ -837,11 +908,12 @@ internal static class Client110ActiveEventsFixTests
         var r1921 = await dnlRoutes[new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1921)]
             .HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1921, 7, false, c1921Body, []), MakeCtx(), CancellationToken.None);
         Check.Equal("Client110DungeonAndLifeBuildAccepted", r1921.Outcome);
-        Check.Equal(1, sent.Count);
+        Check.Equal(2, sent.Count);
         Check.Equal(39, sent[0].Body.Length);
         Check.Equal((byte)1, sent[0].Body[0]);
         Check.True(sent[0].Body.AsSpan(1, 37).SequenceEqual(c1921Body));
         Check.Equal((byte)1, sent[0].Body[38]);
+        Check.Equal((ushort)2096, sent[1].Opcode);
     }
 
     private static async Task TrainingRoomPersistentEndToEnd()
@@ -989,13 +1061,68 @@ internal static class Client110ActiveEventsFixTests
 
         sent.Clear();
         await Client110DungeonAndLifeModule.ProjectEntryAsync(Ctx(), 9, store, CancellationToken.None);
-        Check.Equal(3, sent.Count);
+        Check.Equal(9, sent.Count);
         Check.Equal((ushort)2089, sent[0].Opcode);
         Check.True(sent[0].Body.Length > 35);
+        // Verify N2089 nextGatheringSpawnTime > now (fixes -499451h countdown bug)
+        uint nextSpawn = BinaryPrimitives.ReadUInt32LittleEndian(sent[0].Body.AsSpan(4));
+        Check.True(nextSpawn > (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         Check.Equal((ushort)2086, sent[1].Opcode);
         Check.Equal(4, sent[1].Body.Length);
         Check.Equal((ushort)2096, sent[2].Opcode);
         Check.Equal(4, sent[2].Body.Length);
+        Check.Equal((ushort)2094, sent[3].Opcode);
+        Check.Equal((ushort)2084, sent[4].Opcode);
+        Check.Equal(7, sent[4].Body.Length);
+        Check.Equal((ushort)2085, sent[5].Opcode);
+        Check.Equal(3, sent[5].Body.Length);
+        Check.Equal((ushort)2087, sent[6].Opcode);
+        Check.Equal(3, sent[6].Body.Length);
+        Check.Equal((ushort)2090, sent[7].Opcode);
+        Check.Equal((ushort)2092, sent[8].Opcode);
+        Check.Equal(8, sent[8].Body.Length);
+
+        // 7. C1914 collect plant at pos 1 (objId=2 -> 10332526) -> ACK1914 + N2095 + N2086 + N2096 + N2084
+        sent.Clear();
+        var rPlant = await routes[1914].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1914, 10, false, [1, 2], []), Ctx(), CancellationToken.None);
+        Check.Equal("Client110DungeonAndLifeCollectPlantAccepted", rPlant.Outcome);
+        Check.Equal((ushort)1914, sent[0].Opcode);
+        Check.True(sent[0].Body.SequenceEqual(new byte[] { 1, 1, 2, 3 }));
+        Check.True(sent.Any(p => p.Opcode == 2095));
+        Check.True(sent.Any(p => p.Opcode == 2084));
+
+        // 8. C1915 claim daily mission 0 reward -> ACK1915 + N2084 + N2095
+        sent.Clear();
+        var rMission = await routes[1915].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1915, 11, false, [0], []), Ctx(), CancellationToken.None);
+        Check.Equal("Client110DungeonAndLifeMissionRewardAccepted", rMission.Outcome);
+        Check.True(sent[0].Body.SequenceEqual(new byte[] { 1 }));
+
+        // 9. C1911 expand storage -> ACK1911 [1, 2, 32]
+        sent.Clear();
+        var rExpand = await routes[1911].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1911, 12, false, [], []), Ctx(), CancellationToken.None);
+        Check.Equal("Client110DungeonAndLifeExpandInvenAccepted", rExpand.Outcome);
+        Check.True(sent[0].Body.SequenceEqual(new byte[] { 1, 2, 32 }));
+
+        // 10. C1917 use fountain -> ACK1917 + N2085 (dailyLike=1, totalLike=1)
+        sent.Clear();
+        byte[] pFountain = new PacketWriter(4).U8(1).U16(390).U8(0).Bytes();
+        var rFountain = await routes[1917].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1917, 13, false, pFountain, []), Ctx(), CancellationToken.None);
+        Check.Equal("Client110DungeonAndLifeUseFountainAccepted", rFountain.Outcome);
+        Check.Equal(5, sent[0].Body.Length);
+        var n2085 = sent.Single(p => p.Opcode == 2085);
+        Check.True(n2085.Body.SequenceEqual(new byte[] { 0, 1, 1 }));
+
+        // 11. C1924 plant & harvest crop -> ACK1924 + N2090 + N2095
+        sent.Clear();
+        byte[] pPlantCrop = new PacketWriter(9).U8(1).U32(0).U32(10332584).Bytes();
+        await routes[1924].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1924, 14, false, pPlantCrop, []), Ctx(), CancellationToken.None);
+        byte[] pHarvestCrop = new PacketWriter(9).U8(3).U32(0).U32(10332584).Bytes();
+        var rCrop = await routes[1924].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 1924, 15, false, pHarvestCrop, []), Ctx(), CancellationToken.None);
+        Check.Equal("Client110DungeonAndLifeCropsAccepted", rCrop.Outcome);
+        var finalState = await store.ReadAsync("cloud:902", CancellationToken.None);
+        Check.True(finalState.StorageItems.Any(x => x.ItemId == 10332526u && x.Count >= 3));
+        Check.True(finalState.StorageItems.Any(x => x.ItemId == 10332584u && x.Count >= 5));
+        Check.True(finalState.StorageItems.Any(x => x.ItemId == Client110DungeonAndLifeRules.SealItemId && x.Count > 500));
     }
 
     private static async Task TitleBookPersistentEndToEnd()
@@ -1037,6 +1164,34 @@ internal static class Client110ActiveEventsFixTests
         var afterPutAssets = await store.ReadAssetsAsync(store.Account, CancellationToken.None);
         Check.Equal(1, afterPutAssets.Items.Length); // only wornTitle remains in active items
 
+        // The clone is only a display choice. It cannot mint, equip or consume a title.
+        foreach (uint requested in new uint[] { 490002, 490001, 490001, 0, 490001 })
+        {
+            sent.Clear();
+            byte[] request = new PacketWriter(4).U32(requested).Bytes();
+            var clone = await routes[560].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 560, 2, false, request, []), Ctx(), CancellationToken.None);
+            if (requested == 490002)
+            {
+                Check.Equal("Client110CloneTitleRejected", clone.Outcome);
+                Check.Equal((byte)0, sent.Single().Body[0]);
+                continue;
+            }
+            Check.Equal("Client110CloneTitleChanged", clone.Outcome);
+            Check.Equal(requested, store.Account.Selected!.Gameplay.CloneTitleId);
+            Check.Equal(requested, LocalTitleBookRules.Display(store.Account.Selected!, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            var emptyView = LocalEntryModule.View(store.Account.Selected!) with
+                { Worn = [], Weapon = null, Pet = null, PetSkin = null };
+            const int actorOffset = 5 + 2 + 8 + 4 + LocalEntryPackets.StatsBytes + 2;
+            Check.Equal(requested, BinaryPrimitives.ReadUInt32LittleEndian(Client110EntryPackets.Mode1(emptyView).AsSpan(61 + actorOffset)));
+            Check.Equal(requested, BinaryPrimitives.ReadUInt32LittleEndian(Client110EntryPackets.Mode3(emptyView).AsSpan(67 + actorOffset)));
+            var self = sent.Single(p => p.Opcode == 2).Body;
+            int nameOffset = 5 + Client110EntryPackets.Mode0ProfileBytes + 2;
+            int countOffset = nameOffset + 4 + BitConverter.ToInt32(self, nameOffset) + 5;
+            Check.Equal(requested, BinaryPrimitives.ReadUInt32LittleEndian(self.AsSpan(countOffset + 1 + 35 * self[countOffset])));
+            Check.True(sent.Single(p => p.Opcode == 560).Body.SequenceEqual(new PacketWriter(5).U8(1).U32(requested).Bytes()));
+            Check.Equal(490002u, (await store.ReadAssetsAsync(store.Account, CancellationToken.None)).Items.Single().Template.TemplateId);
+        }
+
         // 2. ProjectEntryAsync emits 5 N344 frames; cat=2 carries 11B header + 35B compact item (extLen=4 for TitleEnchant)
         sent.Clear();
         await Client110TitleBookModule.ProjectEntryAsync(Ctx(), 2, store.Account.Selected!, CancellationToken.None);
@@ -1052,7 +1207,9 @@ internal static class Client110ActiveEventsFixTests
         byte[] c405Equip = new PacketWriter(20).U32(3).U32(13).U32(490001).U32(2).U32(5).Bytes();
         var rEquip = await routes[405].HandleAsync(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 405, 3, false, c405Equip, []), Ctx(), CancellationToken.None);
         Check.Equal("Client110TitleBookGetApplied", rEquip.Outcome);
-        Check.Equal(2, sent.Count);
+        Check.Equal(3, sent.Count);
+        Check.Equal((ushort)2, sent[2].Opcode);
+        Check.Equal(0u, store.Account.Selected!.Gameplay.CloneTitleId);
         Check.Equal((ushort)405, sent[0].Opcode);
         Check.Equal(17, sent[0].Body.Length);
         Check.Equal((byte)1, sent[0].Body[0]);
@@ -1071,6 +1228,98 @@ internal static class Client110ActiveEventsFixTests
         Check.Equal((byte)0, sent[0].Body[0]);
         Check.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(sent[0].Body.AsSpan(3)));
         Check.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(sent[0].Body.AsSpan(7)));
+    }
+
+    private static async Task AccountFriendNotification(ushort opcode, bool cancel = false)
+    {
+        const long now = 1764800000;
+        var store = new InMemoryClient110AccountFriendStore();
+        var module = new Client110AccountFriendModule(store, () => DateTimeOffset.FromUnixTimeSeconds(now));
+        var handler = module.Routes().Single(r => r.Key.Opcode == opcode).Value;
+        await using var actor = new GameSession(16, new SeedStateExecutor());
+        await using var peer = new GameSession(16, new SeedStateExecutor());
+        var (self, assets) = MakeTownAccountAndAssets(actor.Id, "cloud:904", 201, "AlphaChar", "AlphaAdv", []);
+        var (other, inventory) = MakeTownAccountAndAssets(peer.Id, "cloud:905", 202, "BetaChar", "BetaAdv", []);
+        await actor.SubmitAsync(new SeedStateCommand(self, assets));
+        await peer.SubmitAsync(new SeedStateCommand(other, inventory));
+        store.RegisterAdventureName(other.Account, "BetaAdv");
+        if (opcode != 1431)
+            await store.MutatePairAsync(new(self, static () => true), other.Account, (a, b) =>
+            {
+                if (cancel)
+                {
+                    var sent = Client110AccountFriendRules.AddRequest(a, b, self.Account, "AlphaAdv", other.Account, "BetaAdv", "hi", 0, "", now);
+                    return (sent.Sender, sent.Target);
+                }
+                var request = Client110AccountFriendRules.AddRequest(b, a, other.Account, "BetaAdv", self.Account, "AlphaAdv", "hi", 0, "", now);
+                if (opcode != 1433) return (request.Target, request.Sender);
+                var pair = Client110AccountFriendRules.Accept(request.Target, request.Sender,
+                    self.Account, "AlphaAdv", other.Account, "BetaAdv", 0, "", now);
+                return (pair.Accepter, pair.Requester);
+            }, default);
+
+        var queued = new List<(WirePacket[] Frames, Func<bool> Current)>();
+        var recipient = new RouteContext(peer, (_, _) => throw new IOException("Direct send unexpected"), (_, _) => ValueTask.CompletedTask)
+        {
+            Client110Bridge = true,
+            TrySendProjection = (frames, valid, _) =>
+            {
+                queued.Add((frames.Select(f => PacketCodec.Decode(f, TransportKind.Game, PacketDirection.ServerToClient)).ToArray(), valid));
+                return true;
+            }
+        };
+        var sender = new RouteContext(actor, (_, _) => throw new IOException("Sender closed"), (_, _) => ValueTask.CompletedTask)
+            { Client110Bridge = true, OnlinePeers = () => [recipient] };
+        var body = new PacketWriter(48);
+        if (opcode == 1434) body.U8(cancel ? (byte)5 : (byte)4);
+        body.Block("BetaAdv"u8.ToArray());
+        if (opcode == 1431) body.Block("hi"u8.ToArray());
+        if (opcode is 1431 or 1432) body.U8(1).Block("memo"u8.ToArray());
+        var packet = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, opcode, 73, false, body.Bytes(), []);
+        await Check.ThrowsAsync<IOException>(async () => await handler.HandleAsync(packet, sender, default));
+
+        var saved = await store.ReadAsync(other.Account, default);
+        Check.Equal(opcode == 1431 ? 1 : 0, saved.IncomingRequests.Length);
+        Check.Equal(0, saved.OutgoingRequests.Length);
+        Check.Equal(opcode == 1432 ? 1 : 0, saved.Friends.Length);
+        Check.Equal(1, queued.Count);
+        var (frames, current) = queued.Single();
+        ushort[] expected = opcode switch { 1432 => [1364, 1365], 1433 => [1366], _ => [1365] };
+        Check.True(frames.Select(f => f.Opcode).SequenceEqual(expected) && frames.All(f => f.Sequence == 0));
+        if (opcode != 1433) Check.Equal((byte)saved.IncomingRequests.Length, frames[^1].Body[0]);
+        if (opcode == 1432) Check.Equal((byte)1, frames[0].Body[0]);
+        Check.True(current());
+        await peer.SubmitAsync(new SeedStateCommand(other with { Epoch = other.Epoch + 1 }, inventory));
+        Check.True(!current(), "An expired account lease must not receive a queued social update");
+    }
+
+    private static async Task AccountFriendPeerFailure()
+    {
+        var store = new InMemoryClient110AccountFriendStore();
+        var handler = new Client110AccountFriendModule(store).Routes().Single(r => r.Key.Opcode == 1431).Value;
+        await using var actor = new GameSession(16, new SeedStateExecutor());
+        await using var peer = new GameSession(16, new SeedStateExecutor());
+        var (self, assets) = MakeTownAccountAndAssets(actor.Id, "cloud:904", 201, "AlphaChar", "AlphaAdv", []);
+        var (other, inventory) = MakeTownAccountAndAssets(peer.Id, "cloud:905", 202, "BetaChar", "BetaAdv", []);
+        await actor.SubmitAsync(new SeedStateCommand(self, assets));
+        await peer.SubmitAsync(new SeedStateCommand(other, inventory));
+        store.RegisterAdventureName(other.Account, "BetaAdv");
+        int attempts = 0;
+        var recipient = new RouteContext(peer, (_, _) => { attempts++; throw new IOException("Peer closed"); },
+            (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        var replies = new List<ushort>();
+        var sender = new RouteContext(actor, (frame, _) =>
+        {
+            replies.Add(PacketCodec.Decode(frame, TransportKind.Game, PacketDirection.ServerToClient).Opcode);
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask) { Client110Bridge = true, OnlinePeers = () => [recipient] };
+        byte[] body = new PacketWriter(48).Block("BetaAdv"u8.ToArray()).Block("hi"u8.ToArray()).U8(1).Block("memo"u8.ToArray()).Bytes();
+        var packet = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 1431, 73, false, body, []);
+        Check.Equal("Client110AccountFriendAddAccepted", (await handler.HandleAsync(packet, sender, default)).Outcome);
+        Check.Equal("Client110AccountFriendAddRejected", (await handler.HandleAsync(packet, sender, default)).Outcome);
+        Check.True(replies.SequenceEqual(new ushort[] { 1431, 1365, 1431 }));
+        Check.Equal(1, attempts);
+        Check.Equal(1, (await store.ReadAsync(other.Account, default)).IncomingRequests.Length);
     }
 
     private static async Task AccountFriendsPersistentEndToEnd()

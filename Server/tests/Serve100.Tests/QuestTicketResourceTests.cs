@@ -18,7 +18,7 @@ internal static class QuestTicketResourceTests
         yield return("Quest ticket resource action arguments restrictions and native identities remain frozen",Definitions);
         yield return("Quest ticket bounded gift dependency preparation exposes seven DPL rewards",Dependencies);
         yield return("Quest ticket metadata supports unimplemented objectives without relaxing ordinary quests",Metadata);
-        yield return("Quest ticket 10319239 matches only the verified 110 resource",VerifiedPerfectTicket110);
+        yield return("Quest ticket 10319239 accepts repricing only for the 110 all-quest action",VerifiedPerfectTicket110);
         yield return("Quest ticket action110 table preserves its own exclusions without broadening them",Policy);
     }
 
@@ -44,15 +44,19 @@ internal static class QuestTicketResourceTests
     }
     private static async Task RoomTicketTransactions()
     {
-        using var resources=new PvfResourceProvider(Path.Combine(Program.Root,"Data","Pvf","Script.pvf"),Path.Combine(Program.Root,"Data","Pvf","Client100Profile.json"));
+        string? pvf = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
+        string? profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
+        using var resources = !string.IsNullOrWhiteSpace(pvf) && !string.IsNullOrWhiteSpace(profile)
+            ? new PvfResourceProvider(pvf, profile, budgetPolicy: ResourceBudgetPolicy.Client110)
+            : new PvfResourceProvider(Path.Combine(Program.Root, "Data", "Pvf", "Script.pvf"),
+                Path.Combine(Program.Root, "Data", "Pvf", "Client100Profile.json"));
         var quests=new LocalQuestCatalog(resources);quests.Prepare();
         var skills=new LocalSkillCatalog(resources);skills.Prepare([0]);
         await using var f=await QuestCinematicTests.Fixture.CreateMySql();
         var c=f.Account.Selected!;
         await f.Save(c with {Level=100,Gameplay=LocalSkillsRules.Advance(0,100,c.Gameplay,0x11,skills)});
         await f.Position(38,1,450,234);
-        var index=resources.ReadIndex("stackable",1024*1024);
-        long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var index=resources.ReadCommerceIndex("stackable");
         foreach(uint id in new uint[]{490016729,490016730,490016731,490016732})
         {
             string path=index.Entries[id],text=resources.ReadText(path,1024*1024),hash=resources.Probe(path).Sha256;
@@ -66,9 +70,15 @@ internal static class QuestTicketResourceTests
             using(var write=await f.AssetsStore.PrepareGameplayChangeAsync(f.Account,f.Assets,f.Account.Selected!,next,default))
             {write.Commit();f.Account=write.ProposedAccount;f.Assets=write.ProposedAssets;}
             var source=LocalItemRules.All(f.Assets).Single(i=>i.Template.TemplateId==id);
+            // These DPL tickets have a fixed historical deadline. Test both sides of that deadline.
+            long now=checked(template.ResourceExpiration.Value*1000L);
             var executor=new LocalQuestTicketExecutor(f.AssetsStore,key=>key==id?ticket:null,quests,skills,
                 new LocalGameplayRulesTests.ProgressionCatalog(),new TicketItems(template),new TicketTown(),f.Executor(),()=>now);
             var request=new LocalQuestTicketCommand(source.Slot,0,0,ticket.NativeAction,0,0,1);
+            var expired=await executor.ExecuteAsync(request,f.Context(),default);
+            Check.Equal(LocalQuestTicketStatus.Rejected,((LocalQuestTicketOutcome)expired.Outcome!).Result);
+            Check.True(expired.Prepared is null);
+            now-=1000;
             var effect=await executor.ExecuteAsync(request,f.Context(),default);
             Check.True(effect.Prepared is not null,((LocalQuestTicketOutcome?)effect.Outcome)?.Reason??"Ticket did not prepare");
             using(var prepared=effect.Prepared!)
@@ -102,12 +112,14 @@ internal static class QuestTicketResourceTests
     }
     private static Task VerifiedPerfectTicket110()
     {
-        const string perfectHash="36D32A3E775A2DA3F05DE8B86E9B7292A4952F95E00B162FF17A88115FEB6B7F";
         var script=Ticket.Replace("first awaken clear]` 1 1","all quest clear]`",StringComparison.Ordinal)
             .Replace("\n50\n","\n110\n",StringComparison.Ordinal);
-        Check.True(LocalQuestTicketResources.Parse(10319239,script,perfectHash,true).UnsupportedReason is null);
-        Check.True(LocalQuestTicketResources.Parse(10319239,script,perfectHash).UnsupportedReason is not null);
-        Check.True(LocalQuestTicketResources.Parse(10319239,script,Hash,true).UnsupportedReason is not null);
+        var priced=LocalQuestTicketResources.Parse(10319239,script+"[price]\n1\n",Hash,true);
+        Check.True(priced.VerifiedPerfectAll110&&priced.UnsupportedReason is null&&priced.ResourceHash==Hash);
+        Check.True(LocalQuestTicketResources.Parse(10319239,Ticket.Replace("\n50\n","\n110\n"),Hash,true).UnsupportedReason is not null);
+        Check.Throws<InvalidDataException>(()=>LocalQuestTicketResources.Parse(10319239,script.Replace("all quest clear]`","all quest clear]` 1"),Hash,true));
+        Check.True(LocalQuestTicketResources.Parse(10319239,script,Hash).UnsupportedReason is not null);
+        Check.True(LocalQuestTicketResources.Parse(10319239,script.Replace("\n110\n","\n109\n"),Hash,true).UnsupportedReason is not null);
         Check.True(LocalQuestTicketResources.Parse(490017395,script,Hash,true).UnsupportedReason is not null);
         return Task.CompletedTask;
     }

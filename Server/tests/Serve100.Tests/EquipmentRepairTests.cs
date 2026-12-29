@@ -36,6 +36,7 @@ internal static class EquipmentRepairTests
         yield return("Equipment repair independent native23 fields and scalar-float cost rounding",WireAndCost);
         yield return("Equipment repair preserves crafted mythology variants and rejects corrupted tails",MythologyRepair);
         yield return("Equipment repair previous solo weapon preserves crafting and validates single, all, bag and automatic repair",PreviousSoloWeapon);
+        yield return("110CN B48 craft C23 wear-bound gear can be repaired in a mixed batch without resetting the binding",WearBoundRepair);
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
@@ -48,6 +49,10 @@ internal static class EquipmentRepairTests
         if(Environment.GetEnvironmentVariable("SOLO_MIST_PVF") is {Length:>0} path &&
             Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is {Length:>0} profile)
             yield return("Equipment repair actual 110CN solo weapon bow at 8 of 45",()=>SoloWeaponPvf(path,profile));
+        var pvf=Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
+        var repairProfile=Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
+        if(File.Exists(pvf)&&File.Exists(repairProfile))
+            yield return("110CN B48 craft actual PVF shoulder 100150950 retains C19 binding after C23 single repair",()=>WearBoundResource(pvf,repairProfile));
     }
     private static LocalItemAsset DamagedBow(LocalItemTemplate template)
     {
@@ -110,7 +115,13 @@ internal static class EquipmentRepairTests
         catalog.Prepare();
         var definition=catalog.FindRepair(id)!;
         Check.Equal(saved,definition.PreviousWeaponResourceHash);
-        Check.Equal("2E7CEBD269759809FF34F9763B3DF5ED3E9C3B33F5E18CCE4EED8C197298064A",definition.ResourceHash);
+        const string first="2E7CEBD269759809FF34F9763B3DF5ED3E9C3B33F5E18CCE4EED8C197298064A";
+        const string independent="804C9DCE7814B5113741E134E0408868DB1BF5D3735C03E9C4324BB34F8610B6";
+        bool updated=definition.ResourceHash==independent;
+        Check.Equal(first,updated?definition.FirstSoloWeaponResourceHash!:definition.ResourceHash);
+        if(updated)
+            Check.Equal("BAE29C47F1D9652FF35AE4DEEC4AF74B54E525E288CF42D621A76B0327C641A2",
+                catalog.FindRepair(408000087)!.FirstSoloWeaponResourceHash!);
         Check.Equal(159840,definition.RepairPrice);
         Check.Equal(111,definition.Grade);
         Check.Equal((ushort)45,definition.MaximumDurability);
@@ -118,12 +129,14 @@ internal static class EquipmentRepairTests
             catalog.FindRepair(408000087)!.PreviousWeaponResourceHash);
         var fixture=EquipmentSelectionTests.Fixture();
         var buyer=fixture.Account.Selected! with {Level=110,Town=134,Area=0};
-        var bow=DamagedBow(Template(20) with {TemplateId=id,ResourceHash=saved,MinimumLevel=105});
-        var assets=LocalItemRules.WithItems(fixture.Assets with {Gold=80294152},[bow]);
-        var state=EquipmentSelectionTests.Match(fixture.Account with {Selected=buyer,Characters=[buyer]},assets);
+        foreach(string hash in new[]{saved,first,definition.ResourceHash}.Distinct())
         foreach(var cmd in new[]{new LocalEquipmentRepairCommand(1,3,12,65535,0,0),new(2,0,65535,65535,0,0)})
         {
+            var bow=DamagedBow(Template(20) with {TemplateId=id,ResourceHash=hash,MinimumLevel=105});
+            var assets=LocalItemRules.WithItems(fixture.Assets with {Gold=80294152},[bow]);
+            var state=EquipmentSelectionTests.Match(fixture.Account with {Selected=buyer,Characters=[buyer]},assets);
             var result=LocalEquipmentRepairRules.Plan(state.Account,state.Assets,cmd,catalog);
+            LocalEquipmentRepairRules.ValidateTransition(state.Account,state.Assets,state.Account.Selected!,result,catalog);
             Check.Equal(assets.Gold-LocalEquipmentRepairRules.Cost(definition,8),result.Gold);
             Check.True(LocalItemRules.Same(bow with {Attributes=bow.Attributes with {Durability=45}},LocalItemRules.All(result).Single()));
         }
@@ -174,6 +187,59 @@ internal static class EquipmentRepairTests
             item with {Raw119=item.Raw119.SetItem(100,1)},item with {Attributes=item.Attributes with {Locked=true}}})
             Check.Throws<InvalidDataException>(()=>LocalEquipmentRepairRules.Plan(before.Account,
                 LocalItemRules.WithItems(before.Assets,[invalid]),request,catalog));
+        return Task.CompletedTask;
+    }
+    private static Task WearBoundRepair()
+    {
+        var fixture=EquipmentSelectionTests.Fixture();
+        var bound=new LocalItemTradeState(1,1,true,Hash){BoundByWear=true};
+        var row=new LocalItemAsset(Guid.NewGuid(),Template(30),1,0,9,
+            new(123456,10){TradeState=bound},new byte[119].ToImmutableArray(),[]);
+        row=LocalEquipmentCraftRules.WithAttributes(row,row.Attributes with {Reinforcement=7});
+        var weapon=new LocalItemAsset(Guid.NewGuid(),Template(20),1,0,10,new(123,10),new byte[119].ToImmutableArray(),[]);
+        var before=EquipmentSelectionTests.Match(fixture.Account,LocalItemRules.WithItems(fixture.Assets,[row,weapon]));
+        var character=before.Account.Selected!;
+        var catalog=new Catalog(character.Town,def=>def with {SupportsCrafted=true});
+        var all=new LocalEquipmentRepairCommand(1,0,ushort.MaxValue,ushort.MaxValue,0,0);
+        var plan=LocalEquipmentRepairRules.Plan(before.Account,before.Assets,all,catalog);
+        Check.Equal(before.Assets.Gold-155,plan.Gold);
+        var repaired=EquipmentSelectionTests.Item(plan,30);
+        Check.True(LocalItemRules.Same(row with {Attributes=row.Attributes with {Durability=50}},repaired));
+        Check.Equal((ushort)45,EquipmentSelectionTests.Item(plan,20).Attributes.Durability);
+        Check.Throws<InvalidDataException>(()=>LocalItemTradeRules.AdvanceTransfer(repaired));
+        Check.True(LocalEquipmentRepairRules.ValidateTransition(before.Account,before.Assets,character,plan,catalog)
+            .SetEquals([row.InstanceId,weapon.InstanceId]));
+        var reset=LocalItemRules.WithItems(plan,LocalItemRules.All(plan).Select(x=>x.InstanceId==row.InstanceId
+            ?x with {Attributes=x.Attributes with {TradeState=null}}:x));
+        Check.Throws<InvalidDataException>(()=>LocalEquipmentRepairRules.ValidateTransition(before.Account,before.Assets,character,reset,catalog));
+        foreach(var invalid in new[]{
+            row with {Attributes=row.Attributes with {TradeState=bound with {Completed=0}}},
+            row with {Attributes=row.Attributes with {TradeState=bound with {ResourceHash=new string('B',64)}}},
+            row with {Attributes=row.Attributes with {Locked=true}},row with {Raw119=row.Raw119.SetItem(100,1)}})
+            Check.Throws<InvalidDataException>(()=>LocalEquipmentRepairRules.Plan(before.Account,
+                LocalItemRules.WithItems(before.Assets,[invalid,weapon]),all,catalog));
+        return Task.CompletedTask;
+    }
+    private static Task WearBoundResource(string pvf,string profile)
+    {
+        const uint id=100150950;
+        using var provider=new PvfResourceProvider(pvf,profile,budgetPolicy:ResourceBudgetPolicy.Client110);
+        var templates=new LocalPvfItemTemplates(provider);templates.Prepare([id]);
+        var shoulder=templates.Get(id)!;
+        Check.True(templates.BindsOnWear(shoulder));
+        var catalog=new LocalCommerceCatalog(provider);catalog.Prepare();catalog.PreheatItem(id);
+        var fixture=EquipmentSelectionTests.Fixture();
+        var row=new LocalItemAsset(Guid.NewGuid(),shoulder,1,0,9,new(123456,10),new byte[119].ToImmutableArray(),[]);
+        var account=fixture.Account with {Selected=fixture.Account.Selected! with {Town=146,Level=110}};
+        var before=EquipmentSelectionTests.Match(account,LocalItemRules.WithItems(fixture.Assets,[row]) with {Gold=50000});
+        var move=new LocalAssetMove(1,0,9,id,1,3,shoulder.WornSlot,0,0,uint.MaxValue,0,0);
+        var worn=LocalAssetsRules.PlanContainerMove(before.Account,before.Assets,move,templates:templates).Next;
+        var current=LocalAssetsRules.ProposedGameplayAccount(before.Account,before.Assets,before.Account.Selected!,worn);
+        var target=EquipmentSelectionTests.Item(worn,id);
+        Check.True(target.Attributes.TradeState is {BoundByWear:true,Completed:1,Limit:1});
+        var plan=LocalEquipmentRepairRules.Plan(current,worn,new(2,3,shoulder.WornSlot,ushort.MaxValue,0,0),catalog);
+        Check.Equal(50000L-26291,plan.Gold);
+        Check.True(LocalItemRules.Same(target with {Attributes=target.Attributes with {Durability=21}},EquipmentSelectionTests.Item(plan,id)));
         return Task.CompletedTask;
     }
     private static async Task Storage()

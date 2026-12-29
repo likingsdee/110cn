@@ -1,0 +1,37 @@
+{
+  "domain": "entry_assets",
+  "functions": [
+    {
+      "rva": "0x4611c10",
+      "name": "ApplyEquipmentEffectsIncludingTitleSkills",
+      "domain": "entry_assets",
+      "summary_cn": "装备效果处理中的称号附魔分支读取两个无符号 16 位字段。0x461239a 检查单人转换条件，0x46123b2 查询技能对应的转换项。命中且职业相符时在 0x46123c0 跳过常规技能加成。",
+      "related_opcodes": [
+        "N14"
+      ],
+      "key_offsets": "0x46122c6 0fb78883000000，0x46122dc 440fb78085000000，0x46123bc 413b5d0c，0x46123c0 0f842b020000",
+      "verified_source": "110CN DNF.exe SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，ImageBase 0x140000000，Capstone 5.0.7 x86-64 静态核对，未观察客户端 UI。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_title_enchant_single_conversion",
+      "domain": "entry_assets",
+      "title": "称号技能附魔的单人转换与穿戴数据",
+      "sequence_summary": "物品行 +0x61 处的 4 字节经 0x447935e 和 0x4479361 复制到创建数据 +0x83。0x46122c6 和 0x46122dc 分别零扩展表号和选项号。0x65c22b0 校验选项。常规分支到 0x4612479 应用技能。单人转换分支按职业和技能匹配，另由 0x464e187 查询转换效果。",
+      "pitfalls": "检查 etc/randomtitleenchant.etc 中 [buff character single Title table] 的 [skill list]。原表包含 [at priest] 33，附魔表 40157 的选项 1 为该技能 +2，单人转换为 [equipment damage rate] 15。显示附魔词条不能证明两种效果同时生效。不要写入角色已学等级。",
+      "related_opcodes": [
+        "N14"
+      ],
+      "related_rvas": [
+        "0x4479160",
+        "0x4611c10",
+        "0x463b380",
+        "0x65c22b0",
+        "0x65c2390",
+        "0x464d8e0"
+      ],
+      "verified_source": "110CN DNF.exe SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，ImageBase 0x140000000，Capstone 5.0.7 x86-64 静态核对，未观察客户端 UI。物品行 0x447935e 8b4661，0x4479361 41898783000000。Script.pvf C873EE1E，etc/randomtitleenchant.etc。"
+    }
+  ]
+}

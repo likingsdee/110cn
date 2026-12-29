@@ -127,6 +127,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
         internal ILocalDungeonFirstHuntPolicy? FirstHunts {get;init;}
         internal LocalDungeonEquipmentGenerationParameters? EquipmentGeneration {get;init;}
         internal LocalClient110EpicDropCatalog? Client110Epics {get;init;}
+        internal LocalHarlemHellDropCatalog? HarlemHellDrops {get;init;}
         internal ImmutableArray<LocalDungeonDropCandidate> AllCandidates {get;init;}=[];
         internal ImmutableDictionary<(LocalDungeonSecondaryDropSource.SourceKind Kind,byte Level,int Rarity,int Channel),
             ImmutableArray<LocalDungeonDropCandidate>> SecondaryPools {get;init;}=
@@ -240,6 +241,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
             LocalDungeonEquipmentGenerationParameters? equipmentGen=null;
             LocalStormLaneMaterialDropCatalog? stormMaterials=null;
             LocalClient110EpicDropCatalog? client110Epics=null;
+            LocalHarlemHellDropCatalog? harlemHellDrops=null;
             var ordinaryRewards=frozen.Where(definition=>definition.Id!=LocalWisdomRules.Dungeon).ToArray();
             Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism=4, CancellationToken=cancellationToken },
                 ()=>
@@ -283,18 +285,24 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
                     {
                         try{client110Epics=LocalClient110EpicDropCatalog.Prepare(_resources,_items,cancellationToken);}
                         catch(InvalidDataException){}
+                        try{harlemHellDrops=LocalHarlemHellDropCatalog.Prepare(_resources,_items);}
+                        catch(InvalidDataException){}
                     }
                 });
             if(areaCards is not null)snapshot=WithAreaMonsterCards(snapshot,areaCards);
             if(independentDrops is not null)snapshot=WithIndependentDrops(snapshot,independentDrops);
             if(pvfRewards is not null)snapshot=WithPvfRewards(snapshot,pvfRewards);
             if(independentCards is not null)snapshot=WithIndependentCards(snapshot,independentCards);
-            if(secondary is not null)snapshot=WithSecondary(snapshot,secondary);
+            if(secondary is not null)
+            {
+                snapshot=WithSecondary(snapshot,secondary);
+            }
             if(monsterTemplates is not null)snapshot=WithMonsterTemplates(snapshot,monsterTemplates);
             if(luck is not null)snapshot=WithLuck(snapshot,luck);
             if(equipmentGen is not null)snapshot=WithEquipmentGeneration(snapshot,equipmentGen);
             if(stormMaterials is not null)snapshot=WithStormMaterials(snapshot,stormMaterials);
             if(client110Epics is not null)snapshot=WithClient110Epics(snapshot,client110Epics);
+            if(harlemHellDrops is not null)snapshot=WithHarlemHellDrops(snapshot,harlemHellDrops);
             cancellationToken.ThrowIfCancellationRequested();
             _snapshot=WithFirstHunts(snapshot,sourceDefinitions);
             return _snapshot.Candidates;
@@ -328,6 +336,9 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
     private static Snapshot WithClient110Epics(Snapshot snapshot,LocalClient110EpicDropCatalog? epics)
         =>epics is null?snapshot:snapshot with {Client110Epics=epics,
             Hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Hash+"\n"+epics.Hash)))};
+    private static Snapshot WithHarlemHellDrops(Snapshot snapshot,LocalHarlemHellDropCatalog? harlem)
+        =>harlem is null?snapshot:snapshot with {HarlemHellDrops=harlem,
+            Hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Hash+"\n"+harlem.Hash)))};
     private static Snapshot WithStormMaterials(Snapshot snapshot,LocalStormLaneMaterialDropCatalog? material)
         =>material is null?snapshot:snapshot with {StormMaterials=material,
             Hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Hash+"\n"+material.Hash)))};
@@ -378,7 +389,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
                     }
         return snapshot with {Secondary=secondary,SecondaryPools=pools.ToImmutable(),
             Hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Hash+"\n"+
-                string.Join('\n',secondary.Sources.Select(source=>source.Hash)))))};
+                string.Join('\n',secondary.Sources.Select(source=>source.Hash))+"\n"+LocalClassicHellFinalReward.Policy)))};
     }
 
     private sealed record PreparedCandidatePool(ImmutableArray<LocalDungeonDropCandidate> Values);
@@ -419,7 +430,8 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
     public static LocalDungeonDropCandidate ParseEquipment(uint id,string script,string definitionHash,
         IReadOnlyList<LocalItemRequirementToken>? tokens=null)
     {
-        int grade=Scalar(script,"grade"),rarity=Scalar(script,"rarity"),weight=Scalar(script,"creation rate");
+        int grade=Scalar(script,"grade"),rarity=Scalar(script,"rarity"),
+            weight=Scalar(script,"creation rate");
         string type=LocalGameplayResourceText.Section(script,"equipment type").Trim();
         bool creature=Regex.IsMatch(type,@"^`\[(?:creature|artifact red|artifact blue|artifact green)\]`(?:\s|$)");
         int minimum=creature&&string.IsNullOrWhiteSpace(LocalGameplayResourceText.Section(script,"minimum level"))
@@ -766,7 +778,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
         }
         Append(Policy);Append(common);Append(ground);
         if(definitions.Any(definition=>LocalStormLaneRules.Supported(definition.Id)))Append(LocalStormLaneRules.RewardPolicy);
-        if(definitions.Any(definition=>LocalClient110GoldRewards.Supported(definition.Id)))Append(LocalClient110GoldRewards.GroundPolicy);
+        if(isClient110&&definitions.Any(definition=>LocalClient110GoldRewards.Supported(definition.Id)))Append(LocalClient110GoldRewards.GroundPolicy);
         foreach(var row in rows)Append(JsonSerializer.Serialize(row));
         foreach(var definition in definitions)Append(JsonSerializer.Serialize(new
         {
@@ -908,9 +920,18 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
         public LocalDungeonLuckProof Proof()=>new(LocalDungeonLuckRules.Version,policy.Hash,level,_before,_points,_debits.ToImmutable());
     }
     private ImmutableArray<LocalDungeonDropReward> Roll(LocalDungeonState run,ushort actor,LocalDungeonMonster monster,LuckDraw? luck,uint firstMultiplier=1,bool arbitratorPity=false)
-        =>LocalClient110GoldRewards.GoldRewards(run,LocalStormLaneRules.GoldRewards(run,RollCore(run,actor,monster,luck,firstMultiplier,arbitratorPity)));
+        =>ScaleGold(run,RollCore(run,actor,monster,luck,firstMultiplier,arbitratorPity));
+
+    private ImmutableArray<LocalDungeonDropReward> ScaleGold(LocalDungeonState run,ImmutableArray<LocalDungeonDropReward> rewards)
+        =>Current.IsClient110&&LocalClient110GoldRewards.Supported(run.Definition?.Id??0)
+            ?LocalClient110GoldRewards.GoldRewards(run,rewards):LocalStormLaneRules.GoldRewards(run,rewards);
+
     private ImmutableArray<LocalDungeonDropReward> RollCore(LocalDungeonState run,ushort actor,LocalDungeonMonster monster,LuckDraw? luck,uint firstMultiplier,bool arbitratorPity)
     {
+        if(run.Definition?.ClassicHellActive==true&&monster.HellPhase!=0)
+            return RollClassicHell(run,actor,monster);
+        if(run.Definition is {NativeInferno:true} inferno&&monster.Type==3)
+            return RollClassicHell(run,actor,monster);
         if(monster.WatcherIntruder)
         {
             if(run.Definition is not {Watcher:{} source,WatcherReward:{Intruder:{} intruder} plan}
@@ -988,10 +1009,31 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
             ordinary=ordinary.AddRange(bosses.Roll(run,actor,monster));
         if(Current.PvfRewards is {} rewards)ordinary=ordinary.AddRange(rewards.Roll(run,actor,monster));
         if(Current.StormMaterials is {} material)ordinary=ordinary.AddRange(material.Roll(run,actor,monster));
+        if(!RestrictsItems(monster)&&_items is not null
+            &&LocalLostLandObjectDrops.SmallMonsterCrystalItem(run,actor,monster) is uint lostLandCrystal)
+        {
+            LocalItemTemplate? crystalTemplate;
+            try{crystalTemplate=_items.Get(lostLandCrystal);}
+            catch(InvalidDataException){crystalTemplate=null;}
+            if(crystalTemplate is not null&&LocalMonsterDropItemTemplates.Supported(crystalTemplate,allowCommonInventory:true)
+                &&LocalLostLandObjectDrops.RollSmallMonsterCrystal(run,actor,monster,crystalTemplate) is {} crystalReward)
+                ordinary=ordinary.Add(crystalReward);
+        }
         if(Current.Client110Epics is {} client110Epics)
         {
             bool isNamed=Current.MonsterTemplates?.IsNamed(monster.Code)==true||LocalDungeonFirstHuntRules.LegacyNamed(monster.Code);
             ordinary=ordinary.AddRange(client110Epics.Roll(run,actor,monster,isNamed,Current.EquipmentGeneration,arbitratorPity));
+        }
+        if(Current.HarlemHellDrops is {} harlemHellDrops)
+        {
+            ordinary=ordinary.AddRange(harlemHellDrops.Roll(run,actor,monster,Current.EquipmentGeneration));
+            if(harlemHellDrops.RollLevelingInvitationDrop(run,actor,monster) is {} levelingInv)
+            {
+                ordinary=ordinary
+                    .Where(r=>r.Template?.TemplateId!=LocalHarlemHellRules.InvitationItemId)
+                    .ToImmutableArray()
+                    .Add(levelingInv);
+            }
         }
         return ordinary.Length<=LocalDungeonDropRules.MaximumDropsPerDeath
             ?ordinary
@@ -1012,7 +1054,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
         var source=Current.Secondary!.Sources.Single(row=>row.Kind==LocalDungeonSecondaryDropSource.SourceKind.Object);
         byte level=run.RewardLevel!=0?run.RewardLevel:run.Definition!.MinimumLevel;
         var synthetic=new LocalDungeonMonster(objectCode,level,0,BlocksRoom:false);
-        return LocalClient110GoldRewards.GoldRewards(run,LocalStormLaneRules.GoldRewards(run,RollSecondaryChannels(run,checked((ushort)objectCode),synthetic,source,objectMode:true,out _)));
+        return ScaleGold(run,RollSecondaryChannels(run,checked((ushort)objectCode),synthetic,source,objectMode:true,out _));
     }
     private ImmutableArray<LocalDungeonDropReward> RollSecondaryMonster(LocalDungeonState run,ushort actor,LocalDungeonMonster monster,out bool itemSelected,LuckDraw? luck=null)
     {

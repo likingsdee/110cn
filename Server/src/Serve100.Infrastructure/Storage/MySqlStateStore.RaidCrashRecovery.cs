@@ -40,7 +40,7 @@ internal sealed partial class MySqlStateStore
                     ||attempts.Select(a=>a.RuntimeLease).Distinct(StringComparer.Ordinal).Count()!=1
                     ||attempts.Select(a=>a.AdmissionReceipt).Distinct(StringComparer.Ordinal).Count()!=1
                     ||attempts.Select(a=>a.SourceIdentity).Distinct(StringComparer.Ordinal).Count()!=1
-                    ||attempts.Select(a=>a.PolicyJson).Distinct(StringComparer.Ordinal).Count()!=1)
+                    ||attempts.Select(a=>ParseRaidResetPolicy(a.PolicyJson) with {EntryOnly=false}).Distinct().Count()!=1)
                     throw new InvalidDataException("Crash recovery found partial/mixed active challenge attempts; it cannot infer rollback");
                 string input=attempts[0].AdmissionReceipt;var decoded=LocalRaidSharedAdmissionRules.DecodeDurableReceipt(input);var admitted=decoded.Receipt;
                 if(admitted.Scope.RaidId!=raidId||admitted.Members.Length!=attempts.Count||attempts.Select(a=>a.Uid).Distinct().Count()!=attempts.Count)

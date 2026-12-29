@@ -17,7 +17,9 @@ public sealed record Client110AdvancedDungeonUsageEntry(
 /// </summary>
 public sealed record Client110AdvancedDungeonWeeklyState(
     long Week,
-    ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>> ByCharacter)
+    ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>> ByCharacter,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    LocalMistHellpartyState? MistHellparty = null)
 {
     public static Client110AdvancedDungeonWeeklyState Empty { get; } = new(
         0,
@@ -104,8 +106,16 @@ public static class Client110AdvancedDungeonWeeklyRules
 
     public static Client110AdvancedDungeonWeeklyState NormalizeForWeek(Client110AdvancedDungeonWeeklyState? state, long week)
     {
-        if (state is null || state.Week != week || state.ByCharacter is null)
-            return new Client110AdvancedDungeonWeeklyState(week, ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>>.Empty);
+        if (state is null || state.ByCharacter is null)
+            return new Client110AdvancedDungeonWeeklyState(
+                week,
+                ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>>.Empty,
+                state?.MistHellparty);
+        if (state.Week != week)
+            return new Client110AdvancedDungeonWeeklyState(
+                week,
+                ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>>.Empty,
+                state.MistHellparty);
         return state;
     }
 
@@ -288,6 +298,8 @@ public sealed record Client110NoblessePersistedState
     public bool UsedEnhancedTicket { get; init; }
     public int RunCounter { get; init; }
     public int RewardDeliverySequence { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid RewardRunId { get; init; }
     public bool WeeklyEntryCounted { get; init; }
 
     [JsonIgnore]
@@ -375,14 +387,9 @@ public interface IClient110AdvancedDungeonStore
     /// <summary>读取同账号下指定角色（含离线副角色）的资产快照，用于贵族机要 C2006 展示副角色装备。</summary>
     Task<LocalAssetsSnapshot?> ReadAccountCharacterAssetsAsync(string account, ushort characterId, CancellationToken token);
 
-    /// <summary>向同账号下指定副角色原子投递系统邮件并落库 MySQL（用于贵族机要 C2004 分配给副角色的战利品）。</summary>
-    Task<bool> DeliverSystemMailToAccountCharacterAsync(
-        string account,
-        ushort targetCharacterId,
-        string deliveryKey,
-        LocalSystemMailDraft draft,
-        uint createdUnix,
-        CancellationToken token);
+    /// <summary>同一事务投递全部角色的奖励，消费本局棋盘并登记结算次数。</summary>
+    ValueTask<IPreparedLocalAssetsWrite> PrepareNoblesseRewardsAsync(LocalAccountSnapshot account,
+        LocalAssetsSnapshot assets, Client110NoblesseDistribution distribution, CancellationToken token);
 }
 
 /// <summary>
@@ -464,20 +471,57 @@ public sealed class InMemoryClient110AdvancedDungeonStore : IClient110AdvancedDu
     public Task<LocalAssetsSnapshot?> ReadAccountCharacterAssetsAsync(string account, ushort characterId, CancellationToken token)
         => Task.FromResult(_characterAssets.TryGetValue((account, characterId), out var assets) ? assets : null);
 
-    public Task<bool> DeliverSystemMailToAccountCharacterAsync(
-        string account,
-        ushort targetCharacterId,
-        string deliveryKey,
-        LocalSystemMailDraft draft,
-        uint createdUnix,
-        CancellationToken token)
+    public ValueTask<IPreparedLocalAssetsWrite> PrepareNoblesseRewardsAsync(LocalAccountSnapshot account,
+        LocalAssetsSnapshot assets, Client110NoblesseDistribution distribution, CancellationToken token)
     {
-        lock (_gate)
+        token.ThrowIfCancellationRequested();
+        string name = account.Account;
+        var saved = _noblesse.GetValueOrDefault(name) ?? Client110NoblessePersistedState.Empty;
+        var next = account;
+        var nextAssets = assets;
+        foreach (var recipient in distribution.Plan(account, saved))
         {
-            var list = _deliveredMails.GetOrAdd((account, targetCharacterId), static _ => []);
-            if (!list.Any(entry => string.Equals(entry.DeliveryKey, deliveryKey, StringComparison.Ordinal)))
-                list.Add((deliveryKey, draft));
-            return Task.FromResult(true);
+            var changed = recipient with
+            {
+                Revision = checked(recipient.Revision + 1),
+                Gameplay = recipient.Gameplay.MaterializePendingAssets(Guid.NewGuid)
+            };
+            next = next with
+            {
+                Characters = next.Characters.Select(c => c.Id == changed.Id ? changed : c).ToImmutableArray(),
+                Selected = next.Selected?.Id == changed.Id ? changed : next.Selected
+            };
+            if (nextAssets.CharacterId == changed.Id)
+                nextAssets = nextAssets with { Revision = changed.Revision };
         }
+        LocalAssetsRules.Validate(nextAssets, next);
+        var consumed = distribution.Consume(saved);
+        return ValueTask.FromResult<IPreparedLocalAssetsWrite>(new NoblesseWrite(next, nextAssets, () =>
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(saved, _noblesse.GetValueOrDefault(name)))
+                    throw new LocalEntryPersistenceException("NoblesseBoardChanged", new LocalEntryLeaseException());
+                _weekly[name] = distribution.RecordReward(_weekly.GetValueOrDefault(name));
+                _noblesse[name] = consumed;
+                foreach (var mail in distribution.Mails)
+                {
+                    string key = distribution.DeliveryKey(mail);
+                    var recipient = next.Characters.Single(c => c.Id == mail.Recipient);
+                    if (!recipient.Gameplay.Mailbox.DeliveryReceipts.ContainsKey(key)) continue;
+                    var list = _deliveredMails.GetOrAdd((name, mail.Recipient), static _ => []);
+                    if (!list.Any(item => item.DeliveryKey == key)) list.Add((key, mail.Draft));
+                }
+            }
+        }));
+    }
+
+    private sealed class NoblesseWrite(LocalAccountSnapshot account, LocalAssetsSnapshot assets, Action commit)
+        : IPreparedLocalAssetsWrite
+    {
+        public LocalAccountSnapshot ProposedAccount => account;
+        public LocalAssetsSnapshot ProposedAssets => assets;
+        public void Commit() => commit();
+        public void Dispose() { }
     }
 }

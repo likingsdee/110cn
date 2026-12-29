@@ -9,6 +9,7 @@ if($PSVersionTable.PSVersion.Major -gt 5){
 }
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Management/Microsoft.PowerShell.Management.psd1')
+. (Join-Path $PSScriptRoot 'Test-ReparseFixture.ps1')
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Diagnostics/Microsoft.PowerShell.Diagnostics.psd1')
 Import-Module (Join-Path $PSHOME 'Modules/CimCmdlets/CimCmdlets.psd1')
 [AppContext]::SetSwitch('Switch.System.IO.UseLegacyPathHandling',$false)
@@ -65,8 +66,32 @@ function Stop-DiagnosticTestOwned($Record){
         if(!$Record.Process.WaitForExit(3000)){throw 'Owned fixture process did not exit.'}
     }catch{if($Record.Process.HasExited){return};throw}finally{if($actual){$actual.Dispose()}}
 }
-function Read-DiagnosticTestStatus{try{return [IO.File]::ReadAllText((Convert-DiagnosticIOPath $statusPath))|ConvertFrom-Json}catch{return $null}}
-function Read-DiagnosticTestIncidents{return @([IO.Directory]::EnumerateFiles((Convert-DiagnosticIOPath $sessionDirectory),'exit-*.json')|ForEach-Object{try{[IO.File]::ReadAllText($_)|ConvertFrom-Json}catch{}})}
+function Read-DiagnosticTestJson([string]$File){
+    # The monitor atomically replaces metadata as collection and bundling finish.
+    $stream=$null;$reader=$null
+    try{
+        $stream=[IO.File]::Open($File,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        $reader=[IO.StreamReader]::new($stream,[Text.UTF8Encoding]::new($false,$true))
+        return ($reader.ReadToEnd()|ConvertFrom-Json)
+    }catch [IO.IOException]{return $null}
+    finally{if($reader){$reader.Dispose()}elseif($stream){$stream.Dispose()}}
+}
+function Read-DiagnosticTestStatus{return Read-DiagnosticTestJson (Convert-DiagnosticIOPath $statusPath)}
+function Read-DiagnosticTestIncidents{
+    foreach($file in [IO.Directory]::EnumerateFiles((Convert-DiagnosticIOPath $sessionDirectory),'exit-*.json')){
+        $incident=Read-DiagnosticTestJson $file
+        if($null -ne $incident){$incident}
+    }
+}
+function Wait-DiagnosticClientExits([int]$Expected,[string]$Message){
+    # Assert the same complete snapshot that satisfied the wait, without a second unlocked read.
+    $snapshot=@{}
+    Wait-DiagnosticTest {
+        $snapshot.Clients=@(Read-DiagnosticTestIncidents|Where-Object{$_.Process.Role -eq 'Client'})
+        $snapshot.Clients.Count -ge $Expected -and @($snapshot.Clients|Where-Object{$_.Collection.State -ne 'Completed'}).Count -eq 0
+    } $Message 15
+    return $snapshot.Clients
+}
 function Set-FixtureInteger([byte[]]$Bytes,[int]$Offset,$Number,[int]$Width=4){
     $value=if($Width -eq 8){[BitConverter]::GetBytes([uint64]$Number)}elseif($Width -eq 2){[BitConverter]::GetBytes([uint16]$Number)}else{[BitConverter]::GetBytes([uint32]$Number)}
     [Array]::Copy($value,0,$Bytes,$Offset,$Width)
@@ -151,19 +176,19 @@ try{
     [IO.File]::WriteAllText((Join-Path $nativeLinkTarget 'LagLog.txt'),'EXTERNAL_PRIVATE_HEALTH_FIXTURE',[Text.Encoding]::ASCII)
     $nativeFileLink=Join-Path $nativeLinkRoot 'BugTrace.log';$nativeParentLink=Join-Path $Work 'native-linked-parent'
     try{
-        $null=New-Item -ItemType SymbolicLink -Path $nativeFileLink -Target $protectedNative -ErrorAction Stop
+        New-DiagnosticFixtureLink $nativeFileLink $protectedNative $Work
         $refusedBaseline=Get-DiagnosticNativeLogBaseline $nativeFileLink;$refusedTokens=Read-DiagnosticBugTrace $nativeFileLink
-        Assert-DiagnosticTest ($refusedBaseline.State -eq 'Failed' -and $refusedBaseline.BytesRead -eq 0 -and $refusedBaseline.Error -like '*NATIVE_SOURCE_PATH_REJECTED*' -and $refusedBaseline.Bytes.Length -eq 0) 'Native baseline refuses a whitelisted filename symlink before reading external bytes'
-        Assert-DiagnosticTest ($refusedTokens.State -eq 'Failed' -and $refusedTokens.BytesRead -eq 0 -and $refusedTokens.ReportedException.Count -eq 0 -and $refusedTokens.Error -like '*REPARSE_POINT*') 'BugTrace token parser also refuses the source file symlink before reading'
+        Assert-DiagnosticTest ($refusedBaseline.State -eq 'Failed' -and $refusedBaseline.BytesRead -eq 0 -and $refusedBaseline.Error -like '*NATIVE_SOURCE_PATH_REJECTED*' -and $refusedBaseline.Bytes.Length -eq 0) 'Native baseline refuses a whitelisted filename reparse point before reading external bytes'
+        Assert-DiagnosticTest ($refusedTokens.State -eq 'Failed' -and $refusedTokens.BytesRead -eq 0 -and $refusedTokens.ReportedException.Count -eq 0 -and $refusedTokens.Error -like '*REPARSE_POINT*') 'BugTrace token parser also refuses the source file reparse point before reading'
         $refusedWindow=Get-DiagnosticNativeLogWindow $refusedBaseline
         Assert-DiagnosticTest ($refusedWindow.State -eq 'Failed' -and $refusedWindow.Error -like '*NATIVE_SOURCE_PATH_REJECTED*') 'Native window retains the path rejection reason for incident MissingEvidence'
-        $null=New-Item -ItemType SymbolicLink -Path $nativeParentLink -Target $nativeLinkTarget -ErrorAction Stop
+        New-DiagnosticFixtureLink $nativeParentLink $nativeLinkTarget $Work
         $parentBaseline=Get-DiagnosticNativeLogBaseline (Join-Path $nativeParentLink 'LagLog.txt');$parentTokens=Read-DiagnosticBugTrace (Join-Path $nativeParentLink 'BugTrace.log')
         Assert-DiagnosticTest ($parentBaseline.State -eq 'Failed' -and $parentBaseline.BytesRead -eq 0 -and $parentBaseline.Error -like '*REPARSE_POINT*' -and $parentTokens.State -eq 'Failed' -and $parentTokens.BytesRead -eq 0) 'An ordinary native log beneath a linked parent directory is refused without reading its target'
     }finally{
         # Delete the known links themselves; never recurse through their targets.
-        if([IO.File]::Exists((Convert-DiagnosticIOPath $nativeFileLink))){[IO.File]::Delete((Convert-DiagnosticIOPath $nativeFileLink))}
-        if([IO.Directory]::Exists((Convert-DiagnosticIOPath $nativeParentLink))){[IO.Directory]::Delete((Convert-DiagnosticIOPath $nativeParentLink))}
+        Remove-DiagnosticFixtureLink $nativeFileLink
+        Remove-DiagnosticFixtureLink $nativeParentLink
     }
     Assert-DiagnosticTest ([IO.File]::ReadAllText($protectedNative).StartsWith('EXTERNAL_PRIVATE_FIXTURE') -and (Get-DiagnosticNativeLogBaseline $protectedNative).State -eq 'Captured') 'Link rejection and fixture cleanup preserve the ordinary source file'
     $client=Join-Path $Work 'client';$otherClient=Join-Path $Work 'other-client';$serverRoot=Join-Path $Work 'server'
@@ -211,9 +236,10 @@ public static class DiagnosticFixture {
     foreach($file in @($session.FrameLogPath,$session.StandardOutPath,$session.StandardErrPath)){[IO.File]::WriteAllText($file,'',$utf8)}
     Write-DiagnosticTestJson $sessionPath $session
     $entry=Join-Path $PSScriptRoot 'Client-Diagnostics.ps1'
-    $command="& '"+$entry.Replace("'","''")+"' -Root '"+$Root.Replace("'","''")+"' -ServerRoot '"+$serverRoot.Replace("'","''")+"' -RunId '"+$runId+"' -SessionFile '"+$sessionPath.Replace("'","''")+"' -PostExitSeconds 2 -PollMilliseconds 100; exit `$LASTEXITCODE"
-    $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-    $watcher=Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'watcher.stderr.txt') -PassThru
+    $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$entry+'"'),
+        '-Root',('"'+$Root+'"'),'-ServerRoot',('"'+$serverRoot+'"'),'-RunId',$runId,
+        '-SessionFile',('"'+$sessionPath+'"'),'-PostExitSeconds',2,'-PollMilliseconds',100)
+    $watcher=Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'watcher.stderr.txt') -PassThru
     $null=Add-DiagnosticTestOwned $watcher
     Wait-DiagnosticTest { $status=Read-DiagnosticTestStatus;$status -and $status.State -eq 'Ready' } 'Watcher not Ready before launcher/server creation' 12
     Assert-DiagnosticTest (!(Read-DiagnosticTestStatus).Tracked.Count) 'Empty initial Launcher and Server receipts keep the monitor Ready'
@@ -225,8 +251,7 @@ public static class DiagnosticFixture {
     $launcher=Start-Process -FilePath $launcherPath -ArgumentList @('launcher','42') -WindowStyle Hidden -PassThru;$session.Launcher=Add-DiagnosticTestOwned $launcher
     Write-DiagnosticTestJson $sessionPath $session
     Wait-DiagnosticTest { @((Read-DiagnosticTestStatus).Tracked|Where-Object{$_.Role -eq 'Client'}).Count -ge 1 } 'Client parent chain not bound'
-    Wait-DiagnosticTest { @((Read-DiagnosticTestIncidents)|Where-Object{$_.Process.Role -eq 'Client' -and $_.Collection.State -eq 'Completed'}).Count -ge 1 } 'Abnormal client exit was not drained' 15
-    $first=@(Read-DiagnosticTestIncidents|Where-Object{$_.Process.Role -eq 'Client'})[0]
+    $first=@(Wait-DiagnosticClientExits 1 'Abnormal client exit was not drained')[0]
     Assert-DiagnosticTest ($first.ExitCode -eq 42 -and $first.Kind -eq 'ABNORMAL_EXIT' -and $first.Process.ParentChain.Count -ge 2) 'Bootstrap descendant retains PID, path, creation time, parent chain and actual exit code'
     Assert-DiagnosticTest ($first.Artifacts.Kind -contains 'NativeCrashReport' -and $first.Evidence.NativeCrashFiles -like '*UnknownFormat*') 'New native .cra raw bytes are preserved with unknown format and no exception claim'
     $craArtifact=@($first.Artifacts|Where-Object{$_.Kind -eq 'NativeCrashReport'})[0]
@@ -241,8 +266,7 @@ public static class DiagnosticFixture {
     Assert-DiagnosticTest (!$watcher.HasExited -and !$server.HasExited -and (Read-DiagnosticTestStatus).State -eq 'Ready') 'Launcher ready exit and client crash leave the server and monitor running'
     Assert-DiagnosticTest (!@((Read-DiagnosticTestStatus).Tracked|Where-Object{$_.ProcessId -eq $foreignIdentity.ProcessId}).Count) 'Another directory same-named DNF process is not monitored'
     $launcher2=Start-Process -FilePath $launcherPath -ArgumentList @('launcher','0') -WindowStyle Hidden -PassThru;$session.Launcher=Add-DiagnosticTestOwned $launcher2;Write-DiagnosticTestJson $sessionPath $session
-    Wait-DiagnosticTest { @((Read-DiagnosticTestIncidents)|Where-Object{$_.Process.Role -eq 'Client' -and $_.ExitCode -eq 0 -and $_.Collection.State -eq 'Completed'}).Count -ge 1 } 'Zero-exit client was not collected separately' 15
-    $clients=@(Read-DiagnosticTestIncidents|Where-Object{$_.Process.Role -eq 'Client'})
+    $clients=@(Wait-DiagnosticClientExits 2 'Zero-exit client was not collected separately')
     Assert-DiagnosticTest ($clients.Count -eq 2 -and @($clients.Id|Select-Object -Unique).Count -eq 2 -and @($clients|Where-Object{$_.ExitCode -eq 0 -and $_.Kind -eq 'UNEXPLAINED_EXIT'}).Count -eq 1) 'Every exit has a unique incident ID and zero exit without exception stays unexplained'
     [IO.File]::WriteAllText((Join-Path $sessionDirectory 'stop.request'),'fixture planned stop',$utf8)
     $slowStopDeadline=[DateTime]::UtcNow.AddSeconds(11)
@@ -264,9 +288,10 @@ public static class DiagnosticFixture {
     $cleanServerIdentity=Add-DiagnosticTestOwned $cleanServer
     $cleanSession=@{Schema=1;RunId=$cleanRunId;ProjectRoot=$Root;ServerRoot=$serverRoot;ClientDirectory='';StartUtc=[DateTime]::UtcNow.ToString('o');Launcher=$null;Server=$cleanServerIdentity;ClientProcesses=@();ClientMonitorLogPath=(Join-Path $sessionDirectory 'monitor.jsonl')}
     Write-DiagnosticTestJson $sessionPath $cleanSession
-    $command="& '"+$entry.Replace("'","''")+"' -Root '"+$Root.Replace("'","''")+"' -ServerRoot '"+$serverRoot.Replace("'","''")+"' -RunId '"+$cleanRunId+"' -SessionFile '"+$sessionPath.Replace("'","''")+"' -PostExitSeconds 10 -PollMilliseconds 100; exit `$LASTEXITCODE"
-    $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-    $watcher=Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'clean-watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'clean-watcher.stderr.txt') -PassThru
+    $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$entry+'"'),
+        '-Root',('"'+$Root+'"'),'-ServerRoot',('"'+$serverRoot+'"'),'-RunId',$cleanRunId,
+        '-SessionFile',('"'+$sessionPath+'"'),'-PostExitSeconds',10,'-PollMilliseconds',100)
+    $watcher=Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'clean-watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'clean-watcher.stderr.txt') -PassThru
     $null=Add-DiagnosticTestOwned $watcher
     Wait-DiagnosticTest {$status=Read-DiagnosticTestStatus;$status -and $status.ReceiptCoverage.Server.State -eq 'Bound'} 'Clean server identity was not bound' 10
     [IO.File]::WriteAllText((Join-Path $sessionDirectory 'stop.request'),'fixture planned stop',$utf8)
@@ -288,9 +313,10 @@ public static class DiagnosticFixture {
     $badServer=Start-Process -FilePath $serverPath -WindowStyle Hidden -PassThru;$badServerIdentity=Add-DiagnosticTestOwned $badServer
     $badSession=@{Schema=1;RunId=$badRunId;ProjectRoot=$Root;ServerRoot=$serverRoot;ClientDirectory='';StartUtc=[DateTime]::UtcNow.ToString('o');Launcher=$null;Server=@{ProcessId=$badServerIdentity.ProcessId;ExecutablePath=$null;StartedUtcTicks=$badServerIdentity.StartedUtcTicks};ClientProcesses=@();ClientMonitorLogPath=(Join-Path $sessionDirectory 'monitor.jsonl')}
     Write-DiagnosticTestJson $sessionPath $badSession
-    $command="& '"+$entry.Replace("'","''")+"' -Root '"+$Root.Replace("'","''")+"' -ServerRoot '"+$serverRoot.Replace("'","''")+"' -RunId '"+$badRunId+"' -SessionFile '"+$sessionPath.Replace("'","''")+"' -PostExitSeconds 2 -PollMilliseconds 100 -ShutdownBudgetSeconds 15; exit `$LASTEXITCODE"
-    $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-    $watcher=Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',$encoded) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'unresolved-watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'unresolved-watcher.stderr.txt') -PassThru
+    $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$entry+'"'),
+        '-Root',('"'+$Root+'"'),'-ServerRoot',('"'+$serverRoot+'"'),'-RunId',$badRunId,
+        '-SessionFile',('"'+$sessionPath+'"'),'-PostExitSeconds',2,'-PollMilliseconds',100,'-ShutdownBudgetSeconds',15)
+    $watcher=Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Work 'unresolved-watcher.stdout.txt') -RedirectStandardError (Join-Path $Work 'unresolved-watcher.stderr.txt') -PassThru
     $null=Add-DiagnosticTestOwned $watcher
     Wait-DiagnosticTest {$status=Read-DiagnosticTestStatus;$status -and $status.State -eq 'Ready' -and $status.ReceiptCoverage.Server.State -eq 'Incomplete'} 'Incomplete non-null server receipt was not recorded' 10
     Assert-DiagnosticTest ((Read-DiagnosticTestStatus).ObservationGap -and (Read-DiagnosticTestStatus).UnresolvedReceiptRoles -contains 'Server' -and !(Read-DiagnosticTestStatus).Tracked.Count -and !$badServer.HasExited) 'Missing server path is an explicit ownership gap and never grants ownership by name'

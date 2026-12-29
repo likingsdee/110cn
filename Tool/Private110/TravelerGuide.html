@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>聆风·旅人｜110CN 幽暗岛 · 活动旅人养成攻略</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152d3e;--sub:#526674;--mint:#09685f;--rust:#903b30;--rule:#d8e1df;--cream:#f6f6f0;--night:#102b40;--gold:#ffd692}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.78 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;overflow-wrap:anywhere}
+a{color:var(--mint);text-underline-offset:.22em}a:hover{text-decoration-thickness:2px}
+header{background:radial-gradient(ellipse at 90% -50%,#286763,transparent 65%),linear-gradient(110deg,#101e34,#15374d);color:white;position:relative;overflow:hidden}
+header:after{content:"✧";position:absolute;right:7%;top:-90px;color:#ffdb9924;font:390px/1.15 Georgia;pointer-events:none}
+.hero,main,footer{margin:auto;max-width:1210px;padding-inline:32px}.hero{position:relative;z-index:1;padding-block:44px 37px}
+.tag,small,.code{font-size:13px;letter-spacing:.05em}.tag{color:var(--gold);font-weight:700;letter-spacing:.19em}
+h1,h2,h3,p,ul,ol{margin:0}h1{font-size:clamp(36px,5.3vw,67px);line-height:1.3;margin:12px 0;letter-spacing:.03em}
+.hero p{color:#def1ed;max-width:810px;font-size:17px}.facts{display:flex;gap:8px;flex-wrap:wrap;margin-top:21px}
+.facts span{background:#ffffff0d;border:1px solid #ffffff45;padding:5px 12px;border-radius:6px;font-size:14px}
+main{display:grid;grid-template-columns:210px minmax(0,1fr);gap:35px;align-items:start}
+aside{position:sticky;top:8px;max-height:calc(100vh - 18px);overflow:auto;padding-block:24px}
+nav{display:grid;gap:2px}nav a{display:block;padding:6px 8px;text-decoration:none;font-size:15px;color:#334f60;border-radius:6px}nav a:hover,nav a:focus-visible{background:#deebe5;color:var(--mint)}
+nav b{color:var(--mint);padding-right:10px;font-variant-numeric:tabular-nums}
+.progress{padding:16px 8px 10px;border-top:1px solid var(--rule);margin-top:14px}
+progress{width:100%;height:10px;accent-color:var(--mint);display:block;margin:8px 0}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:white;border:1px solid #bbc9c7;padding:6px 12px;border-radius:6px;font-size:14px}button:hover{background:#e1f2eb}
+article{min-width:0;padding-bottom:28px}
+section{margin-top:30px;padding:clamp(18px,2.7vw,32px);border:1px solid var(--rule);background:white;border-radius:15px;box-shadow:0 3px 9px #143c4110;scroll-margin-top:16px}
+h2{font-size:clamp(22px,3vw,29px);line-height:1.45;letter-spacing:.015em;margin-bottom:14px}
+h2 i{font:italic 22px Georgia;color:var(--mint);margin-right:.6em}
+h3{font-size:19px;line-height:1.55;margin:24px 0 8px;color:var(--mint)}p+p,p+ul,ol+p,ul+p{margin-top:10px}
+strong{color:var(--mint)}em{font-style:normal;color:var(--rust);font-weight:bold}small,.muted{color:var(--sub)}.muted{font-size:14px}
+ul,ol{padding-left:1.45em}li+li{margin-top:6px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.68;margin:13px 0;table-layout:auto}
+th,td{border-bottom:1px solid var(--rule);padding:10px 11px;vertical-align:top}
+th{font-weight:600;background:#ecf2ef;color:#345450;font-size:14px}
+tr:nth-child(even) td{background:#fafbf9}td:first-child{font-weight:600;color:#193e4b;min-width:5.4em}td:last-child{min-width:8em}
+.code{font-variant-numeric:tabular-nums;color:var(--sub)}.callout,.warn,.combo{padding:14px 17px;margin:15px 0 5px;border-radius:7px;border-left:4px solid #188978;background:#ecf6f1}
+.warn{border-left-color:#b05b40;background:#fff2e8}.combo{background:#18384d;color:#fff;border:0;line-height:1.95;font-weight:600}.combo b{color:var(--gold)}
+.pick{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;cursor:pointer;border-bottom:1px dashed var(--rule)}
+.pick input{accent-color:var(--mint);width:18px;height:18px;flex:none;margin-top:5px}
+.pick:has(:checked){background:#eff8f3;color:#49665c}.pick:has(:checked) span:after{content:"  ✓";color:var(--mint);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+input[type=number]{width:132px;border:1px solid #799592;padding:7px 9px;border-radius:6px;background:white}
+output{font-weight:bold;color:var(--mint);font-variant-numeric:tabular-nums}
+#next{display:block;margin-top:13px;min-height:3.6em}
+.price{white-space:nowrap;font-variant-numeric:tabular-nums}
+.wardrobe{background:linear-gradient(125deg,#fff 55%,#f7eff1)}.swatch{display:inline-block;border:1px solid #0002;border-radius:50%;width:21px;height:21px;margin:0 5px 0 0;vertical-align:middle}
+.swatches{margin:9px 0}footer{padding-bottom:38px;color:var(--sub);font-size:14px}
+:focus-visible{outline:3px solid #db882b;outline-offset:3px}
+@media(max-width:920px){main{display:block}aside{position:static;max-height:none;padding-bottom:0}nav{grid-template-columns:repeat(3,1fr)}.progress{display:flex;flex-wrap:wrap;align-items:center;gap:8px}progress{width:120px}.hero,main,footer{padding-inline:16px}}
+@media(max-width:600px){body{font-size:15px}nav{grid-template-columns:repeat(2,1fr)}nav a{font-size:14px;padding:5px 0}section{margin-top:17px;padding:16px 13px}table{font-size:14px;line-height:1.55}th,td{padding:8px 5px}td:first-child{min-width:3.9em}td:last-child{min-width:5em}.hero{padding-block:28px}.hero p{font-size:15px}.hero,main,footer{padding-inline:11px}.code{font-size:12px;letter-spacing:0}.facts span{font-size:13px}.progress{padding:12px 0}.price{white-space:normal}h2 i{font-size:19px}}
+@media print{body{font-size:10.5pt;background:white}aside,button,#chooser,#cart,.screen{display:none}main,footer,.hero{display:block;padding:0}header{background:none;color:#132a38}header:after{display:none}.tag,.hero p,.combo,.combo b{color:#132a38}.facts span{padding:0 7px 0 0}h1{font-size:23pt}h2{font-size:17pt}h3{font-size:13pt}section{margin:16pt 0 0;padding:0;border:0;box-shadow:none;background:white}table{font-size:9.8pt}th,td{padding:5px 7px}h2,h3{break-after:avoid}tr,.pick,.combo,.callout,.warn{break-inside:avoid}a{color:inherit}.pick{padding:4px}thead{display:table-header-group}}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}.quick a{color:white;border:1px solid #ffffff55;background:#ffffff0b;border-radius:6px;padding:5px 13px;text-decoration:none;font-size:14px}.quick a:first-child{background:var(--gold);border-color:var(--gold);color:var(--night);font-weight:bold}.quick a:hover{box-shadow:inset 0 0 0 1px currentColor}
+[id]{scroll-margin-top:16px}details{margin:16px 0;border:1px solid var(--rule);padding:11px 14px;border-radius:8px}summary{cursor:pointer;color:var(--mint);font-weight:600}summary+*{margin-top:10px}
+#missions{margin-top:13px}#missions .pick{padding:12px 4px;line-height:1.64}#missions .pick b{display:inline-block;font-variant-numeric:tabular-nums;margin-right:.55em}#missions .pick small{display:block;letter-spacing:0;font-size:14px}#missions .pick:has(:checked) span:after{content:none}#missions .pick:has(:checked) b:after{content:" ✓"}
+.mission-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}.mission-status progress{width:140px;margin:0}#available,#plan{display:block;margin-top:6px}
+@media(max-width:600px){.quick{gap:6px}.quick a{padding:5px 9px}details{padding:9px}input[type=number]{width:115px}#missions .pick small{font-size:13px}.mission-status progress{width:100px}}
+@media print{.quick,details:not([open]),.mission-status{display:none}details[open]{padding:0;border:0}#missions .pick small{font-size:9pt}}
+</style>
+</head>
+<body id="top">
+<header><div class="hero">
+<div class="tag">110 CN　 /　幽暗岛　 /　12 月 15 日维护版</div>
+<h1>聆风·旅人</h1>
+<p>你已指定活动角色。先领出血 11 件和换装，再花 2 金币给双至尊补宝珠。按名望打本，拿齐四次融合自选，一路打到幽暗岛。</p>
+<div class="facts"><span>物理百分比 · 玄机弓</span><span>力量 · 物攻 · 火强</span><span>自动流星 · 九保 75</span></div>
+<div class="quick"><a href="#start">开服先领什么</a><a href="#beads">新增 1 金币宝珠</a><a href="#event">14 阶段奖励</a><a href="#coins">硬币路线</a><a href="#week">本周次数</a><a href="#look">黑樱夜游穿搭</a></div>
+</div></header>
+<main>
+<aside><nav aria-label="攻略目录">
+<a href="#start"><b>01</b>活动领取与购物</a><a href="#event"><b>＋</b>成长任务清单</a><a href="#gear"><b>02</b>出血套与喂养</a><a href="#combat"><b>03</b>技能与连招</a>
+<a href="#map"><b>04</b>名望路线</a><a href="#spend"><b>05</b>换装与附魔</a><a href="#fusion"><b>06</b>贴膜与龙焰</a>
+<a href="#end"><b>07</b>自定义与升神</a><a href="#look"><b>08</b>时装与预算</a><a href="#week"><b>09</b>日常与周常</a><a href="#coins"><b>＋</b>硬币兑换顺序</a><a href="#basis"><b>10</b>版本与依据</a>
+</nav>
+<div class="progress"><small id="count">养成进度</small><progress aria-label="养成进度" id="bar" value="0" max="1"></progress>
+<button type="button" id="clear">重置养成</button> <button type="button" id="print">打印</button>
+</div></aside>
+<article>
+<section id="start">
+<h2><i>01</i>已指定旅人，开服先领这两份奖励</h2>
+<p><strong>先查邮箱，再进「利剑出鞘！成长支援」领成长任务。</strong>已领的直接勾上，已打造的装备先锁好，不用重新练号或再买一套。</p>
+<div class="callout" id="chooser"><div class="row"><label for="fame"><b>我的冒险家名望</b></label><input type="number" id="fame" min="0" step="1" inputmode="numeric" placeholder="例如 36132"><a href="#map">查看全部门槛</a></div><output aria-live="polite" id="next" for="fame">输入名望，查看下一站和已达标的名望奖励。</output><output aria-live="polite" id="available" for="fame"></output></div>
+<noscript><p>所有攻略与价格都在本页。自动算价和进度保存需要浏览器启用 JavaScript。</p></noscript>
+<h3>第一步　收邮件，开起步礼盒</h3>
+<label class="pick"><input type="checkbox" id="start2" data-start><span>确认职业是<strong>旅人</strong>。已到 110 级直接查邮箱。没满级才去赛利亚 → 成长便利，买「110级宇尤的黄金成长胶囊」×1，城镇使用。</span></label>
+<label class="pick"><input type="checkbox" id="lvMail" data-start><span>查「利剑出鞘！成长支援礼盒」邮件。打开 <strong>110 级达成礼盒</strong>，留好光芒圣痕护石特供礼盒、9 个神器符文自选、30 个护石重调器、完美的 110 级任务完成券和风云崛起任务完成券。</span></label>
+<label class="pick"><input type="checkbox" id="start3" data-start><span>缺主线先用邮件里的完美任务券。60 级礼盒有辅助装备、魔法石任务券，90 级礼盒有耳环任务券，缺哪槽就用哪张。</span></label>
+<label class="pick"><input type="checkbox" id="start4" data-start><span>赛利亚 → 成长便利。主线、三槽和觉醒仍缺才花 1 金币一张补对应券。按一觉 → 二觉 → 三觉处理，确认能学「神雾星仗·人马座星云」。</span></label>
+<label class="pick"><input type="checkbox" id="starterBox" data-start><span>活动 → 成长任务 → <strong>利剑出鞘成长起步礼盒</strong>。留出背包空位，在赛丽亚旅馆开「出血流派优享装备礼盒（11 部位）」并核对旅人。把深渊之鳞四个子盒留给<a href="#spend">增益强化</a>，另收强化 +12 锻 8 武器盒、50 复活币和商城支援盒。</span></label>
+<p class="muted">成长任务最多指定两人，升级支援只绑定一人。若到 110 级却没看到等级邮件，先查已领道具及账号升级支援归属。即使升级名额已给其他角色，仍可领成长任务，护石缺口见<a href="#stones">第 03 节</a>。勾选表示已处理，跳过的项目也可以勾。</p>
+<h3>第二步　赛利亚 → 新手礼包，先买四件</h3>
+<p>双至尊、红 12 武器、透明龙袍、无尽斗神各 1 金币。加上<a href="#beads">成长便利的两颗宝珠</a>，<strong>合计 6 金币</strong>。已买前四件只需补 2 金币。支援盒有宠物、称号、光环，缺光环先用送的，宠物和称号用双至尊。</p>
+<label class="pick"><input type="checkbox" id="start5" data-start><span>买「双至尊礼盒」×1。称号装备<strong>千年之守望</strong>，宠物我选<strong>迷你白云传令使爱莉希</strong>。喜欢舒茉外观也可选她。打开宠物栏确认已出战。</span></label>
+<label class="pick"><input type="checkbox" id="start7" data-start><span>买「105级史诗武器自选礼盒 (红12 锻8)」×1。选<strong>异次元力量 → 弓箭手 → 旅人 → 吞噬本源玄机弓</strong>。装备后检查增幅 +12、锻造 +8，锁好这把主武器。</span></label>
+<label class="pick"><input type="checkbox" id="start8" data-start><span>买「透明龙袍礼盒」×1，选弓箭手，拿齐神器克隆 8 件。属性照 <a href="#avatar">时装属性表</a> 选。先穿着拿属性，买好外观再覆盖。</span></label>
+<label class="pick"><input type="checkbox" id="start9" data-start><span>买「无尽之斗神之吼秘药」×1，放在消耗品快捷栏。进图自动触发，伤害 +12%，持续 60 秒，冷却 60 秒，使用后保留。和普通斗神共冷却。</span></label>
+<div class="warn"><em>两把 +12 的区别。</em>活动盒是强化 +12，新手盒是增幅 +12。本页长期用异次元力量的红 12 吞噬本源玄机弓。已有红 12 就不用开活动武器顶掉它。旅人吃物攻，锻 8 随盒附送。</div>
+<h3 id="beads">第三步　维护新增，成长便利买两颗宝珠</h3>
+<label class="pick"><input type="checkbox" id="titleOrb" data-start><span><strong>因果毁灭之拉尔戈称号宝珠[增加攻击力][75级]</strong> ×1，1 金币。给解除封装的「千年之守望」。认准最后的 75 级，资源表对应流雾疾风 +2 级、全属强 +15、三攻 +40、技能攻击力 +3%。别误选没有等级后缀的普通款。</span></label>
+<label class="pick"><input type="checkbox" id="petOrb" data-start><span><strong>神 : 白云监视者使命宝珠 [火属性增幅]</strong> ×1，1 金币。给双至尊的爱莉希或舒茉，火强 +25。走其他单属性就改选对应属性，想随时换属强可选所有属性 +23。已有同档附魔就保留。</span></label>
+<p>称号专属款限解除封装的 2023 新春至尊、2024 新春普通或至尊称号。宠物款也只对应这三类新春宠物。先看附魔预览再确认，旧宝珠会被覆盖。没有火属性攻击时，先用红色小晶块契约等方式补上。</p>
+<details><summary>货架有 13 种宝珠，镶孔生成器也要买吗？</summary>
+<p>5 种宠物宝珠为火、冰、暗、光、所有属性。8 种称号宝珠为舒茉技能等级、普通拉尔戈增加攻击力、因果拉尔戈 40 / 45 / 60 / 70 / 75 / 80 级。每个 1 金币，不限购。舒茉款可给备用换装称号预览，别盖掉输出称号。</p>
+<p><strong>镶孔生成器先不囤。</strong>单价 1 金币，只给装扮背包内符合条件、未锁且原本无孔的稀有装扮开孔，限八个常规部位。已有镶孔或徽章就跳过。神器透明龙袍、普通外观、皮肤和武器装扮均不列入采购。</p></details>
+<div class="callout"><strong>下一步</strong>　先穿<a href="#gear">出血 11 件</a> → 登记<a href="#spend">斗志昂扬</a> → 装<a href="#stones">三护石九符文</a> → 打<a href="#event">每周逆鳞</a>。先别买成长型套装、3,000 无色礼盒或整套过渡附魔。</div>
+<h3>在线 10 分钟，领第一笔点券</h3>
+<label class="pick"><input type="checkbox" id="start11" data-start><span>累计在线 10 分钟，打开在线奖励（HoneyTime），点每日第一档。每账号每天<strong>100,000 点券</strong>，直接看钱包余额。活动需开放，换角色不能重复领。时装购物清单在 <a href="#look">第 08 节</a>。</span></label>
+<p>赛利亚普通货架的「抗疲劳秘药（恢复至上限）」1 金币一瓶，先买 3 瓶，疲劳快空了回城用。成长便利的「闪亮的世界仪」1,000 金币一个，进允许使用的副本前备 5 个。起步时没金币，先交能做的任务或卖一件确实用不到的普通掉落。</p>
+</section>
+<section id="event">
+<h2>利剑出鞘 · 14 阶段领奖单</h2>
+<p>按活动编号查奖励。先把当前名望够的全点一遍，顺路打开第 8 阶段的融合页。通关类任务看指定后的活动进度，<strong>领到奖励再勾选</strong>。回城先看背包，没找到再查邮件。</p>
+<div class="callout"><div class="mission-status"><output id="missionCount">已领 0 / 14</output><progress id="missionBar" value="0" max="14" aria-label="成长任务领取进度"></progress><a href="#chooser">填写名望</a><button type="button" id="missionClear">重置领奖</button></div>
+<output id="plan" aria-live="polite"></output></div>
+<div id="missions">
+<label class="pick"><input type="checkbox" id="reward1" data-mission><span><b>01　通关一次风暴逆鳞（每周）</b><small>追加入场券 ×2。预留首进 30 疲劳，领完当周奖励再逐张用券重进。常刷的普通版不算这项。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward2" data-mission data-fame="33043"><span><b>02　名望 33,043</b><small>定制宝珠套装礼盒 → 输出职业。首饰一次选火 / 光 ×3，按<a href="#enchants">部位表</a>补齐。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward3" data-mission><span><b>03　全通伊斯大陆四龙</b><small>伊斯大陆融合自选 ×1 → 天界联合军手镯。融合支援盒 ×2。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward4" data-mission data-fame="34308"><span><b>04　名望 34,308</b><small>65 级共鸣 ×3，另领成长支援盒。优先喂属性等级最低的三处。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward5" data-mission><span><b>05　全通开战三龙或通关巴卡尔</b><small>机械崛起武器与融合自选 ×1 → 猎食腰带。另有融合支援盒 ×2。想打团可直接等巴卡尔。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward6" data-mission data-fame="36132"><span><b>06　名望 36,132</b><small>70 级共鸣 ×3，另领成长支援盒。先对照主弓、手镯与最低槽的预览。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward7" data-mission><span><b>07　通关白云溪谷或索利达里斯</b><small>稀薄迷雾 ×150。优先白云，离 187 一盒的融合自选还差 37。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward8" data-mission><span><b>08　打开装备之力魔法书的融合页签</b><small>融合支援盒 ×1。回城就能试，打开对应页签后回活动查看，无需先花材料融合。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward9" data-mission data-fame="38095"><span><b>09　名望 38,095</b><small>70 级共鸣 ×3，另领成长支援盒。先补最低槽，再进回廊。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward10" data-mission><span><b>10　全通次元回廊三个首领</b><small>次元回廊融合自选 ×1 → 深渊结集左槽。融合支援盒 ×2。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward11" data-mission data-fame="40047"><span><b>11　名望 40,047</b><small>均衡仲裁者入场券 ×10。先用赠票，相当于省下 360 雾核。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward12" data-mission><span><b>12　通关一次均衡仲裁者</b><small>扭曲的次元晶体 ×5。先洗备用蓝灵上衣，保留出血伤害 +30% 的好胚子。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward13" data-mission><span><b>13　通关巴卡尔攻坚战</b><small>机械崛起自选 ×1 → 优先补缺的冰、邪、狂龙武之一，另领 80 龙之业火和融合支援盒。单人开战只能完成第 5 阶段。</small></span></label>
+<label class="pick"><input type="checkbox" id="reward14" data-mission data-fame="42821"><span><b>14　名望 42,821</b><small>70 级共鸣 ×3，另领成长支援盒。检查 12 件属性等级，先冲主力部位 80 级。</small></span></label>
+</div>
+<p><strong>额外成长券</strong>　第 1 阶段送 5 张，第 2 至 14 阶段各送 3 张，共 44 张。每个成长支援盒含 36 金绿柱石和 3 灵魂之源，每个融合支援盒含 50 金绿柱石和 10 灵魂之源。金绿为无法交易款。</p>
+<p class="muted">第 13 阶段的融合支援盒，礼盒文字写 1 个，奖励表写 4 个。预算先按 1 个准备，实际以到账为准。还有一份自选来自<a href="#coins">硬币路线</a>。</p>
+</section>
+<section id="gear">
+<h2><i>02</i>穿活动出血套，把成长券用在主装上</h2>
+<p><strong>优先打开活动赠送的旅人出血盒。</strong>在赛丽亚旅馆确认防具 5 件、首饰 3 件、特殊装备 3 件，再配红 12 玄机弓。已有旧套时逐件比较属性等级、附魔和已融合部位，保留打造更好的那件。</p>
+<details><summary>只有活动套拿不到时，才用这条 3,000 无色备用路线</summary>
+<p>缺装备时先用赛利亚 → 新手礼包 → 成长型史诗套装礼盒，1 金币，按弓箭手 → 旅人选皮甲。附送的 +10 锻 5 武器先入库。已有整套就不必买。</p>
+<p>赛利亚房间找<strong>装备之力魔法书 → 商店 → 装备 → 推荐流派史诗装备套装礼盒</strong>，花 3,000 无色小晶块。角色累计限购 1 次，选第一组「出血流派套装」→ 第二种材质「皮甲」。武器继续用红 12。</p>
+<h3>凑齐 3,000 无色的两条路</h3>
+<ul>
+<li><b>不花大钱。</b>先用成长套打能进的图，把多余的普通装备分解，留无色。先领活动和邮件里的材料。背包里已有 3,000 个就直接换，最好再留一组放技能。</li>
+<li><b>有金币想省时间。</b>赛利亚 → 读博 → 智智体彩，50,000 金币一张。每张保底 100 无色、10 金绿柱石、6 浓缩雾核。只补无色缺口，缺多少除以 100 向上取整。零库存买 30 张花 150 万，至少得 3,000 无色、300 金绿、180 浓缩雾核。<em>只按保底算，别为随机奖追买。</em></li>
+</ul>
+<p>想补金币可以回格兰迪发电站打碎矿石建筑，看到魔刹石手动捡。每座符合条件的矿石各有 30% 机会掉 1 枚，本服卖给 NPC 一枚 100 万金币。清怪不会代发，进不去或没出就继续刷装备分解。</p>
+</details>
+<h3>开盒后对照这 11 件</h3>
+<table><thead><tr><th scope="col">部位</th><th scope="col">活动出血套成品</th><th scope="col">操作</th></tr></thead><tbody>
+<tr><td>上衣、下装</td><td>古老的探险家大衣<br>想象力充沛的工程师长裤</td><td>先穿。以后最先换蓝灵上衣。</td></tr>
+<tr><td>肩、腰、鞋</td><td>隐匿之光护肩<br>信念之喘息腰带<br>流星飞电战靴</td><td>鞋先留着，不追攻速门槛。</td></tr>
+<tr><td>手镯</td><td><strong>黑灵缠绕手镯</strong></td><td>整套出血的核心，换装时优先保留。</td></tr>
+<tr><td>项链、戒指</td><td>原子核项链<br>能量搜索环</td><td>先集中堆火强，确认身上有火属性攻击来源。</td></tr>
+<tr><td>左槽、右槽、耳环</td><td>光学工程眼镜<br>机械工程学的精髓<br>万物引力耳环</td><td>左槽看品级条件。过渡装不急着花点券调满。</td></tr>
+</tbody></table>
+<p class="muted">活动盒说明写属性等级 60、基础附魔和闪耀徽章。已核到旅人对应装备与基础附魔，实际等级、材质和徽章以开出后的面板为准。魔法书备用套起始为 1 级。出血有延迟结算，观察一轮完整掉血再比较。</p>
+<h3>第一次喂养，先用活动券</h3>
+<label class="pick"><input type="checkbox" id="feedFirst" data-start><span>装备之力魔法书 → 属性成长。示例用黑灵缠绕手镯作目标，同部位共鸣手镯作材料。优先选能用的「[活动]装备成长券」，确认预览里增长的是黑灵、费用已减免。先做 1 次，再继续。</span></label>
+<label class="pick"><input type="checkbox" id="feedNext" data-start><span>活动 4 阶段给 65 级共鸣，6 / 9 / 14 阶段给 70 级共鸣，每次 3 件。每日 4 次推荐地下城还能拿 65～70 级共鸣。先补最低槽，材料可集中给同一部位。</span></label>
+<label class="pick"><input type="checkbox" id="feedBackup" data-start><span>有缺口再去新手礼包买「共鸣灵力装备自选礼盒 (50级)」，每盒 1 金币，每角色累计 12 盒。先看低等级材料能加多少经验，买过的按需开，别一次全拆。</span></label>
+<p><b>没有成长券时再对照下面的费用。</b>共鸣上标注的是材料等级，最终提升看预览。</p>
+<table><thead><tr><th scope="col">用途</th><th scope="col">金币</th><th scope="col">金绿柱石</th><th scope="col">灵魂之源</th></tr></thead><tbody>
+<tr><td>喂 1 件共鸣</td><td>12,500</td><td>12</td><td>1</td></tr>
+<tr><td>喂 12 件共鸣</td><td>150,000</td><td>144</td><td>12</td></tr>
+<tr><td>一次属性等级转移或属性传送</td><td>250,000</td><td>250</td><td>2</td></tr>
+</tbody></table>
+<p>普通掉落作材料会按等级加价。缺灵魂之源，在魔法书「材料」用 1 史诗灵魂换 1 灵魂之源。分解史诗前先锁好主装、换装、龙武、百变和有用的自定义。</p>
+<div class="callout"><strong>活动号开销示例</strong>　主线和槽位已齐，领到出血套后，四件新手商品加两颗宝珠共 6 金币。补满 12 个 50 级共鸣盒才到 18 金币。另算药品、缺少的任务券和未减免的喂养费。为换套装预留的 3,000 无色可以留下放技能。</div>
+</section>
+
+<section id="combat">
+<h2><i>03</i>简单打法，先把两组技能按熟</h2>
+<p>这套按短爆发来配。<strong>学「自动操作模式」，把「装载：猛击」和「流雾疾风」放相邻键。</strong>先把这两个习惯练好，再考虑手动流星。</p>
+<h3>SP 与 TP 的分配顺序</h3>
+<table><thead><tr><th scope="col">顺序</th><th scope="col">怎么点</th></tr></thead><tbody>
+<tr><td>常驻增益</td><td>斗志昂扬点满、进图开启。玄机弓精通、旅人的直觉、野外生存、流浪之星的纹章、星辰装置优先满。学过流浪之星的纹章，进图会自动施放旅人的直觉。暴击按进图后的物理暴击率补到 100%。</td></tr>
+<tr><td>职业机制</td><td>装载：猛击、装载：闪攻点满。75 级技能区学自动操作模式，让流星跟随适用弓术发射。高速机动、受身蹲伏先各留 1 级。</td></tr>
+<tr><td>主力输出</td><td>优先满 75 流雾疾风、80 装载：烟花漫天、95 装置驱动：星云、45 神雾兵仗·流星、40 浓雾暴雨、70 神雾兵仗·妖旋风。三觉绑定一觉，保留二觉北极星。</td></tr>
+<tr><td>剩余 SP</td><td>优先补 35 装置驱动、60 登跃飞锚，再补急流、细雨。习惯打远距离就保留急流聚怪。点数紧先扣小技能，别动核心被动和主力。</td></tr>
+<tr><td>TP</td><td>流星 → 浓雾暴雨 → 妖旋风 → 装置驱动 → 登跃飞锚，剩下给常用小技能。只给实际点高的技能。75、80 用护石强化。</td></tr>
+</tbody></table>
+<h3>建议键位</h3>
+<table><thead><tr><th scope="col">按键</th><th scope="col">技能</th><th scope="col">用途</th></tr></thead><tbody>
+<tr><td>A → S</td><td>装载：猛击 → 流雾疾风</td><td>最常按的一组，猛击只强化下一发适用弓术。</td></tr>
+<tr><td>D → F</td><td>装置驱动：星云 → 装载：烟花漫天</td><td>95 腾空打定点，瞄到敌人后用 80 落地。</td></tr>
+<tr><td>G / H</td><td>神雾兵仗·妖旋风 / 高速机动</td><td>G 补伤，H 地面后退、空中落地。</td></tr>
+<tr><td>Q / W / E</td><td>急流 / 装置驱动 / 浓雾暴雨</td><td>分别应对散怪、直线和厚血精英。</td></tr>
+<tr><td>R / T / Y</td><td>北极星 / 人马座星云 / 斗志昂扬</td><td>二觉、三觉、进图 BUFF。把蹲伏保留在熟悉的键上。</td></tr>
+</tbody></table>
+<div class="combo"><b>日常清图</b>　进图 Y → 第一间 Q 聚怪接 W → 下一间 E → 大房间 G 或 F。能一招清就过门，给首领留 A、S、D。</div>
+<div class="combo"><b>首领站定</b>　R 开北极星 → A 接 S 打完 → D 接 F → G → E。破防时间足够再交 T。首领快瞬移时，只打 A、S，留 H 躲招。</div>
+<p>猛击点亮后，别先按装置驱动或浓雾暴雨，它们也能吃掉强化。北极星按第二次会提前打最后一击，开完不要连按。95 站近了别一直按前进，前方向会把你带得更远。地面有危险时优先走位。</p>
+<h3 id="stones">先开 110 级邮件里的护石和符文</h3>
+<label class="pick"><input type="checkbox" id="stonesDone" data-start><span>打开光芒圣痕护石特供礼盒（所有技能），确认弓箭手 → 旅人。把下面三块装上，用送的 30 个重调器逐块调孔，每块凑到紫、红、蓝就停。重调随机，没全齐先保证风暴激破。</span></label>
+<table><thead><tr><th scope="col">优先级</th><th scope="col">光芒圣痕护石</th><th scope="col">对应技能与手感</th></tr></thead><tbody>
+<tr><td>1</td><td>风暴激破</td><td>75 流雾疾风。缩短连射并增加最后一击，激活附加效果后施放时无敌。带石才可在连射中跳跃提前收尾，平时打全。</td></tr>
+<tr><td>2</td><td>神雾改装</td><td>45 流星。增加一层。自动模式下护石减冷却 20%，手动为 28%。日常开自动更省心。</td></tr>
+<tr><td>3</td><td>祝宴</td><td>80 烟花漫天。追加爆炸，激活附加效果后冷却再减 10%。</td></tr>
+</tbody></table>
+<p><strong>九保 75</strong> 就是三块护石都调成紫、红、蓝，每块各放一个「流雾疾风」。神器符文自选礼盒选弓箭手，紫色塔拉库沓 ×3、红色第二个约定 ×3、蓝色誓卫者 ×3。遇到不匹配的孔，用重调器调颜色，优先开送的 9 个自选。</p>
+<div class="callout"><strong>维护后看实战伤害</strong>　登录器 1.2.3 打开「DPS 统计」，进图有伤害后看悬浮窗。标题可拖动，滚轮可缩放。支持实时统计时，首领存活期间也会更新。只在击杀时刷新也可能是版本或数据回退。平均 DPS 从开图计时，出血要等结算，比较两套装备时固定副本、难度和队伍，通关后再看结果。</div>
+<details><summary>没有等级邮件或还差几枚？魔法书 → 其他，只补缺口</summary><p>两列是不同版本的礼盒，任选一种货币。全套免费领齐就能省 375 稀薄迷雾或 1,500 黑暗之眼储能器。</p>
+<table><thead><tr><th scope="col">要买的东西</th><th scope="col">稀薄迷雾</th><th scope="col">黑暗之眼储能器</th></tr></thead><tbody>
+<tr><td>光芒圣痕护石自选 ×1</td><td>50</td><td>200</td></tr>
+<tr><td>神器符文自选 ×1</td><td>25</td><td>100</td></tr>
+<tr><td>护石重调器礼盒 ×1</td><td>5</td><td>10</td></tr>
+<tr><td>3 石 + 9 符文，未算重调</td><td><strong>375</strong></td><td><strong>1,500</strong></td></tr>
+</tbody></table>
+</details>
+<p class="muted">符文不齐就先用同色可用的。不要为了凑数字把别的高价值符文覆盖掉。技能组合参考 <a href="https://dnf.17173.com/content/06262023/074047313.shtml">旅人职业百科</a>，自动流星的取舍可看 <a href="https://dnf.17173.com/content/08212023/085254467.shtml">手动流星与冷却收益</a>。键位为本攻略建议。</p>
+</section>
+<section id="map">
+<h2><i>04</i>按名望挑副本，达到哪档就从哪档打</h2>
+<p>看角色面板的冒险家名望。下表列的是各阶段新增目标，已经超过门槛就跳到最高能稳过的档位。<strong>新本开放后，旧本还缺的贴膜、勋章照常补。</strong>难度门槛不保证打得过，第一次进图从低档熟悉走位。</p>
+<h3>第一段　先让 12 件装备都有用</h3>
+<table><thead><tr><th scope="col">最低名望</th><th scope="col">去哪里</th><th scope="col">回来做什么</th></tr></thead><tbody>
+<tr><td>低于 11,914</td><td>先穿齐活动出血套、红 12、宠物、称号和龙袍。做完主线与三槽，打已开放的普通图。</td><td>清点活动邮件、无色和史诗灵魂。差名望时检查有没有空槽和没穿上的装扮，别先冲增幅。</td></tr>
+<tr><td>11,914</td><td>每周风暴逆鳞。普通 / 冒险 / 更高档参考 11,914 / 25,407 / 30,998。首进预留 30 疲劳。</td><td>全通领第 1 阶段，拿 2 张追加入场券和 5 张成长券。常刷另选「风暴逆鳞（普通）」，先用入场券，无票时每轮 30 金绿柱石。普通版个别档位以选图显示为准。</td></tr>
+<tr><td>12,656</td><td>贵族机要：暮色。三档 12,656 / 22,498 / 28,224。选暮色，别进四角色棋盘。</td><td>优先刷黑暗之眼储能器、金绿和普通逆鳞券。高效黑暗之眼储能器可在魔法书「材料」1 比 1 换普通款。活动换装齐了就留给成长券。</td></tr>
+<tr><td>17,612</td><td>毁坏的寂静城。三档 17,612 / 24,472 / 30,267。</td><td>补高等级史诗材料，优先喂最低的槽。刚过线打得慢，就回暮色或普通逆鳞。</td></tr>
+<tr><td>26,933</td><td>机械七战神实验室。三档 26,933 / 31,159 / 33,043。</td><td>打通两阶段，留好雾核和高等级同部位史诗。已有三条好词条的定制装备先锁。</td></tr>
+</tbody></table>
+<p>暮色、寂静城、机械七战神各自每周 6 次，常规每次预留 30 疲劳。先看本周余量和背包里的券，疲劳药只能恢复疲劳。普通逆鳞和每周逆鳞是两个入口。</p>
+<h3>第二段　开三条贴膜线</h3>
+<table><thead><tr><th scope="col">名望</th><th scope="col">优先打</th><th scope="col">第一笔材料怎么花</th></tr></thead><tbody>
+<tr><td>31,489</td><td>代号：盖波加。先打能稳定完成的阶段。通关翻牌回城后，可原队移动回待机再开。</td><td>冒险团 → 勋章，先补勋章和守护珠。缺超导能量核心时，在魔法书「材料」用 125 能量核心换 1 盒普通款，账号每周最多 16 盒。别误点加 125,000 金币的交易款。</td></tr>
+<tr><td>33,043</td><td>失落之地：伊斯大陆。各档 33,043 / 36,268 / 38,243。</td><td>先领第 2 阶段输出宝珠。四龙全通领第 3 阶段，选天界联合军手镯。480 龙息再补项链。</td></tr>
+<tr><td>34,308</td><td>机械崛起：开战。单人先打这里。</td><td>领第 4 阶段共鸣，三龙全通领第 5 阶段选猎食腰带。想打团先看<a href="#shared">共享奖励</a>。</td></tr>
+<tr><td>36,132</td><td>白云溪谷、索利达里斯，三档 36,132 / 47,624 / 54,098。两本合计每周 2 次，每次按 30 疲劳准备。</td><td>领第 6 阶段共鸣，首通领第 7 阶段 150 迷雾。白云悬赏成功额外 5 稀薄迷雾。不熟索利达里斯就先打两次白云。留微光悬浮石做「收集悬浮石」，精制迷雾按需要换稀薄迷雾。</td></tr>
+<tr><td>38,095</td><td>大魔法师的次元回廊。各档 38,095 / 40,039 / 42,067，超越 45,000。</td><td>领第 9 阶段共鸣，常规阶段全通领第 10 阶段选深渊结集左槽。360 朦胧的记忆碎片再补右槽。</td></tr>
+</tbody></table>
+<h3>第三段　开始刷自定义，补龙焰</h3>
+<table><thead><tr><th scope="col">名望</th><th scope="col">去哪打</th><th scope="col">怎么安排</th></tr></thead><tbody>
+<tr><td>40,047</td><td>均衡仲裁者</td><td>先做入口前置，先领第 11 阶段 10 张票，打一把领第 12 阶段 5 个晶体。无票按 36 雾核一把。留小百变兑换券、蓝灵上衣、恩特左槽、深潜右槽和耳环。没雾核就刷神界普通图补材料。</td></tr>
+<tr><td>40,047</td><td>巴卡尔普通，困难 45,142</td><td>找到团再买票。攻坚商店 → 机械崛起 → 不灭之火花意志礼盒，50 金绿柱石一盒，开出门票。通关领第 13 阶段的机械自选和 80 业火，无团就继续开战。</td></tr>
+<tr><td>42,821</td><td>风暴幽城普通</td><td>先领第 14 阶段 3 件 70 级共鸣。缺金币或宠物装备时作为补充，别和风暴逆鳞混淆。冒险档看本服入口当前门槛。</td></tr>
+<tr><td>47,624</td><td>白云 / 索利达里斯冒险</td><td>用本周剩余次数打能过的最高难度。缺护石符文先补，已齐就攒稀薄迷雾给升神。</td></tr>
+</tbody></table>
+<div class="callout"><strong>仲裁者怎么省票</strong>　魔法书「材料」可用浓缩雾核 1 比 1 换雾核。本服入场也有浓缩雾核兜底。活动票用完再换。临时补 1 把的保底成本是 6 张体彩、30 万金币，另得 60 金绿和 600 无色。先用已有材料。</div>
+<h3>第四段　幽暗岛</h3>
+<table><thead><tr><th scope="col">名望</th><th scope="col">打法与目标</th></tr></thead><tbody>
+<tr><td>50,248</td><td>先走一阶段练路线，留沉淀的幽紫妖气。开局别急着三觉，等首领停下来再交猛击和流雾疾风。</td></tr>
+<tr><td>52,248</td><td>试二阶段。优先稳定打完所有首领，飘浮的幽紫妖气按缺口 1 比 1 换沉淀。</td></tr>
+<tr><td>54,098</td><td>三阶段与白海高级本最高档一起开放。先把首饰、特殊装备的旧贴膜升神，再按掉落换幽暗岛新贴膜。</td></tr>
+<tr><td>57,067</td><td>因果毁灭门槛。先练躲线和安全落点，保留高速机动，别用长连招硬顶机制。还不稳就先拿常规阶段奖励，确认剩余次数再挑战。</td></tr>
+</tbody></table>
+<p class="muted">每周进度见 <a href="#week">第 09 节</a>。门槛采用本服资源表和对应副本规则。个别副本还看前置任务、频道、组队、开团时间与当周资格。</p>
+</section>
+
+<section id="spend">
+<h2><i>05</i>换装、附魔和时装属性</h2>
+<h3>先把斗志昂扬堆到 20 级</h3>
+<p>打开起步礼盒的「深渊之鳞装备套装礼盒（包括武器）」，依次开胜·武器、防具、首饰三个子盒，<strong>特殊装备自选盒先不动</strong>。每件认准旅人的「斗志昂扬」。</p>
+<label class="pick"><input type="checkbox" id="start14" data-start><span>胜·深渊之鳞玄机弓 ×1、深渊之鳞防具 ×5、首饰 ×3。登记到增益强化栏，勾选斗志昂扬。输出主弓继续穿红 12 吞噬本源。</span></label>
+<label class="pick"><input type="checkbox" id="start15" data-start><span>先不装换装特殊三件，看技能基础 10 级之外加了几级。+7 及以下用腐蚀之渊，+8 用堕落之渊，+9 或更高用时空之渊。用最后的活动盒开同一套左槽、右槽、耳环，登记后复查。还差等级再用换装称号、备用上衣或白金补到 20。</span></label>
+<p class="muted">缺单件才去魔法书 → 其他 → 深渊之鳞套装自选礼盒。40 黑暗之眼储能器一件，每角色累计限 12 盒。活动全套可省 480 储能器。</p>
+<h3 id="avatar">透明龙袍八件怎么选</h3>
+<table><thead><tr><th scope="col">部位</th><th scope="col">本攻略选项</th></tr></thead><tbody>
+<tr><td>帽子、头部</td><td>都选释放速度。</td></tr>
+<tr><td>脸部、胸部</td><td>都选攻击速度。</td></tr>
+<tr><td>上衣</td><td>输出穿「旅人的直觉」。如果另有一件可登记的上衣，给它选「斗志昂扬」放增益强化栏。</td></tr>
+<tr><td>腰部、鞋子</td><td>腰部选力量，鞋子想要输出选力量，跑图更舒服可选移动速度。</td></tr>
+<tr><td>下装</td><td>HP 最大值，优先容错。皮肤另买时选物理伤害减免。</td></tr>
+</tbody></table>
+<p>徽章先红色力量、蓝色物理攻击力、黄色攻速、绿色物暴，满暴后换力量与物暴的双色。输出白金优先<strong>旅人的直觉</strong>。双白金没凑齐也先把基础属性装上。<a href="https://dnf.17173.com/content/06252023/074009833.shtml">旅人白金选择参考</a></p>
+<h3 id="enchants">33,043 名望，领第 2 阶段输出宝珠</h3>
+<p>成长任务 → 定制宝珠套装礼盒 → <strong>输出职业定制宝珠套装礼盒</strong>。先对比当前附魔。已有同档或更好的就保留。火强路线要有火属性攻击来源，首饰自选一次会给同款 3 颗。</p>
+<table><thead><tr><th scope="col">部位</th><th scope="col">活动输出宝珠</th><th scope="col">以后怎么换</th></tr></thead><tbody>
+<tr><td>武器</td><td>全属强 +13，打在红 12 主弓</td><td>幽暗岛 → 格陵布拉德。</td></tr>
+<tr><td>上衣、下装</td><td>各物攻 +70、力量 +40</td><td>幽暗岛 → 无归者佑真、无信妄妖拉尔戈。</td></tr>
+<tr><td>头肩、腰带</td><td>各物攻 +30、技攻 +1%。肩物暴 +5%，腰物暴 +3%。</td><td>有更好的节日输出宝珠再覆盖。</td></tr>
+<tr><td>鞋</td><td>力量 +90</td><td>先确认换下旧附魔后物暴够用。</td></tr>
+<tr><td>手镯、项链、戒指</td><td><strong>火 / 光 +35 ×3</strong>。想兼容多属性就全属强 +33。</td><td>已经是同档，跳过机械崛起同款奖章宝珠。</td></tr>
+<tr><td>辅助装备</td><td>物攻 +110</td><td>次元回廊 → 学霸罗伊，注意技攻触发条件。</td></tr>
+<tr><td>魔法石</td><td>全属强 +30</td><td>次元回廊 → 大长老卢坦，全属强 +35。</td></tr>
+<tr><td>耳环</td><td>全属强 +11、四维 +50</td><td>次元回廊 → 吐息火焰者，全属强 +15、四维 +70。</td></tr>
+</tbody></table>
+<p>对应勇者光迹在光迹商店按 1 比 1 换制胜者奖章，上表幽暗岛和次元回廊宝珠每颗需对应奖章 2 枚，两家各备 6 枚。账号有周兑换额度，优先补最弱的部位。</p>
+<details><summary>差一点名望又没有基础附魔，去哪里补？</summary><p>魔法书 → 附魔 → 金绿柱石宝珠自选礼盒 → 强攻类。武器火强、上衣下装物攻、肩腰鞋物暴各 100 金绿，首饰火强各 200，左槽物攻、右槽全属强、耳环四维各 150。只补空白处。全套要 1,650 金绿，活动号不必整套买。</p></details>
+</section>
+<section id="fusion">
+<h2><i>06</i>贴膜按缺口换，留齐三把龙武</h2>
+<p>贴膜叠加在主装备上。先清点已有贴膜，再开自选盒，去魔法书 → 装备融合，对照主装备、融合件、消耗。优先补缺，已做好的部位顺延一件。</p>
+<div class="callout"><strong>按这条顺序拿，自选不重样。</strong>第 3 阶段拿天界手镯，第 5 阶段拿猎食腰带，第 10 阶段拿深渊左槽。<a href="#coins">硬币路线</a>的万象拿灵通护肩。第 13 阶段机械自选留给缺的龙武。接着用下方 187 迷雾的盒子补防具。</div>
+<p>神界的露德米拉或大长老卢坦 → 装备/属性 →「融合史诗装备自选礼盒」，每个 187 稀薄迷雾，角色累计限 3 个，共 561。按上面的路线选猎食上衣、猎食下装、暴怒鞋。迷雾紧张就逐个换，已经有掉落的部位跳过。<em>魔法书同价的是龙之业火礼盒</em>，先看商品全名。</p>
+<h3>11 个部位的第一套搭配</h3>
+<table><thead><tr><th scope="col">来源与单价</th><th scope="col">按顺序兑换</th><th scope="col">全靠副本材料时</th></tr></thead><tbody>
+<tr><td>伊斯大陆<br>480 分裂的四方龙息</td><td>手镯「天界联合军：意志不灭」→ 项链「祈福苍生」→ 戒指「希望曙光」。检查装备说明的防御与抗性条件。</td><td>3 件共 1,440 龙息。</td></tr>
+<tr><td>机械崛起<br>456 爆龙王印章</td><td>腰带「猎食：禁锢枷锁」→ 护肩「灵通：暖融阳光」→ 上衣「猎食：破碎伤痕」→ 下装「猎食：消弭脉动」→ 鞋「暴怒：迷失方向的绝望」。</td><td>5 件共 2,280 印章。优先腰带，再做肩。</td></tr>
+<tr><td>次元回廊<br>360 朦胧的记忆碎片</td><td>左槽「深渊结集：无法定义之存在」→ 右槽「无限坍缩」→ 耳环「未定之力」。这一套主打范围和实战命中。</td><td>3 件共 1,080 碎片。</td></tr>
+</tbody></table>
+<p>融合的四方龙息、燃烧的爆龙王印章、耀眼的记忆碎片都可以在魔法书「融合」按 1 比 1 换对应普通材料。账号材料按缺口换，余下的可以留给小号。按上面活动、万象和 3 个迷雾盒全部拿齐、没有其他掉落计算，11 件贴膜还差首饰两件和特殊两件，合计 <strong>960 龙息、720 碎片</strong>。防具不用再花印章。还没攒到万象就先留肩位，赶进度可用 456 印章提前补肩。</p>
+<h3>巴卡尔武器，按三个槽位放</h3>
+<label class="pick"><input type="checkbox" id="start16" data-start><span>用「机械崛起武器 &amp; 融合史诗装备自选礼盒」分别选<strong>冰封之御玄机弓、寂灭之信玄机弓、怒战之意玄机弓</strong>各一把。先查仓库和掉落，全换需 1,368 印章。第 13 阶段选一把后，另外两把最多 912 印章。拿到就锁起来，别用作喂养材料。</span></label>
+<label class="pick"><input type="checkbox" id="start17" data-start><span>在巴卡尔融合武器制作界面按冰、邪、狂对应槽位放入三把，备 100 金绿柱石、10 灵魂之源、264 龙之业火。确认产物「焚烬龙焰：玄机弓」，再与红 12 主武器做融合。<em>红 12 本源弓永远不放进三把制作材料里。</em></span></label>
+<p>第 13 阶段和硬币路线各有 80 业火，两份全拿共 160，离 264 还差 104。先算已有库存和打团掉落。业火不够时，魔法书「融合」187 稀薄迷雾换 10 个龙之业火，角色每周最多 3 盒。第一、二词条先挑自己能稳定满足的技攻条件，第三词条再用龙焰晶体优化。每次看清保留旧值还是应用新值，别为一个完美词条耗完全部材料。</p>
+<h3>幽暗岛的两种提升</h3>
+<p><b>先升旧件。</b>首饰和特殊装备每件旧贴膜升神需 351 沉淀的幽紫妖气、300 金绿、75 稀薄迷雾、20 万金币。先查掉落，已换成目标新贴膜的槽位跳过。魔法书的「幽暗岛固定属性史诗装备自选礼盒」也要 351 妖气，准备升贴膜时别买错。</p>
+<p><b>再替换新件。</b>我会保留舒服的范围，首饰往斗志三件走，特殊装备优先监视者左、右槽，耳环先用已有升神件，掉到合适的释放耳环再换。想更偏输出，首饰斗志三件配特殊怪异三件也是一条路线。<a href="https://gl.ali213.net/html/2024-2/1327041.html">幽暗岛旅人贴膜组合</a> · <a href="https://dnf.17173.com/content/02212024/084137665.shtml">新旧贴膜取舍</a></p>
+</section>
+
+<section id="end">
+<h2><i>07</i>刷到什么留，什么时候换</h2>
+<p><strong>出血手镯、流星飞电战靴、吞噬本源玄机弓先保留。</strong>下面的九个位置逐件换。有效词条指对这套旅人有用，并且你能稳定触发的词条。优先留三条有效、可传送补第四条的胚子。两条有效的先入库，别急着覆盖主装。</p>
+<table><thead><tr><th scope="col">优先</th><th scope="col">要留的装备</th><th scope="col">筛选词条与替换条件</th></tr></thead><tbody>
+<tr><td>1</td><td>蓝灵绿玉石胸甲</td><td>认准出血伤害 +30% 的核心词条，留意同时增加所受伤害。再找火强、全属强、攻强。打首领经常倒地就等三条好词再换。</td></tr>
+<tr><td>2</td><td>恩特精灵圣杯</td><td>出血伤害 +15% 优先，其余选对出血敌人技攻或可稳定触发的技攻。</td></tr>
+<tr><td>3</td><td>深潜迷航面罩</td><td>破招技攻 +8%，搭配对出血等状态敌人的技攻。不能持续破招时收益会低一些。</td></tr>
+<tr><td>4</td><td>深潜迷航耳环</td><td>领主技攻 +6% 优先，再追能触发的异常技攻。没挂中毒、感电、灼伤时，相应的条不能全算上。</td></tr>
+<tr><td>5</td><td>海湾侠踪护肩</td><td>无色技能触发出血伤害 +15%、移动触发技攻 +6%，再看技攻和冷却组合。进房移动一下再打。</td></tr>
+<tr><td>6</td><td>恩特精灵护腿</td><td>施放冷却超过 25 秒的技能触发出血伤害 +20%。顺带火强、全属强、攻强。</td></tr>
+<tr><td>7</td><td>森林之魔女腰带</td><td>优先领主冷却、领主攻强和可触发技攻。能在首领战中多放一次流雾疾风时更有价值。</td></tr>
+<tr><td>8</td><td>森林之魔女项链</td><td>优先出血伤害、火强、全属强。消耗品效果词条按实际药剂收益评估。</td></tr>
+<tr><td>9</td><td>恩特精灵戒指</td><td>优先 10% 伤害转换为出血，搭配出血伤害和属强。先用它避开魔女戒的异常抗性门槛。</td></tr>
+</tbody></table>
+<p class="muted">这是便于操作的装备目标。词条条件按本服装备说明核对。参考 <a href="https://dnf.17173.com/content/02162024/074031902.shtml">神界出血流自定义解析</a> 和 <a href="https://dnf.17173.com/content/03092024/074009184.shtml">过渡与替换顺序</a>。</p>
+<h3>换装前先分清三个按钮</h3>
+<ol>
+<li><b>属性成长</b>用材料装备给主装加经验，会消耗材料装备。普通掉落优先选同部位，先看预览费用。</li>
+<li><b>属性传送</b>用来换一条属性。三条好、一条差时，目标放三条好的装备，把差的那格换掉。先确认词条允许传送，后续只在传过的槽位调整。</li>
+<li><b>属性等级转移</b>把旧件的成长进度移到新件。新件放目标，旧件作材料。本服普通同部位且两件都无未净化异界气息时，打造和贴膜也会互换，旧件经验重置。确认强化或增幅等级、附魔、贴膜落在要穿的新件上再操作。</li>
+</ol>
+<h3>晶体与升神的花费顺序</h3>
+<ul>
+<li>魔法书 → 晶体。5 个变异的次元晶体，或 10 个扭曲的次元气息，可以换对应的扭曲晶体礼盒。护石已领齐就把稀薄迷雾留给升神和补缺的贴膜。还有富余时才花 400 稀薄迷雾换 1 盒，账号每周限 3 盒。</li>
+<li>扭曲的次元晶体用来洗备用胚子，先洗上衣。清澈的迷雾晶体按界面锁定条数使用，三锁留给已经有三条好属性的装备。洗之前锁定保留项，遇到小百变兑换券先查可选部位和成品。</li>
+<li>105 装备属性练到 80 级，去魔法书做神界装备升级。每件 20 万金币、300 金绿、75 稀薄迷雾。优先主武器、黑灵手镯和已经决定长期穿的部位，升完继续往神 40 喂。</li>
+<li>12 件本体合计 <b>240 万金币、3,600 金绿、900 稀薄迷雾</b>。另算贴膜升级、转移和日常成长开销。暂时不要把所有金币压在增幅上。</li>
+</ul>
+<div class="callout"><strong>维护后可以带锁换装。</strong>本角色装备、武器和装扮在背包与穿戴栏之间换下再穿，锁定会保留。分解、喂养、附魔等操作仍看各自限制。</div>
+<div class="callout"><strong>背包满了先锁什么</strong>　红 12 主弓、三把龙武、已打宝珠的装备、深渊之鳞、上表三有效胚子、星辰百变和兑换券。分解前再查一遍，特别是三把名字不同的玄机弓。</div>
+</section>
+<section id="look" class="wardrobe">
+<h2><i>08</i>旅人时装｜黑樱夜游</h2>
+<div class="swatches" aria-label="黑、银白、樱红、白玉配色"><span class="swatch" style="background:#1b1a22"></span><span class="swatch" style="background:#dddde7"></span><span class="swatch" style="background:#b42b3e"></span><span class="swatch" style="background:#fff4ea"></span>　银白盘发 · 黑色露肩 · 短裤长腿 · 一点樱红</div>
+<p>我最推荐这套。白色丸子头把头发收起来，露出肩颈，黑色毛衣和同色短裤上下呼应，亮红胸针只点一处。靴子收住下半身，武器选细长的复古长弓。<strong>先试衣，关掉大翅膀和抢眼的光环预览，看看站街和跑动时的轮廓。</strong></p>
+<h3>商城 → 装扮 → 弓箭手 → 选择无限期</h3>
+<p class="muted">下表按本地货架的永久档原价计，商品号方便对照。界面若只显示图标，就按部位、系列和颜色找。没有大额预算先买标星三件。</p>
+<table><thead><tr><th scope="col">部位</th><th scope="col">直接照着找</th><th scope="col">点券</th><th scope="col">商品号</th></tr></thead><tbody>
+<tr><td>上衣 ★</td><td>甜美偶像黑色露肩毛衣</td><td>2,970</td><td>1020017</td></tr>
+<tr><td>下装 ★</td><td>甜美偶像黑色短裤</td><td>2,970</td><td>1025017</td></tr>
+<tr><td>鞋 ★</td><td>甜美偶像黑色靴子</td><td>1,980</td><td>1035014</td></tr>
+<tr><td>头部</td><td>悠闲假期白色丸子头</td><td>2,640</td><td>1005011</td></tr>
+<tr><td>帽子</td><td>甜美偶像黑色贝雷帽</td><td>1,980</td><td>1000017</td></tr>
+<tr><td>脸部</td><td>甜美偶像黑色毛绒耳环</td><td>1,980</td><td>1010017</td></tr>
+<tr><td>胸部</td><td>甜美偶像亮红蝴蝶结胸针</td><td>1,980</td><td>1015017</td></tr>
+<tr><td>腰部</td><td>甜美偶像黑色蝴蝶结腰饰</td><td>1,980</td><td>1030014</td></tr>
+<tr><td>皮肤</td><td>白玉色皮肤</td><td>1,980</td><td>1040017</td></tr>
+<tr><td>武器</td><td>复古长弓</td><td>1,590</td><td>1045000</td></tr>
+</tbody></table>
+<p><strong>三件 7,920，八件 18,480，加皮肤 20,460，加复古长弓共 22,050 点券。</strong>如果贝雷帽挡住发髻，把帽子改为同价的「悠闲假期玫红细发夹」商品号 1000002，或只穿无外观克隆帽。皮肤和武器是独立槽。</p>
+<h3>想更清凉，试「月光海滩」</h3>
+<p>商城 → 礼包，如果能看到<strong>夏梦水上乐园礼包</strong>（109003，原价 27,800 点券），先在预览里确认内含「夏梦水上乐园泳装套装礼盒」。打开泳装盒选<strong>弓箭手 → 类型 3</strong>。我会保留长发、耳环、泳衣、泳裤、脚链和纯白皮肤，潜水镜和泡泡先收起来，兔尾看站姿决定。</p>
+<p>想混搭就把泳衣换成上面的黑色露肩毛衣，保留泳裤和脚链，做成海边外搭。搭配商城「道具」里的夏梦水上乐园武器装扮自选礼盒（961004，980 点券），选弓箭手 → 爆裂弓款式 3。整包加弓 28,780，混搭毛衣共 31,750。泳装礼包附带的纹章优先选<strong>盛天水滴石</strong>，宠物绿装优先选<strong>克里奥的水上乐园水枪</strong>。</p>
+<div class="warn"><em>先核对礼包名。</em> 本地表有 109003 和弓箭手四种泳装，但属于历史节日礼包，线上页面可能隐藏。找不到整包就用上面的常规单件。980 点券的礼盒只给一件武器装扮，不能开出泳装。<a href="https://www.te5.com/yxrb/1119662.html">夏梦原套外观参考</a></div>
+<h3>既要外观也要神器属性</h3>
+<ol>
+<li>先穿外观单件，比如黑色露肩毛衣。此时上衣槽里应当是毛衣。</li>
+<li>保持毛衣穿在身上，直接把神器克隆上衣换上去，别先卸成空槽。核对外观还是毛衣，属性为神器克隆和选定技能。</li>
+<li>其余七个普通部位逐一重复。原装扮会回到背包，保留它们。重新穿戴克隆会按当时同部位外观重新取样，染色和原套特效不跟随。</li>
+<li>皮肤、武器装扮另穿。要打伤害，商城 → 道具 → 稀有克隆武器装扮自选礼盒（961001，2,980），选弓箭手 → 75 级 → 力量。外观弓和属性弓按同一个武器装扮槽做预算，不把两件属性相加。</li>
+</ol>
+<h3>首日的 10 万点券怎么花</h3>
+<p>默认只选黑樱九件和 75 级稀有克隆武器装扮，共 <strong>23,440</strong>，10 万点券还剩 <strong>76,560</strong>。已有活动光环、新增称号与宠物宝珠、双至尊时，先把点券留着。确实缺宠物装备或想升级光环，且普通版「2024新春晴空之岚礼包」（106596，39,900）在售，再加一套，合计 63,340，余额 36,660。</p>
+<p><strong>维护后找宠物</strong>　战争兵器和 42 款战争领主改在「商城 → 道具」买对应宠物礼盒，每盒 980 点券，开盒前留 1 个宠物栏空位。其余 648 款仍在宠物页直选。这里按收藏预算计算，输出继续带双至尊。</p>
+<p>新春礼包里，宠物装备优先选红色「白云传令使爱莉希的羽毛笔」，有红装就补绿色「白云传令使爱莉希的背包」。光环我选「莫斯匹斯之光（红）」配胸针。特别宝珠先看「拉尔戈的头肩宝珠[增加攻击力]」。已有更好附魔时保留。不要买弓箭手第 3、第 4 转职预约版。</p>
+<div class="callout" id="cart">
+<div class="row"><b>点券试算</b><label for="wallet">现有</label><input id="wallet" type="number" min="0" step="1" value="100000" inputmode="numeric"></div>
+<p class="muted">下面按组合累加，前三项合起来是黑樱九件。只算单价，不计折扣。买两把外观弓只表示都收藏。</p>
+<label class="pick"><input type="checkbox" id="price1" data-price="7920"><span>核心三件 · 露肩毛衣、短裤、靴子　<b class="price">7,920</b></span></label>
+<label class="pick"><input type="checkbox" id="price2" data-price="10560"><span>其余五件 · 头发、帽、脸、胸、腰　<b class="price">10,560</b></span></label>
+<label class="pick"><input type="checkbox" id="price3" data-price="1980"><span>白玉色皮肤　<b class="price">1,980</b></span></label>
+<label class="pick"><input type="checkbox" id="price4" data-price="1590"><span>复古长弓　<b class="price">1,590</b></span></label>
+<label class="pick"><input type="checkbox" id="price5" data-price="2980"><span>75 级稀有克隆武器装扮　<b class="price">2,980</b></span></label>
+<label class="pick"><input type="checkbox" id="price6" data-price="27800"><span>夏梦水上乐园整包（确认在售后再选）　<b class="price">27,800</b></span></label>
+<label class="pick"><input type="checkbox" id="price7" data-price="980"><span>夏梦爆裂弓礼盒　<b class="price">980</b></span></label>
+<label class="pick"><input type="checkbox" id="price8" data-price="39900"><span>晴空之岚普通整包（确认在售后再选）　<b class="price">39,900</b></span></label>
+<label class="pick"><input type="checkbox" id="price9" data-price="1500"><span>黄金品级调整箱 1 个（961000，仅建议给确定长期用的一件）　<b class="price">1,500</b></span></label>
+<label class="pick"><input type="checkbox" id="price10" data-price="980"><span>战争兵器或战争领主宠物礼盒 1 个（收藏）　<b class="price">980</b></span></label>
+<div class="row" style="margin-top:12px"><output id="total" aria-live="polite">选中商品即可试算</output><button type="button" id="budget">选首日推荐</button><button type="button" id="empty">清空试算</button></div>
+</div>
+</section>
+
+<section id="week">
+<h2><i>09</i>每天和每周照着做</h2>
+<h3>今天只有半小时</h3>
+<ol>
+<li>登录活动旅人，收邮件，点成长任务的每日登录领 3 硬币。检查斗志昂扬、无尽斗神和无色余量。已入公会可进大厅核对公共、个人福利。</li>
+<li>按当前名望打 4 次推荐地下城，顺路完成并领取 3 次每日任务。前者给共鸣支援盒（65～70 级共鸣自选、12 金绿和 1 灵魂之源），后者给 3 硬币。三项全做完再领 3 张成长券。缺经验刷逆鳞，40,047 后缺自定义刷仲裁者。</li>
+<li>在线 10 分钟领在线奖励首档 10 万点券，账号每天一次。回城先锁好装备，用券补最低槽，打开活动页把亮起的奖励领完。</li>
+</ol>
+<p>每日 06:00 刷新。成长任务的每周目标包括累计领每日任务 10 次、在线 30 分钟、装备成长 5 次、推荐地下城击杀 400 只怪。前后两项各 15 硬币，在线给 3 张成长券，成长给支援盒，四项全完成另有 30 硬币。跨天进度按面板实数记，先别把未到账的硬币算进去。</p>
+<h3 id="coins">利剑出鞘硬币，先走 80 枚这条线</h3>
+<p>打开活动「成长之路」商店，用背包中的硬币沿连线兑换。下表单价写在括号里，累计从零起算。账号已点过的节点直接跳过。</p>
+<table><thead><tr><th scope="col">目标</th><th scope="col">按顺序点</th><th scope="col">累计硬币</th></tr></thead><tbody>
+<tr><td>万象融合</td><td>恢复药剂（5）→ 稀薄迷雾 150（10）→ 华丽徽章自选 4 盒（15）→ 纯净的增幅书 2 本（30）→ 万象融合史诗自选（20）。选灵通护肩，已有则补缺。</td><td><strong>80</strong></td></tr>
+<tr><td>龙之业火</td><td>从万象走向军团 / 攻坚战固定史诗 65 级自选（15）→ 龙之业火 80 个（30）。</td><td><strong>125</strong></td></tr>
+<tr><td>输出白金</td><td>从万象走向雾核 300（10）→ +8 增幅券两张（50）→ 华丽徽章 8 盒（30）→ 成长券 5 张（25）。再走成长券 10 张（25）→ +10 增幅券（50）→ 灿烂徽章 4 盒（70）→ 无法交易的梦想白金（85），选旅人的直觉。</td><td><strong>425</strong><br>含上面业火线共 470</td></tr>
+</tbody></table>
+<p class="muted">梦想白金另有账号绑定分支，先确认活动面板可点的路径和领取角色。未解锁的节点不能直接买。增幅书和增幅券先留给合适的防具、首饰或特殊装备，别用到红 12 主弓上。</p>
+<h3>每周勾选表</h3>
+<p class="muted">这份清单只记录一个角色。军团和攻坚每周四早上 6 点（北京时间）刷新。入场数和结算数分开看，奖励次数用完后继续进图可能没有周奖励。周常清单不自动清零。</p>
+<div id="weekly">
+<label class="pick"><input type="checkbox" id="week1" data-week><span>每周逆鳞完成。按需用暮色、寂静城、机械七战神各自的 6 次机会。</span></label>
+<label class="pick"><input type="checkbox" id="week2" data-week><span>盖波加各阶段合计 6 次入场、3 次奖励。记得去冒险团处理勋章。</span></label>
+<label class="pick"><input type="checkbox" id="week3" data-week><span>伊斯大陆每周 6 次入场，各阶段最多领 2 次奖励。换首饰贴膜。</span></label>
+<label class="pick"><input type="checkbox" id="week4" data-week><span>开战和巴卡尔各 4 次入场，共享 2 次周奖励。先查余量再买团票。</span></label>
+<label class="pick"><input type="checkbox" id="week5" data-week><span>白云溪谷与索利达里斯合计 2 次。完成白云悬赏再翻牌。</span></label>
+<label class="pick"><input type="checkbox" id="week6" data-week><span>次元回廊每周 6 次入场，各阶段最多领 2 次奖励。换特殊贴膜。</span></label>
+<label class="pick"><input type="checkbox" id="week7" data-week><span>幽暗岛每周 6 次入场，各阶段最多领 2 次奖励。预留 351 妖气再决定本周升哪件。</span></label>
+<label class="pick"><input type="checkbox" id="week8" data-week><span>光迹换奖章，处理周限购和账号材料。缺装备成长券时查看魔法书「装备」，50 储能器换成长券自选礼盒，角色每周 5 盒。</span></label>
+</div>
+<p class="screen"><button type="button" id="weekclear">重置本周勾选</button> <small id="weeklyCount"></small></p>
+<div class="warn" id="shared"><em>本周维护前领过的机械崛起奖励也算。</em>开战三龙全通计一次入场，巴卡尔开团计一次入场。两边各 4 次入场，共享 2 次周奖励。奖励领完还能用剩余次数练习。</div>
+<p><strong>有团</strong>　优先留两次给巴卡尔。首次通关可同时满足第 5 和第 13 阶段的通关条件，回活动页分别领取。<strong>这周只跟一次团</strong>　留一次给团，另一次打开战。<strong>纯单人</strong>　开战先拿两次奖励，第 13 阶段留到团本再做。若本周已领一次，两边合计只剩一次奖励。</p>
+</section>
+
+<section id="basis">
+<h2><i>10</i>本服版本与核对范围</h2>
+<p>2026 年 12 月 15 日维护版，110CN 幽暗岛。按你已指定活动旅人整理，沿用火强出血、自动流星、九保 75。维护资源摘要前缀 <span class="code">f0232478c2af</span>，核对成长便利、商城货架、活动奖励表、技能组和旅人出血装备。周奖励、换装和 DPS 统计参照同分支服务端与登录器 1.2.3。</p>
+<p>没有连接账号或操作游戏。领取进度由你勾选，实际可领、装备属性与商品在售情况看维护后界面。若成长便利还没有 1 金币宝珠，先核对更新是否完成。时装按商品名、颜色和部位搭配，发型遮挡与光环请看试衣间。技能和换装顺序按操作简单、爆发稳定安排，未做本服同打造打桩排名。</p>
+<p class="muted screen" id="storage">浏览器允许本地存储时，勾选、名望和试算会保存在这台设备的当前浏览器。换浏览器或移动文件后记录可能不同。</p>
+<p><a href="#top">返回页首 ↑</a></p>
+</section>
+</article></main>
+<footer>聆风·旅人　/　110CN · 幽暗岛　　先确认部位和职业，再点确定。</footer>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const boxes = selector => Array.from(document.querySelectorAll(selector));
+const start = boxes('[data-start]'), weekly = boxes('[data-week]'), cart = boxes('[data-price]');
+const missions=boxes('[data-mission]');
+const savedKey = 'cn110-traveler-checklist-v1';
+const fmt = n => n.toLocaleString('en-US');
+const stages = [
+ [0,'先领成长起步礼盒，穿活动出血套、红 12、双至尊和龙袍，补齐三觉与三槽。'],
+ [11914,'打每周风暴逆鳞，领第 1 阶段的 2 张追加入场券。'],
+ [12656,'去贵族机要：暮色拿储能器，登记活动送的斗志昂扬换装。'],
+ [17612,'刷毁坏的寂静城、暮色和逆鳞，喂最低的部位。'],
+ [26933,'打机械七战神实验室，留雾核和高级同部位材料。'],
+ [31489,'补盖波加，先做冒险团勋章与守护珠。'],
+ [33043,'先领输出宝珠，打完伊斯大陆四龙，用第 3 阶段自选拿天界手镯。'],
+ [34308,'领 65 级共鸣。开战三龙全通后用第 5 阶段自选拿猎食腰带。'],
+ [36132,'白云或索利达里斯合计 2 次，通关一次领 150 稀薄迷雾。'],
+ [38095,'打完次元回廊三个首领，领第 10 阶段自选拿深渊结集左槽。'],
+ [40047,'领 10 张均衡仲裁者入场券，通关一次领 5 个晶体。有团再打巴卡尔。'],
+ [42821,'领 3 个 70 级共鸣，主刷仲裁者，缺金币或宠物装备时补风暴幽城普通。'],
+ [45000,'可试回廊超越，优先保证周奖励。'],
+ [45142,'有合适队伍可试困难巴卡尔，继续收三龙武器和业火。'],
+ [47624,'白云和索利达里斯可选冒险，优先把主力部位升神。'],
+ [50248,'幽暗岛一阶段，攒 351 沉淀的幽紫妖气升一件旧贴膜。'],
+ [52248,'试幽暗岛二阶段，检查首饰和三槽贴膜。'],
+ [54098,'幽暗岛三阶段，白海高级本选能稳过的最高档。'],
+ [57067,'可以挑战因果毁灭。先保证周奖励，再练走位和爆发。']
+];
+function recommend(n){
+ let i = stages.length - 1;
+ while(i >= 0 && stages[i][0] > n) i--;
+ if(i < 0) return '请输入有效名望。';
+ const after = stages[i+1];
+ return stages[i][1] + (after ? ' 下一站 ' + fmt(after[0]) + '，还差 ' + fmt(after[0]-n) + '。' : '');
+}
+function remember(){
+ try{
+  const checked = boxes('input[type=checkbox]:checked').map(box=>box.id);
+  localStorage.setItem(savedKey,JSON.stringify({checked,fame:el('fame').value,wallet:el('wallet').value}));
+ }catch(e){el('storage').textContent='当前浏览器未开放本地保存。勾选和试算在此页有效，关闭前可打印留档。'}
+}
+function restore(){
+ try{
+  const saved = JSON.parse(localStorage.getItem(savedKey) || 'null');
+  if(!saved || !Array.isArray(saved.checked)) return;
+  for(const box of start.concat(weekly,cart,missions)) box.checked=saved.checked.includes(box.id);
+  el('fame').value=saved.fame || '';
+  el('wallet').value=saved.wallet ?? '100000';
+ }catch(e){el('storage').textContent='无法读取以前的记录。当前页面仍可使用。'}
+}
+function valid(n){return Number.isSafeInteger(n) && n>=0}
+function refresh(){
+ const done = list => list.filter(box=>box.checked).length;
+ el('bar').max=start.length;
+ el('bar').value=done(start);
+ el('count').textContent='养成进度 '+done(start)+' / '+start.length;
+ el('weeklyCount').textContent='本周 '+done(weekly)+' / '+weekly.length;
+ const fame=el('fame').valueAsNumber;
+ el('next').textContent=el('fame').value===''?'输入名望，查看下一站和已达标的名望奖励。':
+  valid(fame)?recommend(fame):'名望请填非负整数。';
+ el('missionBar').value=done(missions);
+ el('missionCount').textContent='已领 '+done(missions)+' / '+missions.length;
+ const todo=missions.filter(box=>!box.checked);
+ const ready=todo.filter(box=>box.dataset.fame && Number(box.dataset.fame)<=fame);
+ const hint=!valid(fame)?'':ready.length?
+  '名望已达标，核对还没勾选的第 '+ready.map(box=>box.id.slice(6)).join('、')+' 阶段。':
+  '当前名望没有待勾的名望奖励。通关任务请单独核对。';
+ el('available').textContent=hint;
+ el('plan').textContent=!todo.length?'14 阶段已全部勾选，接下来补周常和硬币路线。':
+  [hint,!el('reward8').checked?'先去魔法书打开融合页，核对第 8 阶段。':''].filter(Boolean).join(' ')||'对照活动面板，领完一项勾一项。';
+ const wallet=el('wallet').valueAsNumber;
+ const sum=cart.reduce((n,box)=>n+(box.checked?Number(box.dataset.price):0),0);
+ el('total').textContent='合计 '+fmt(sum)+' 点券　'+(valid(wallet)?
+  (sum>wallet?'还差 '+fmt(sum-wallet):'剩余 '+fmt(wallet-sum)):'请填写非负整数余额');
+ el('total').style.color=(!valid(wallet)||sum>wallet)?'var(--rust)':'var(--mint)';
+}
+function update(){refresh();remember()}
+function clearGroup(group,question){
+ if(group.some(box=>box.checked) && window.confirm(question)){
+  for(const box of group) box.checked=false;
+  update();
+ }
+}
+el('clear').onclick=()=>clearGroup(start,'只清空养成清单？成长任务、周常、名望和预算会保留。');
+el('missionClear').onclick=()=>clearGroup(missions,'只清空 14 阶段领奖记录？养成和周常勾选会保留。');
+el('weekclear').onclick=()=>clearGroup(weekly,'清空周常进度，开始新的一周？');
+el('empty').onclick=()=>{for(const box of cart) box.checked=false;update()};
+el('budget').onclick=()=>{cart.forEach((box,i)=>{box.checked=[0,1,2,4].includes(i)});update()};
+el('print').onclick=()=>window.print();
+document.addEventListener('input',update);
+restore();
+refresh();
+</script>
+</body>
+</html>

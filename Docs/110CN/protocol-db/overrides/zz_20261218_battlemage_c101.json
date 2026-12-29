@@ -1,0 +1,33 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x48589e0",
+      "name": "actor_effective_skill_rank",
+      "class_or_module": "角色 / 技能有效等级",
+      "summary_cn": "原版角色方法，技能号由 EDX 传入。检查范围及对象状态，成功路径向 +0x1ec0 查询技能对象，随后以参数 1 调用 0x4a216f0，空对象等失败路径返回 0。女法师虚表 0x8a14110 的 +0x1e00 指向本函数。",
+      "key_offsets": "0x48589f5 4881fe00020000，0x4858a02 488d0476 与 0x4858a0b 488d0cc1 按 24 字节步长索引，0x4858a14 488b81505e0000 与 0x4858a29 488b81585e0000 检查槽引用。0x4858aaf ff90c01e0000，0x4858aba ba01000000，0x4858ac2 e8298c1c00，0x4858ae1 33c0。0x4a21853 8b84b7401a0000 读取技能对象等级。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_c101_effective_rank",
+      "domain": "skill",
+      "title": "C10.1 战法精通动态等级与技能图层验证边界",
+      "sequence_summary": "原始女法师虚表 0x8a14110 的 +0x2310 指向 0x4f85390，+0x1e00 的文件值为 e089854401000000。0x4858155 8bb920570000 读取角色 +0x5720，0x48520d0 8b812c570000 读取 +0x572c。0x4a216f0 的成功路径在 0x4a21853 按索引读取技能对象 +0x1a40 的等级。原 0x4f86290、0x4f862ea、0x4f86331、0x4f86510、0x4f86569 分别读列 3、5、6、2、5，均未直接覆盖两张表的攻击列 1。C10.1 在女法师等级入口按职业 3、转职 3 和技能 35 或 36 筛选，分别调用原始等级函数取高。技能 112 的化身终结 620598 首次出现攻击框在帧 007，前七帧各 50 ms。",
+      "pitfalls": "C10 实测同一把矛只学矛与只学棍棒伤害不同。离线替身只模拟有效等级读取，未确认伤害消费者是否走该虚表。直接取技能对象的路径可能独立取级。技能栏和面板也可能读取有效等级，需验证独立加点、洗点和同级无叠加。图层可解析仅表示资源引用成立。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x48589e0",
+        "0x4858130",
+        "0x48520d0",
+        "0x4a216f0",
+        "0x4f85390",
+        "0x4a221c0"
+      ],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 局部静态核对，Plugins/BattleMage110/test_battle_ten_one.py 模拟动态查询，Tool/Private110/test_battle_ten_one_pvf.py 回读 1CA7FA08 和 9F00C6E8。"
+    }
+  ]
+}

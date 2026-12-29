@@ -83,6 +83,7 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
     private readonly LocalPvfItemTemplates? _templates;
     private readonly Lazy<OptionTables> _levelTables;
     private readonly Lazy<CollectionTables> _collections;
+    private readonly Lazy<ImmutableDictionary<uint, Client110OptionChangeRule>> _materialChanges;
     private readonly Lazy<WeaponCloneTables> _weaponClones;
     private readonly Lazy<WeaponCloneTables> _skinClones;
     private readonly Lazy<OptionDropTables> _optionDropTables;
@@ -126,6 +127,7 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
 
     private Client110GrowthCatalog()
     {
+        _materialChanges = new(() => ImmutableDictionary<uint, Client110OptionChangeRule>.Empty);
         _levelTables = new(() => new OptionTables(DefaultLevel105Exp, DefaultSeon110Exp, DefaultLevel105Exp[^1], DefaultSeon110Exp[^1]));
         _collections = new(() => new CollectionTables(
             ImmutableDictionary<ushort, ImmutableArray<ushort>>.Empty,
@@ -156,6 +158,7 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
         _templates = templates;
         _levelTables = new(LoadLevelTables);
         _collections = new(LoadCollections);
+        _materialChanges = new(LoadMaterialChanges);
         _weaponClones = new(LoadWeaponClones);
         _skinClones = new(LoadSkinClones);
         _optionDropTables = new(LoadOptionDropTables);
@@ -215,6 +218,67 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
     {
         var pools = _customEquipmentLotteryPools.Value;
         return isSeon110 ? pools.Level110 : pools.Level105;
+    }
+
+    public Client110OptionChangeRule? FindMaterialOptionChange(uint templateId)
+        => _materialChanges.Value.GetValueOrDefault(templateId);
+
+    private ImmutableDictionary<uint, Client110OptionChangeRule> LoadMaterialChanges()
+    {
+        if (_resources?.OptionalText("etc/newrandomoption/lotteryfornewrandomoption.cos") is not { } lottery)
+            return ImmutableDictionary<uint, Client110OptionChangeRule>.Empty;
+        return ParseMaterialChanges(lottery, _resources.Text("etc/newrandomoption/randomoptiondropgroup.etc"),
+            id => _resources.TryResolve("equipment", id) is { } path ? _resources.Text(path) : null);
+    }
+
+    // 领域之主在 item group 的第 0 组。组 1 为晶体洗练，不能套用组 0 的费用或次数。
+    internal static ImmutableDictionary<uint, Client110OptionChangeRule> ParseMaterialChanges(
+        string lottery, string dropGroups, Func<uint, string?> equipment)
+    {
+        var ids = ParseUInts(ExtractBlock(lottery, "item group"));
+        if (ids.Length % 3 != 0) throw new InvalidDataException("Malformed option change item groups");
+        var limit = Regex.Match(ExtractBlock(lottery, "option random change limit"), @"(?m)^[ \t]*0\s+(\d+)\s*$");
+        if (!byte.TryParse(limit.Groups[1].Value, out byte maxChanges) || maxChanges == 0)
+            throw new InvalidDataException("Invalid option change limit");
+        var costs = new Client110OptionChangeCost[4];
+        foreach (string row in ExtractBlock(lottery, "option random change required materials").Split('\n'))
+        {
+            var values = ParseUInts(row);
+            if (values.Length == 0 || values[0] != 0) continue;
+            if (values.Length != 9 || values[1] > 3 || values[2] != 3 || values[3] != 0 || values[4] == 0
+                || values[5] == 0 || values[6] == 0 || values[7] == 0 || values[8] == 0 || costs[values[1]] != null)
+                throw new InvalidDataException("Invalid option change material price");
+            costs[values[1]] = new(values[4], [new(values[5], values[6]), new(values[7], values[8])]);
+        }
+        if (costs.Any(c => c is null)) throw new InvalidDataException("Missing lock price for option change");
+        var prices = costs.ToImmutableArray();
+        var pools = new Dictionary<uint, ImmutableArray<ushort>>();
+        foreach (Match block in Regex.Matches(dropGroups, @"(?is)\[random option type group\](.*?)\[/random option type group\]"))
+        {
+            var entries = ParseUInts(block.Groups[1].Value);
+            if (entries.Length < 9 || entries.Length % 2 == 0) continue;
+            // All 12 domain pools in 110CN have uniform positive weights.
+            var options = ImmutableArray.CreateBuilder<ushort>();
+            for (int i = 1; i < entries.Length; i += 2)
+            {
+                if (entries[i] is 0 or > ushort.MaxValue || entries[i+1] == 0 || entries[i+1] != entries[2]) break;
+                options.Add((ushort)entries[i]);
+            }
+            if (options.Count == entries.Length / 2 && options.Distinct().Count() == options.Count)
+                pools[entries[0]] = options.ToImmutable();
+        }
+        var rules = ImmutableDictionary.CreateBuilder<uint, Client110OptionChangeRule>();
+        for (int i = 0; i < ids.Length; i += 3)
+        {
+            if (ids[i+1] != 0) continue;
+            var slots = CreateRandomOptionRegex.Matches(equipment(ids[i]) ?? "");
+            if (slots.Count != 4 || !uint.TryParse(slots[0].Groups[2].Value, out uint group)
+                || !pools.TryGetValue(group, out var pool)
+                || slots.Any(m => m.Groups[2].Value != slots[0].Groups[2].Value || m.Groups[3].Value != "-1"))
+                throw new InvalidDataException($"Invalid material option pool for {ids[i]}");
+            rules.Add(ids[i], new(maxChanges, prices, pool));
+        }
+        return rules.ToImmutable();
     }
 
     public ImmutableArray<ushort> ValidCustomOptions(uint templateId, ushort wornSlot)
@@ -604,13 +668,13 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
                     or "new random option lottery lock" or "new random option lottery 1lock"
                     or "new random option lottery 2lock" or "new random option lottery 3lock"
                     or "new random option change cube"
-                    => new Client110GrowthItemMeta(
-                        templateId,
-                        Client110GrowthItemKind.OptionLotteryCrystal,
-                        args.Length > 1 ? (int)args[1] : 0),
+                    => ParseCrystalMeta(templateId, tag, args, script.Section("explain")),
                 "new random option equipment lottery"
                     => new Client110GrowthItemMeta(templateId, Client110GrowthItemKind.EquipmentLotteryCrystal, args.Length > 0 ? (int)args[0] : 0),
-                "mistgear ticket" => new Client110GrowthItemMeta(templateId, Client110GrowthItemKind.MistGearTicket),
+                "mistgear ticket" => new Client110GrowthItemMeta(templateId, Client110GrowthItemKind.MistGearTicket)
+                {
+                    MistGearTargetTemplateId = _equipmentBook.Value.MistGearTicketTargets.GetValueOrDefault(templateId)
+                },
                 "weapon special skin register" when IsBakalWeaponEffectTicket(templateId, script)
                     => new Client110GrowthItemMeta(templateId, Client110GrowthItemKind.BakalWeaponEffectRegistration),
                 "transform weapon clone avartar" => new Client110GrowthItemMeta(
@@ -624,6 +688,23 @@ public sealed partial class Client110GrowthCatalog : ILocalClient110GrowthCatalo
         {
             return new Client110GrowthItemMeta(templateId, Client110GrowthItemKind.None);
         }
+    }
+
+    internal static Client110GrowthItemMeta ParseCrystalMeta(uint templateId, string tag, uint[] args, string explain)
+    {
+        int mode = args.Length > 1 ? (int)args[1] : 0;
+        bool normal = tag == "new random option lottery" && mode == 0;
+        bool special = tag == "new random option lottery include special option" && mode == 100;
+        bool locking = tag == "new random option lottery" && mode is 1 or 2 or 3
+            || tag is "new random option lottery lock" or "new random option lottery 1lock"
+                or "new random option lottery 2lock" or "new random option lottery 3lock";
+        // 仲裁者专属晶体与锁定晶体共享装备次数。普通扭曲晶体有相同动作但不同使用上限。
+        bool limited = special || locking || normal && explain.Contains("各装备最多可以变更20次", StringComparison.Ordinal);
+        return new(templateId, Client110GrowthItemKind.OptionLotteryCrystal, mode)
+        {
+            RejectTransferredOptions = normal || special,
+            OptionChangeLimit = limited ? (byte)20 : (byte)0
+        };
     }
 
     internal static bool IsBakalWeaponEffectTicket(uint templateId, GiftResourceScript script)

@@ -35,6 +35,7 @@ internal static class ServerLoggingTests
         yield return ("Server real TCP logger failure still joins connections and releases both listener ports",TcpLoggingStopFailure);
         yield return ("Server real TCP diagnostic faults from first Connected and active dispatch cannot bypass owner and lifecycle release",TcpDiagnosticLifecycleFailure);
         yield return ("Server real TCP background notification cannot borrow the causal request waiting for its projection gate",TcpBackgroundCorrelation);
+        yield return ("Server real TCP slow handler logs queue and dispatch times without logging the whole backlog",SlowDispatch);
         yield return ("Server startup bind failure survives a simultaneous cleanup logger failure",TcpStartupCleanupFailure);
         if(OperatingSystem.IsWindows())yield return ("Server logging rejects owned-root and runtime junction escapes before any external write",JunctionPaths);
     }
@@ -274,6 +275,33 @@ internal static class ServerLoggingTests
             await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient,0xFE,62001,0,[(byte)packet.Sequence]),token);
             return new("SyntheticReplyCompleted");
         }
+    }
+    private sealed class SlowReply:IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet,RouteContext context,CancellationToken token)
+        {
+            if(packet.Sequence==77)await Task.Delay(1050,token);
+            return new("CompletedSlowTest");
+        }
+    }
+    private static async Task SlowDispatch()
+    {
+        var provider=new RuntimeLogging(Folder("slow"));
+        var memory=new MemorySink();
+        var server=new TcpServer(Options(),Routes(new SlowReply()),memory,provider.CreateLogger("TCP"));
+        try
+        {
+            await server.StartAsync();
+            using var socket=await Client(server.GamePort);
+            byte[] input=PacketCodec.EncodeGame(PacketDirection.ClientToServer,0xFE,62000,77,[1]);
+            byte[] next=PacketCodec.EncodeGame(PacketDirection.ClientToServer,0xFE,62000,78,[2]);
+            await Write(socket,input.Concat(next).ToArray());
+            await Check.Eventually(()=>memory.Count("DispatchCompleted")==2);
+        }
+        finally {await server.DisposeAsync();await provider.DisposeAsync();}
+        string line=File.ReadLines(provider.EventsPath).Single(s=>s.Contains("DispatchDelay ",StringComparison.Ordinal));
+        Check.True(line.Contains("62000",StringComparison.Ordinal)&&line.Contains("QueueMs=",StringComparison.Ordinal)
+            &&line.Contains("HandlerMs=",StringComparison.Ordinal));
     }
     private sealed class ErrorHandler(Exception cause):IFrameHandler
     {

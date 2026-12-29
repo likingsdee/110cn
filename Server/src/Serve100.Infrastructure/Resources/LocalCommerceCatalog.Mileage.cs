@@ -5,7 +5,7 @@ namespace Serve100.Infrastructure.Resources;
 public sealed partial class LocalCommerceCatalog
 {
     private LocalMileagePurchasePolicy? _mileagePolicy;
-    public uint MileagePurchaseLimit {get;private set;}
+    public uint? MileagePurchaseLimit {get;private set;}=0;
     public uint PurchaseMileage(uint commodity,uint cera)=>LocalServerActivities.Current.Contains(LocalServerActivities.MileageEvent)
         &&_mileagePolicy is {} policy?policy.Award(commodity,cera):0;
     private void PrepareMileage(HashSet<uint> supported,bool isClient110=false)
@@ -26,9 +26,9 @@ public sealed partial class LocalCommerceCatalog
             throw new InvalidDataException("Mileage product acquisition is incomplete: "+id);
         }
         var catalog=LocalMileageShopCatalog.Parse(text,Resolve,isClient110);
-        // Atomic commit: never leave _mileagePolicy active while MileagePurchaseLimit remains 0.
+        // 110CN 仍校验原始积分商城配置，结账时不再按历史点券返分总额截断奖励。
+        MileagePurchaseLimit=isClient110?null:catalog.PurchaseSourceLimit;
         _mileagePolicy=policy;
-        MileagePurchaseLimit=catalog.PurchaseSourceLimit;
         foreach(var offer in catalog.Offers)
         {
             if(_cash.TryAdd(offer.Commodity,offer))supported.Add(offer.TemplateId);

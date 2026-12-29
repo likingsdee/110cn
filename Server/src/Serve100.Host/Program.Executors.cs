@@ -43,7 +43,8 @@ public static partial class Program
         bool disableOrdinaryCheckpoints=serverOptions is {Client110BridgeEnabled:true,Client110AutoResumeOrdinaryDungeon:false};
         executor=new LocalDungeonExecutor(services.GetRequiredService<ILocalEntryStore>(),services.GetRequiredService<ILocalTownRoutes>(),services.GetRequiredService<ILocalDungeonCatalog>(),executor,assets,quests,delegatedCombat,luck,
             services.GetService<ILocalWatcherEquipmentCatalog>(),guildStore:guildStore,guildCatalog:services.GetRequiredService<ILocalGuildDungeonCatalog>(),collectBoxes:services.GetRequiredService<ILocalCollectBoxes>(),
-            client110Fame:LocalActorProjection.ResolveClient110Fame,disableOrdinaryCheckpoints:disableOrdinaryCheckpoints);
+            client110Fame:LocalActorProjection.ResolveClient110Fame,disableOrdinaryCheckpoints:disableOrdinaryCheckpoints,
+            itemTemplates:services.GetRequiredService<ILocalItemTemplates>().Get);
         if(luck is not null)executor=new LocalDungeonLuckExecutor(assets,luck,executor);
         var growthCatalog=services.GetRequiredService<ILocalClient110GrowthCatalog>();
         LocalAssetsModule.ConfigureClient110GrowthCatalog(growthCatalog);
@@ -70,6 +71,8 @@ public static partial class Program
         executor=new LocalQualityBoxExecutor(assets,services.GetRequiredService<LocalCommerceCatalog>().QualityBoxes,executor);
         executor=new LocalClient110GrowthExecutor(assets,growthCatalog,executor);
         executor=new LocalCargoTransportExecutor(assets,services.GetRequiredService<ILocalCargoTransportCatalog>(),services.GetRequiredService<ILocalTownRoutes>(),executor);
+        if(services.GetService<ILocalEpicPieceCatalog>() is {} epicBookCraft)
+            executor=new LocalEpicBookCraftExecutor(assets,epicBookCraft,services.GetRequiredService<ILocalTownRoutes>(),executor);
         executor=new LocalAvatarAbilityChangeExecutor(assets,new LocalAvatarAbilityChangeSkillCatalog(
             services.GetRequiredService<LocalCommerceCatalog>().AvatarAbilityChanges,services.GetRequiredService<ILocalSkillCatalog>()),executor);
         executor=new LocalEquipmentDurabilityExecutor(assets,executor);
@@ -92,7 +95,9 @@ public static partial class Program
         executor=new LocalCommerceExecutor(assets,services.GetRequiredService<ILocalCommerceCatalog>(),services.GetRequiredService<ILocalItemTemplates>(),executor,
             services.GetRequiredService<ILocalCashAvatarCatalog>(),oculus:services.GetRequiredService<ILocalOculusCatalog>(),skills:services.GetRequiredService<ILocalSkillCatalog>(),
             midsummer:services.GetRequiredService<LocalMidsummer2021Catalog>(),growth110:growthCatalog,
-            salvageExpert:services.GetRequiredService<ILocalExpertJobCatalog>());
+            salvageExpert:services.GetRequiredService<ILocalExpertJobCatalog>(),epicPieces:services.GetRequiredService<ILocalEpicPieceCatalog>());
+        if(planningAssets is null&&services.GetService<Client110SummerStageRelease>() is {} dualSummer)
+            executor=new Client110SummerStageRelease.Executor(assets,dualSummer.Summer,executor);
         executor=new LocalRuneGiftExecutor(assets,services.GetRequiredService<ILocalCommerceCatalog>(),executor);
         executor=new LocalWeiyangCompassBoxExecutor(assets,services.GetRequiredService<ILocalWeiyangCompassBoxCatalog>(),
             services.GetRequiredService<ILocalWeiyangDungeonCatalog>(),services.GetRequiredService<ILocalWeiyangAssetCatalog>(),executor);
@@ -155,7 +160,8 @@ public static partial class Program
             towns:services.GetRequiredService<ILocalTownRoutes>());
         executor=new LocalHpMpRecoveryExecutor(assets,executor);
         executor=new LocalPotionExecutor(assets,services.GetRequiredService<LocalPvfItemTemplates>(),executor,
-            clientDelegatedCombatEnabled:delegatedCombat,towns:services.GetRequiredService<ILocalTownRoutes>());
+            clientDelegatedCombatEnabled:delegatedCombat,towns:services.GetRequiredService<ILocalTownRoutes>(),quests:quests);
+        executor=new LocalRidingPotionExecutor(assets,services.GetRequiredService<LocalPvfItemTemplates>(),executor);
         executor=new LocalRaidEffectCoinExecutor(assets,services.GetRequiredService<ILocalItemTemplates>(),
             services.GetRequiredService<ILocalTownRoutes>(),executor,
             isClient110?services.GetRequiredService<LocalCommerceCatalog>().Client110Firecracker:null);
@@ -196,7 +202,8 @@ public static partial class Program
             skills:services.GetRequiredService<ILocalSkillCatalog>(),guildStore:guildStore,guildCatalog:services.GetRequiredService<ILocalGuildDungeonCatalog>(),
             guildGrowth:services.GetRequiredService<ILocalGuildGrowthCatalog>(),guildItems:services.GetRequiredService<ILocalItemTemplates>(),
             operationHopeRewards:services.GetRequiredService<ILocalOperationHopeRewardCatalog>(),
-            advancedClearCards:services.GetService<IClient110AdvancedClearCardPlanner>());
+            advancedClearCards:services.GetService<IClient110AdvancedClearCardPlanner>(),
+            client110Gold:serverOptions is {Client110BridgeEnabled:true});
         if(delegatedCombat)executor=new LocalTournamentExitExecutor(assets,new LocalTournamentExecutor(assets,services.GetRequiredService<ILocalItemTemplates>(),executor));
         if(delegatedCombat)executor=new LocalDungeonSpecialRewardCountExecutor(assets,services.GetRequiredService<ILocalDungeonSpecialRewardCatalog>(),executor,
             oculusRewards:services.GetRequiredService<ILocalOculusRewardCatalog>(),
@@ -306,6 +313,13 @@ public static partial class Program
                 services.GetService<ILocalItemTemplates>(),
                 executor);
         }
+        if (isClient110 && planningAssets is null && services.GetService<Client110FestivalCatalog>() is {} duskyCatalog)
+            executor = new Client110DuskyEventExecutor(assets, services.GetRequiredService<ILocalItemTemplates>(),
+                () => duskyCatalog.GetActiveEventIds().Contains(Client110DuskyEvent.Id), executor);
+        if(planningAssets is null&&assets is IClient110DumplingMissionStore dumplingClaims
+            &&assets is IClient110DumplingHouseStore dumplingHouse
+            &&services.GetService<Client110DumplingMissionSupport>()?.Catalog is {} dumplingMissions)
+            executor=new Client110DumplingMissionExecutor(assets,dumplingHouse,dumplingClaims,dumplingMissions,executor);
         if (planningAssets is null && assets is IClient110NightmareCloisterStore nightmareCloisterStore)
         {
             var nightmareCatalog = services.GetService<Client110NightmareCloisterSupport>()?.Catalog

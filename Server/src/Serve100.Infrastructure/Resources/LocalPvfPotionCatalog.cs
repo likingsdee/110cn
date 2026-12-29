@@ -36,7 +36,8 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
         try{parsed=Parse(template,definition,isClient110);}catch(InvalidDataException){return false;}
         if(parsed.NativeApcSummon is {} summon&&LocalPotionNativeApcSummon.IsCraftedDoll(template.TemplateId)
             &&hasApc?.Invoke(summon.ActorCode)!=true)return false;
-        if(_definitions.TryGetValue(template.TemplateId,out var old)&&old!=parsed)
+        if(_definitions.TryGetValue(template.TemplateId,out var old)
+            &&(!old.ExcludedDungeons.SetEquals(parsed.ExcludedDungeons)||old!=(parsed with {ExcludedDungeons=old.ExcludedDungeons})))
             throw new InvalidDataException("Prepared potion resource changed during catalog preparation");
         _definitions=_definitions.SetItem(template.TemplateId,parsed);return true;
     }
@@ -119,9 +120,13 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             return new(template.TemplateId,template.ResourceHash,minLv,maxLv,template.UsableJobs,null,null,cd,cdGroup)
                 {Client110ClientEffect=true,Client110TownOnly=true,KeepCooldownOnRevival=townKeepOnRevival,KeepCooldownOnDungeonReturn=townKeepOnReturn};
         }
+        if(isClient110&&TryParseElementAttack(template,script) is {} elementAttack)return elementAttack;
+        if(isClient110&&TryParseThrowItem(template,script) is {} throwItem)return throwItem;
         if(isClient110&&script.Section("stackable type").Trim()=="`[unlimited waste]` 0"
             &&!script.Fields.Any(f=>f.Name is "action type" or "summon apc" or "summon npc")
+            // 无限药剂直售时，材料兑换仅影响商店扣款，不参与使用效果。
             &&script.Fields.All(f=>Allowed.Contains(f.Name)||Client110ExtraAllowed.Contains(f.Name)
+                ||f.Name is "need material" or "/need material"
                 ||template.TemplateId==499911008 && f.Name is "purchase limit" or "/purchase limit")
             &&script.Section("item category") is ("" or "`event`")
             &&script.Section("impossible contents") is ("" or "`gift`" or "`ban redeemitem`"))
@@ -139,8 +144,15 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             uint cd=ReadUnlimitedNum("cool time",0,int.MaxValue);
             uint? cdGroup=script.Fields.Any(f=>f.Name=="cooltime group")?ReadUnlimitedNum("cooltime group",0):null;
             var (unlimKeepOnRevival,unlimKeepOnReturn)=ParseCooltimeMaintenance(script);
+            // Only the verified automatic roar has a slot-bound effect. Other unlimited items
+            // (including owls) still need the original count projected after use.
+            bool quickSlotRoar=template.TemplateId==490714196&&cd==60000&&cdGroup==14
+                &&script.Section("quick slot auto use item")=="1 1"&&script.Section("appendage group")=="6"
+                &&script.Section("stat change duration")=="60000 `myself`"
+                &&Regex.Replace(script.Section("stat change"),@"\s+"," ")=="`%` 12 `physical attack bonus` `%` 12 `magical attack bonus`";
             return new(template.TemplateId,template.ResourceHash,minLv,maxLv,template.UsableJobs,null,null,cd,cdGroup)
-                {Client110ClientEffect=true,PreserveStack=true,KeepCooldownOnRevival=unlimKeepOnRevival,KeepCooldownOnDungeonReturn=unlimKeepOnReturn};
+                {Client110ClientEffect=true,PreserveStack=true,Client110QuickSlotRoar=quickSlotRoar,
+                    KeepCooldownOnRevival=unlimKeepOnRevival,KeepCooldownOnDungeonReturn=unlimKeepOnReturn};
         }
         bool nativePercent=template.TemplateId is 1085 or 6500 or 6501;
         // Finish-point price belongs to acquisition; the verified native use
@@ -149,7 +161,19 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             &&script.Section("finish point price")==(template.TemplateId==6500?"30":"20");
         var oculusStats=LocalPotionRules.OculusStats(template.TemplateId);
         bool oculus=IsOculusPotion(template.TemplateId),oculusStat=oculusStats is not null;
+        var excluded=ImmutableHashSet<uint>.Empty;
+        if(isClient110&&!oculus&&script.Section("item category")=="`disible limit dungeon`")
+        {
+            if(script.Fields.Count(f=>f.Name=="limit dungeon")!=1||script.Fields.Count(f=>f.Name=="/limit dungeon")!=1
+                ||script.Section("/limit dungeon").Length!=0)
+                throw new InvalidDataException("Incomplete potion dungeon exclusions");
+            var ids=GiftResourceScript.Integers(script.Section("limit dungeon"));
+            excluded=ids.ToImmutableHashSet();
+            if(excluded.IsEmpty||excluded.Count!=ids.Length||excluded.Contains(0)||excluded.Contains(uint.MaxValue))
+                throw new InvalidDataException("Invalid potion dungeon exclusions");
+        }
         if(script.Fields.Any(f=>!Allowed.Contains(f.Name)&&!(isClient110&&Client110ExtraAllowed.Contains(f.Name))&&!(finishPrice&&f.Name=="finish point price")&&!(oculus&&OculusPermissions.Contains(f.Name))
+            &&!(!excluded.IsEmpty&&f.Name is "limit dungeon" or "/limit dungeon")
             &&!(oculusStat&&f.Name is "stat change" or "/stat change" or "stat change duration")))
             throw new InvalidDataException("Potion has unsupported extra effects or use permissions");
         var dungeons=ImmutableHashSet<uint>.Empty;
@@ -206,7 +230,7 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
         // Content restrictions that name dungeons, channels or other unknown uses
         // must not be discarded merely because an item also restores HP/MP.
         if(script.Section("impossible contents") is not ("" or "`gift`" or "`ban redeemitem`")
-            ||(isClient110?script.Section("item category") is not ("" or "`event`"):script.Section("item category").Length!=0))
+            ||excluded.IsEmpty&&(isClient110?script.Section("item category") is not ("" or "`event`"):script.Section("item category").Length!=0))
             throw new InvalidDataException("Potion has unsupported content or category restrictions");
         if(script.Fields.Any(f=>f.Name is "expiration date" or "usable period" or "daily delete item" or "weekly delete item"))
         {
@@ -278,19 +302,20 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             // Parser052ED8F2 -> resource+CE8 -> instance+918. The ordinary
             // use03B10527 self branch03B1362C builds one effect63 per row,
             // passing raw I32->float and the same actor as source and target.
-            // Party, percent, special skill properties and unverified labels
+            // Party, special skill properties and unverified labels
             // have their own native branches and are not silently discarded.
             var duration=Regex.Match(script.Section("stat change duration"),@"^(\d+)\s+`myself`$");
             string rows=script.Section("stat change");
-            const string row=@"`\+`\s+\d+\s+`[^`]+`";
-            if(script.Section("stackable type")!="`[waste]` 0"
+            const string row=@"`[+%]`\s+\d+\s+`[^`]+`";
+            // 自身增益兼容 110CN 的消耗子类型 1，仍逐项校验效果。
+            if(!Regex.IsMatch(script.Section("stackable type"),isClient110?@"^`\[waste\]`\s+[01]$":@"^`\[waste\]`\s+0$")
                 ||script.Fields.Count(f=>f.Name=="stat change")!=1
                 ||!Regex.IsMatch(rows,@"^"+row+@"(?:\s+"+row+@")*$")
                 ||!duration.Success||!uint.TryParse(duration.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out uint milliseconds)
                 ||milliseconds is 0 or >int.MaxValue)
-                throw new InvalidDataException("Potion stat changes require complete fixed-value finite self ordinary-use effects");
+                throw new InvalidDataException("Potion stat changes require complete finite self ordinary-use effects");
             var changes=ImmutableArray.CreateBuilder<LocalPotionNativeStatChange>();
-            foreach(Match match in Regex.Matches(rows,@"`\+`\s+(\d+)\s+`([^`]+)`"))
+            foreach(Match match in Regex.Matches(rows,@"`[+%]`\s+(\d+)\s+`([^`]+)`"))
             {
                 if(!int.TryParse(match.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out int amount)||amount<=0)
                     throw new InvalidDataException("Potion native stat amount is outside positive signed I32");
@@ -310,7 +335,11 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
                     _=>throw new InvalidDataException("Potion native stat property is unsupported")
                 };
                 if(changes.Any(c=>c.Stat==stat))throw new InvalidDataException("Potion repeats a native stat property");
-                changes.Add(new(stat,amount));
+                bool percent=match.Value[1]=='%';
+                if(percent&&(!isClient110||hp is not {Percent:true}||stat is not (LocalPotionNativeStat.PhysicalAttack or LocalPotionNativeStat.MagicalAttack
+                    or LocalPotionNativeStat.PhysicalDefense or LocalPotionNativeStat.MagicalDefense)))
+                    throw new InvalidDataException("Unsupported percentage stat");
+                changes.Add(new(stat,amount,percent));
             }
             nativeStats=new(milliseconds,changes.ToImmutable());
         }
@@ -375,7 +404,7 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
         var (keepOnRevival,keepOnDungeonReturn)=ParseCooltimeMaintenance(script);
         return new(template.TemplateId,template.ResourceHash,minimum,maximum,template.UsableJobs,hp,mp,
             Number("cool time",0,int.MaxValue),script.Fields.Any(f=>f.Name=="cooltime group")?Number("cooltime group",0):null)
-        {Dungeons=dungeons,WeeklyDeletionDay=oculus?(byte)4:null,NativeSelfStats=oculusStats,AcquisitionTemplate=template,NativeAnyStatusRecoveryLevel=statusRecovery,NativeSelfStatusRecovery=specificRecovery,NativeSelfStatChanges=nativeStats,NativeApcSummon=summon,KeepCooldownOnRevival=keepOnRevival,KeepCooldownOnDungeonReturn=keepOnDungeonReturn};
+        {ExcludedDungeons=excluded,Dungeons=dungeons,WeeklyDeletionDay=oculus?(byte)4:null,NativeSelfStats=oculusStats,AcquisitionTemplate=template,NativeAnyStatusRecoveryLevel=statusRecovery,NativeSelfStatusRecovery=specificRecovery,NativeSelfStatChanges=nativeStats,NativeApcSummon=summon,KeepCooldownOnRevival=keepOnRevival,KeepCooldownOnDungeonReturn=keepOnDungeonReturn};
     }
 
     private static LocalPotionDefinition? TryParseOwlPotion(LocalItemTemplate template,string definition,GiftResourceScript script,bool isClient110)
@@ -444,6 +473,87 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             AcquisitionTemplate=template,
             NativeOwlSummon=true,
             PreserveStack=isUnlimited,
+            KeepCooldownOnRevival=keepOnRevival,
+            KeepCooldownOnDungeonReturn=keepOnDungeonReturn
+        };
+    }
+
+    private static LocalPotionDefinition? TryParseElementAttack(LocalItemTemplate template,GiftResourceScript script)
+    {
+        // PVF writes the waste subtype on the following line, so the raw section is "`[waste]`\n5".
+        string kind=Regex.Replace(script.Section("stackable type").Trim(),@"\s+"," ");
+        if(kind!="`[waste]` 5"||!script.Fields.Any(f=>f.Name=="element attack posion"))
+            return null;
+        if(!LocalItemRules.ValidTemplate(template)||template.Kind!=LocalItemKind.Stackable||template.FirstBagSlot!=65)
+            throw new InvalidDataException("Element potion requires a valid ordinary consumable template");
+        string[] allowed=
+        [
+            "name","explain","flavor text","grade","rarity","usable job","/usable job","attach type","minimum level",
+            "weight","cool time","icon","field image","stackable type","item group name","move wav","stack limit",
+            "cooltime group","element attack posion"
+        ];
+        if(script.Fields.Any(f=>!allowed.Contains(f.Name)))
+            throw new InvalidDataException("Element potion has unsupported effects or use conditions");
+        string body=Regex.Replace(script.Section("element attack posion").Trim(),@"\s+"," ");
+        var effect=Regex.Match(body,@"^`(fire|water|light|dark)` (\d+) (\d+) `(party|myself)` (\d+) (\d+)$");
+        if(!effect.Success
+            ||!uint.TryParse(effect.Groups[3].Value,NumberStyles.None,CultureInfo.InvariantCulture,out uint duration)
+            ||duration==0||duration>int.MaxValue)
+            throw new InvalidDataException("Element potion effect grammar is unsupported");
+        uint Read(string name,uint fallback,uint max=uint.MaxValue)
+        {
+            var fields=script.Fields.Where(f=>f.Name==name).ToArray();
+            if(fields.Length==0)return fallback;
+            if(fields.Length!=1||!uint.TryParse(fields[0].Value.Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out uint value)||value>max)
+                throw new InvalidDataException("Invalid element potion numeric field: "+name);
+            return value;
+        }
+        byte minimum=checked((byte)Read("minimum level",template.MinimumLevel,255));
+        byte maximum=checked((byte)Read("maximum level",255,255));
+        if(minimum==0||maximum<minimum||minimum!=template.MinimumLevel)
+            throw new InvalidDataException("Element potion level qualification is inconsistent");
+        if(!script.Fields.Any(f=>f.Name=="cool time"))
+            throw new InvalidDataException("Element potion requires a cool time");
+        uint cooldown=Read("cool time",0,int.MaxValue);
+        uint? group=script.Fields.Any(f=>f.Name=="cooltime group")?Read("cooltime group",0):null;
+        return new(template.TemplateId,template.ResourceHash,minimum,maximum,template.UsableJobs,null,null,cooldown,group)
+            {Client110ClientEffect=true,Client110DungeonOnly=true};
+    }
+
+    private static LocalPotionDefinition? TryParseThrowItem(LocalItemTemplate template,GiftResourceScript script)
+    {
+        string kind=Regex.Replace(script.Section("stackable type").Trim(),@"\s+"," ");
+        if(!Regex.IsMatch(kind,@"^`\[throw\]`\s+[123]$"))
+            return null;
+        if(!LocalItemRules.ValidTemplate(template)||template.Kind!=LocalItemKind.Stackable||template.FirstBagSlot!=65)
+            throw new InvalidDataException("Throw item requires a valid ordinary consumable template");
+        if(script.Fields.Any(f=>f.Name is "action type" or "summon apc" or "summon npc"))
+            throw new InvalidDataException("Throw item has unsupported server-owned action");
+        uint Read(string name,uint fallback,uint max=uint.MaxValue)
+        {
+            var fields=script.Fields.Where(f=>f.Name==name).ToArray();
+            if(fields.Length==0)return fallback;
+            if(fields.Length>1&&name is not ("cool time" or "cooltime group"))
+                throw new InvalidDataException("Ambiguous throw item numeric field: "+name);
+            uint result=fallback;
+            foreach(var field in fields)
+                if(!uint.TryParse(field.Value.Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out result)||result>max)
+                    throw new InvalidDataException("Invalid throw item numeric field: "+name);
+            return result;
+        }
+        byte minimum=checked((byte)Math.Max(1u,Read("minimum level",template.MinimumLevel,255)));
+        byte maximum=checked((byte)Read("maximum level",255,255));
+        if(maximum<minimum||minimum!=template.MinimumLevel)
+            throw new InvalidDataException("Throw item level qualification is inconsistent");
+        uint cooldown=Read("cool time",0,int.MaxValue);
+        uint? group=script.Fields.Any(f=>f.Name=="cooltime group")?Read("cooltime group",0):null;
+        bool unlimited=Read("unlimited waste",0,1)==1;
+        var (keepOnRevival,keepOnDungeonReturn)=ParseCooltimeMaintenance(script);
+        return new(template.TemplateId,template.ResourceHash,minimum,maximum,template.UsableJobs,null,null,cooldown,group)
+        {
+            Client110ClientEffect=true,
+            Client110DungeonOnly=true,
+            PreserveStack=unlimited,
             KeepCooldownOnRevival=keepOnRevival,
             KeepCooldownOnDungeonReturn=keepOnDungeonReturn
         };

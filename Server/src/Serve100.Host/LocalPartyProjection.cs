@@ -23,11 +23,12 @@ public sealed partial class LocalPartyModule
             if(delta.Before is {} before)
                 foreach(var removed in before.Members.Where(member=>delta.After?.Members.Any(next=>next.Identity==member.Identity)!=true))
                 {
+                    // Publication can trail the sender's ACK. A player already readmitted elsewhere
+                    // may have disconnected in the meantime. Only retire tickets from an older login.
+                    var key=(removed.Identity.Account,removed.Identity.Character);
                     if(!string.Equals(change.Status,"Closed",StringComparison.OrdinalIgnoreCase)
-                        &&removed.Identity.Session.Snapshot.Get<LocalAccountSnapshot>() is {Account:{Length:>0} removedAcc})
-                    {
-                        _disconnectedTickets.TryRemove((removedAcc,removed.Identity.Character),out _);
-                    }
+                        &&_disconnectedTickets.TryGetValue(key,out var ticket)&&ticket.DisconnectEpoch<removed.Identity.Epoch)
+                        _disconnectedTickets.TryRemove(new(key,ticket));
                     var recipient=Find(source,removed.Identity);
                     if(recipient?.TrySendBatch is {} send)
                     {
@@ -123,7 +124,7 @@ public sealed partial class LocalPartyModule
         return list;
     }
 
-    private static byte[] MemberUpdateBody110(LocalPartyRoster roster,int channel)
+    private byte[] MemberUpdateBody110(LocalPartyRoster roster,int channel)
     {
         var preferences=roster.Settings;
         var leader=roster.Members.Single(member=>member.Identity.Session.Id==roster.Leader);
@@ -133,7 +134,26 @@ public sealed partial class LocalPartyModule
             new(preferences.KindRaw,0,preferences.Capacity,preferences.DetailRaw6,preferences.DetailRaw8,0,0,0,0,0,0,0,preferences.OptionsRaw,0,0),
             new(0,0,0,0,0,0,0),new(0,leader.Slot,0,0,0,0,0,0,0)) {TitleBytes=preferences.TitleBytes.ToArray()};
         var members=roster.Members.Select(member=>new LocalPartyMemberView(member.Slot,member.Identity.Character,new(0,0,0,0,0,0,0))).ToArray();
-        return Client110PartyPackets.MembersUpdate110(detail,members,leader.Slot,LegionRows110(roster,channel));
+        return Client110PartyPackets.MembersUpdate110(detail,members,leader.Slot,LegionRows110(roster,channel),MemberFatigues110(roster));
+    }
+
+    private static Client110PartyFatigueRow[]? MemberFatigues110(LocalPartyRoster roster)
+    {
+        var rows=new Client110PartyFatigueRow[roster.Members.Length];
+        var now=DateTimeOffset.UtcNow;
+        int index=0;
+        foreach(var member in roster.Members.OrderBy(m=>m.Slot))
+        {
+            var character=member.Identity.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
+            if(character is null||character.Id!=member.Identity.Character)
+                return null;
+            var refreshed=LocalProgressionRules.RefreshFatigue(character.Gameplay.Progression,now);
+            ushort limit=refreshed.FatigueLimit;
+            ushort remaining=Math.Min(refreshed.Fatigue,limit);
+            ushort used=(ushort)(limit-remaining);
+            rows[index++]=new(member.Slot,used,limit);
+        }
+        return rows;
     }
 
     private static Client110LegionPartyRow[]? LegionRows110(LocalPartyRoster roster,int channel)
@@ -159,7 +179,7 @@ public sealed partial class LocalPartyModule
             var progress=character.Gameplay.Progression;
             ushort used=(ushort)Math.Max(0,progress.FatigueLimit-progress.Fatigue);
             ushort Used(int phase)=>Client110WeeklyLimits.Rewards(assets,content,week,phase).Used;
-            rows[index++]=new(member.Slot,used,progress.FatigueLimit,Client110WeeklyLimits.Entries(assets,content,week).Used,
+            rows[index++]=new(member.Slot,used,progress.FatigueLimit,0,
                 Used(0),Used(1),Used(2),content==Client110WeeklyContent.Ispins?Used(3):(ushort)0);
         }
         return rows;
@@ -215,7 +235,8 @@ public sealed partial class LocalPartyModule
         }
         if(endpoints is {} initialized)frames.Add(initialized.Frame);
         frames.Add(Frame(9,RosterBody(roster,receiver.Channel,recipient.Client110Bridge,
-            recipient.Client110Bridge?LegionRows110(roster,receiver.Channel):null)));
+            recipient.Client110Bridge?LegionRows110(roster,receiver.Channel):null,
+            recipient.Client110Bridge?MemberFatigues110(roster):null)));
         if(endpoints is {} refreshed)frames.Add(refreshed.Frame);
         if(recipient.Client110Bridge)
         {
@@ -235,7 +256,8 @@ public sealed partial class LocalPartyModule
         else recipient.TrySendBatch(frames,Current);
     }
 
-    private static byte[] RosterBody(LocalPartyRoster roster,int channel,bool client110Bridge=false,Client110LegionPartyRow[]? legion=null)
+    private static byte[] RosterBody(LocalPartyRoster roster,int channel,bool client110Bridge=false,
+        Client110LegionPartyRow[]? legion=null,Client110PartyFatigueRow[]? fatigues=null)
     {
         var preferences=roster.Settings;
         var leader=roster.Members.Single(member=>member.Identity.Session.Id==roster.Leader);
@@ -247,17 +269,17 @@ public sealed partial class LocalPartyModule
         var members=roster.Members.Select(member=>new LocalPartyMemberView(member.Slot,member.Identity.Character,new(0,0,0,0,0,0,0))).ToArray();
         if(!client110Bridge)return LocalPartyPackets.Members(detail,members,leader.Slot);
         return legion is null&&members.Length==1&&members[0].Slot==0&&leader.Slot==0
-            ?Client110PartyPackets.Self110(detail)
-            :Client110PartyPackets.Members110(detail,members,leader.Slot,legion:legion);
+            ?Client110PartyPackets.Self110(detail,fatigues)
+            :Client110PartyPackets.Members110(detail,members,leader.Slot,legion:legion,fatigues:fatigues);
     }
 
-    private void Invite(LocalPartyInvitation invitation,RouteContext source)
+    private bool TryQueueInvitation(LocalPartyInvitation invitation,RouteContext source)
     {
         var sender=Find(source,invitation.Inviter);var recipient=Find(source,invitation.Invitee);
-        if(sender is null||recipient?.TrySendBatch is null)return;
+        if(sender is null||recipient?.TrySendBatch is null)return false;
         var frames=Actor(sender,recipient).ToList();
         var character=sender.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
-        if(character is null)return;
+        if(character is null)return false;
         // N7 writes this same native town-condition cache after Mode0. Do not
         // clear the real value or reinterpret it as independent HP/MP.
         ushort condition=LocalEntryModule.View(character).Stats[84];
@@ -266,14 +288,16 @@ public sealed partial class LocalPartyModule
             ?Client110PartyPackets.Invite110(invitation.Inviter.Character,invitation.Peer,partyId,condition)
             :LocalPartyPeerPackets.Invite(invitation.Inviter.Character,invitation.Peer,partyId,condition);
         frames.Add(Frame(7,inviteBody));
-        recipient.TrySendBatch(frames,()=>world.Pending(invitation));
+        return recipient.TrySendBatch(frames,()=>world.Pending(invitation));
     }
 
-    private static void Decline(LocalPartyInvitation invitation,uint rawValue,RouteContext source)
+    private void Decline(LocalPartyInvitation invitation,uint rawValue,RouteContext source)
     {
         var recipient=Find(source,invitation.Inviter);
-        recipient?.TrySendBatch?.Invoke([Frame(8,LocalPartyPeerPackets.Declined(invitation.Invitee.Character,rawValue))],
-            ()=>invitation.Inviter.IsCurrent(false)&&invitation.Invitee.IsCurrent(false));
+        if(recipient?.TrySendBatch is not {} send)return;
+        send([Frame(8,LocalPartyPeerPackets.Declined(invitation.Invitee.Character,rawValue))],
+            ()=>recipient.Client110Bridge?world.CanSendDecline(invitation)
+                :invitation.Inviter.IsCurrent(false)&&invitation.Invitee.IsCurrent(false));
     }
 
     private static IEnumerable<byte[]> Actor(RouteContext peer,RouteContext? recipient=null)
@@ -366,6 +390,8 @@ public sealed partial class LocalPartyModule
         // N2/N6/N23/N24 visibility; never emit 100-cap 13B PeerArea (N23) or legacy Mode1 here.
         if(context.Client110Bridge)
         {
+            if(!Client110SocialModule.HandlesVisibilityOpcode(opcode))
+                Client110SocialModule.NotifyTownDepartureIfNeeded(before,context,world,bakalRaid,raids:null);
             RefreshClient110CrossAreaPartyPeers(before,context,opcode);
             return;
         }
@@ -550,6 +576,7 @@ public sealed partial class LocalPartyModule
         var myPos=VisiblePoint(after,character);
         var view=ActorView(after,character);
         var oldView=ActorView(before,prior);
+        var sender=roster.Members.Single(m=>m.Identity==identity);
         foreach(var member in roster.Members)
         {
             if(member.Identity==identity)continue;
@@ -561,8 +588,11 @@ public sealed partial class LocalPartyModule
             if(LocalTownVisibility.SharedArea(peerPos,myPos))continue;
             byte[] nextMode0=LocalActorProjection.Mode0(peer,after,view);
             if(nextMode0.AsSpan().SequenceEqual(LocalActorProjection.Mode0(peer,before,oldView)))continue;
-            var receiver=member.Identity;
-            send([Frame(2,nextMode0)],()=>receiver.IsCurrent(false)&&identity.IsCurrent(false));
+            // A player can leave and rejoin the same slot without changing selection.
+            // Keep both original memberships, while allowing unrelated roster updates.
+            send([Frame(2,nextMode0)],()=>member.Identity.IsCurrent(false)&&identity.IsCurrent(false)
+                &&world.FindById(roster.Id) is {} live&&live.Generation==roster.Generation
+                &&live.Members.Any(m=>ReferenceEquals(m,sender))&&live.Members.Any(m=>ReferenceEquals(m,member)));
         }
     }
 

@@ -316,9 +316,11 @@ public sealed partial class LocalDungeonCombatExecutor
             return null;
 
         var monster = room.Monsters[index];
+        if (LocalClassicHellRules.HasLivingEarlierPhase(run,room,actor))
+            return null;
         if (definition.Id == 100000177 && monster.Code == 0)
             return null;
-        if (monster.HellPhase > 0 && (run.Gate != 0 || definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId))
+        if (monster.HellPhase > 0 && !definition.ClassicHellActive && (run.Gate != 0 || definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId || LocalMistHellpartyRules.IsMistDungeon(definition.Id)))
             return null;
         if (LocalStormLaneRules.Supported(definition.Id) && room.StormCleanup?.Index == index
             || LocalStormLaneRules.IsArrival(run, room, index, report))
@@ -385,7 +387,8 @@ public sealed partial class LocalDungeonCombatExecutor
             return null;
 
         bool apcIndependent = drops is ILocalDungeonApcDropCatalog apcSource && apcSource.SupportsApcIndependent(run, monster);
-        bool pillarReward = LocalDungeonCombatRules.IsArbitratorDropDummy(definition, monster);
+        bool pillarReward = LocalDungeonCombatRules.IsArbitratorDropDummy(definition, monster)
+            || LocalMistHellpartyRules.IsMistAnomalyDropDummy(definition, monster);
         bool noDrops = definition.DisableDrops
             || !pillarReward && (!definition.AllowsOrdinaryMonsterDrops
                 || monster.AiScriptIndex is not null && !apcIndependent
@@ -466,30 +469,9 @@ public sealed partial class LocalDungeonCombatExecutor
             return null;
         }
 
-        var nextRun = run with
-        {
-            Damage = LocalDungeonDamage.AfterKill(run, report),
-            DeadActors = run.DeadActors.Add(actor),
-            PendingBossCleanup = run.PendingBossCleanup.Remove(actor),
-            GroundDrops = run.GroundDrops.AddRange(ground.Select(d => new KeyValuePair<uint, LocalDungeonGroundDrop>(d.ObjectKey, d))),
-            NextGroundSlot = checked(run.NextGroundSlot + ground.Length)
-        };
-        bool clear = LocalDungeonCombatRules.ClearsRoomAfterDeath(character, quests, run, nextRun, room, monster, removal: false);
-        if (clear)
-            nextRun = nextRun with { ClearedRooms = nextRun.ClearedRooms.Add((room.X, room.Y)) };
-        bool dungeonClear = LocalDungeonCombatRules.IsDungeonClearedAfterRoomClear(run, nextRun, room, clear, cinematic: false);
-        if (dungeonClear)
-            nextRun = nextRun with { DungeonCleared = true, ClearElapsedMilliseconds = Elapsed(run.StartedAtTimestamp) };
-        if (dungeonClear)
-        {
-            var hiddenDragonActors = LocalDungeonCombatRules.BakalDragonLadyCleanupActors(run, nextRun, actor);
-            if (!hiddenDragonActors.IsEmpty)
-                nextRun = nextRun with
-                {
-                    DeadActors = nextRun.DeadActors.Union(hiddenDragonActors),
-                    PendingBossCleanup = nextRun.PendingBossCleanup.RemoveRange(hiddenDragonActors)
-                };
-        }
+        var (nextRun, clear, dungeonClear) = AdvanceDeath(run, character, ground, run.NativeSummon, room, monster, actor,
+            removal: false, cinematic: false, report: report, elapsed: null);
+        nextRun = nextRun with { Damage = LocalDungeonDamage.AfterKill(run, report) };
 
         LocalProgressionChange change;
         try
@@ -545,14 +527,13 @@ public sealed partial class LocalDungeonCombatExecutor
             nextCharacter = LocalQuestsRules.AdvanceDungeon(
                 nextCharacter,
                 assets,
-                new($"dungeon-clear:{run.RunId:N}", checked((int)definition.Id), LocalQuestDungeonEventKind.DungeonCleared,
-                    MapId: room.MapId, Difficulty: definition.Difficulty),
+                LocalQuestDungeonEvent.Cleared(run, room.MapId),
                 quests);
 
         var deathResult = new LocalDungeonDeathReceiptResult(
             actor,
             actual,
-            clear,
+            clear || dungeonClear,
             dungeonClear,
             LocalDungeonCombatRules.RoomMaps(room),
             nextRun.ClearElapsedMilliseconds,

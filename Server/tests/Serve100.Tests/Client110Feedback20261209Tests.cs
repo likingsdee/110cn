@@ -15,7 +15,38 @@ internal static class Client110Feedback20261209Tests
         yield return ("110CN R10 Solidaris BlueNote 100003401 3-layer Boss sequence clears only in 100009841 and advances Q21234", SolidarisBirdieThreeLayerBoss);
         yield return ("110CN R6 activity 2514 and R14 TownNpcPlacements EOF [NPC] stay isolated from 100-cap", Activity2514AndEofNpcPlacementIsolation);
         yield return ("110CN R13 Extended Personal Cargo 2 (0x31) 15-stage cash upgrade, slot validation and FormatVersion 14 schema", ExtendedCargoTwoUpgradeAndSchema);
+        string? pvf = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
+        string? profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
+        if (!string.IsNullOrWhiteSpace(pvf) && !string.IsNullOrWhiteSpace(profile))
+            yield return ("110CN Bastet native C36 returns from Interdimensional Ruins", () => BastetNativeReturn(pvf, profile));
         yield return ("110CN real Script.pvf probe for all 2026-12-09 feedback fixes (R6/R7/R10/R12/R13/R14)", RealPvfAllFeedbackFixesProbe);
+    }
+
+
+    private static Task BastetNativeReturn(string pvf, string profile)
+    {
+        using var provider = new PvfResourceProvider(pvf, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var routes = new LocalTownRoutes(provider) { RelaxedClient110QuestGates = true };
+        routes.Prepare();
+        var gate = routes.RoomEntryPoint;
+        var entry = new LocalTownPoint(38, 1, 560, 260, 5);
+        var ruins = new LocalTownPoint(107, 0, 916, 224, 5);
+        const uint bastet = 400001081;
+        var home = new LocalCharacter(1, 0, "Hero", 0, 110, 0, 1,
+            new(ImmutableDictionary<string, long>.Empty), 38, 1, entry.X, entry.Y, 5, 0, "");
+        var actor = home with { Town = ruins.Town, Area = ruins.Area, X = ruins.X, Y = ruins.Y };
+        var previous = new LocalSceneTransition(home.Id, entry, ruins, false) { TargetNpcId = bastet };
+
+        Check.True(routes.AllowsNpcWarp(home, entry, ruins, bastet), "Existing entry must continue to work.");
+        // The normal 110CN C36 carries no destination NPC for the return.
+        Check.Equal(gate, routes.ResolveTransition(actor, ruins, gate));
+        Check.Equal(entry, routes.ResolveTransition(actor, ruins, entry, previous));
+        Check.True(routes.ResolveTransition(actor, ruins, entry, previous with { CharacterId = 2 }) is null);
+        Check.True(routes.ResolveTransition(actor, ruins, entry, previous with { TargetNpcId = 400001082 }) is null);
+        Check.True(routes.ResolveTransition(actor, ruins, entry) is null);
+        Check.True(routes.ResolveTransition(actor, ruins, gate with { X = ushort.MaxValue }) is null);
+        Check.True(routes.ResolveTransition(actor, ruins, gate with { Direction = 8 }) is null);
+        return Task.CompletedTask;
     }
 
     private static Task SolidarisBirdieThreeLayerBoss()
@@ -87,7 +118,7 @@ internal static class Client110Feedback20261209Tests
         Check.Equal(100009841u, LocalWisdomStory.Room(runFinal).MapId);
         Check.True(LocalDungeonCombatRules.DungeonClearEvidence(runFinal, baseRoom.CinematicLayer!, false),
             "Final layer 100009841 Boss kill must trigger dungeon clear");
-        return Task.CompletedTask;
+        return LocalDungeonSettlementTests.BlueNoteCombat(def, baseRoom);
     }
 
     private static Task Activity2514AndEofNpcPlacementIsolation()
@@ -258,5 +289,64 @@ internal static class Client110Feedback20261209Tests
         Check.Equal(100009841u, bossRoom.CinematicLayer!.MapId);
         Check.True(bossRoom.CinematicLayer.Monsters.Any(m => m.Code == 109016098u && m.Type == 3 && m.BlocksRoom && !m.Dummy));
         return Task.CompletedTask;
+    }
+}
+
+internal static partial class LocalDungeonSettlementTests
+{
+    internal static async Task BlueNoteCombat(LocalDungeonDefinition definition, LocalDungeonRoom room)
+    {
+        var quest = LocalQuestCatalog.Parse(21234, "[grade]\n`[epic]`\n[job]\n`[all]`\n[level]\n110 10000\n[type]\n`[clear map]`\n[sub type]\n-1\n[int data]\n100009841\n[/int data]\n[dungeon info]\n100003401 -1\n[/dungeon info]");
+        var quests = new LocalGameplayRulesTests.QuestCatalog(quest);
+        var store = new SqliteStateStore(Path.Combine(Program.Work, "blue-note-" + Guid.NewGuid().ToString("N") + ".db"));
+        await store.InitializeLocalEntryAsync(default);
+        LocalAccountSnapshot account;
+        using (var write = await store.PrepareLoginAsync(Guid.NewGuid(), default)) { write.Commit(); account = write.Proposed; }
+        using (var write = await store.PrepareSaveAsync(account, account with { Phase = LocalEntryPhase.CharacterList }, false, default))
+        { write.Commit(); account = write.Proposed; }
+        var template = new LocalEntryTests.SyntheticTemplates().Get(0)! with
+        {
+            Gameplay = new([], new(0, 110, 0, 0x21, 156, 156, 0, 10000, 8000), LocalQuestState.Empty with { Active = ImmutableDictionary<ushort, LocalActiveQuest>.Empty.Add(quest.Id, new(quest.Hash, [1], [])) }, true)
+        };
+        using (var write = await store.PrepareCreateAsync(account, "BlueNote", template, 1, default)) { write.Commit(); account = write.Proposed; }
+        using (var write = await store.PrepareSaveAsync(account, account with { Phase = LocalEntryPhase.Selected, Selected = account.Characters.Single() }, false, default))
+        { write.Commit(); account = write.Proposed; }
+        using (var write = await store.PrepareSaveAsync(account, account with { Phase = LocalEntryPhase.TownReady }, false, default))
+        { write.Commit(); account = write.Proposed; }
+        var assets = await store.ReadAssetsAsync(account, default);
+        var run = new LocalDungeonState(account.OwnerGuid, account.Epoch, account.Selected!.Id, LocalDungeonPhase.Ready, 358, [definition.Id], definition, 123)
+        {
+            RunId = Guid.NewGuid(), Room = room, ActorFirst = 402, InitializedRooms = [(0, 0)], Visited = [(0, 0)], RewardLevel = 1
+        };
+        CommandContext Context() => new(account.OwnerGuid, new(true, 0, null, ImmutableDictionary<Type, IModuleState>.Empty
+            .Add(typeof(LocalAccountSnapshot), account).Add(typeof(LocalAssetsSnapshot), assets).Add(typeof(LocalDungeonState), run)));
+        var navigation = new LocalDungeonExecutor(store, new ExitTowns(), new ExitCatalog(definition), new FoundationExecutor(), store, quests, true);
+        var combat = new LocalDungeonCombatExecutor(store, quests, new LocalGameplayRulesTests.ProgressionCatalog(), new Exp(), new FoundationExecutor(), true);
+        foreach (ushort sequence in new ushort[] { 1, 2 })
+        {
+            foreach (var command in new SessionCommand[] { new LocalDungeonMoveCommand(0, 0) { Layer = true, Sequence = sequence }, new LocalDungeonLoadedCommand() })
+            {
+                var moved = (LocalDungeonOutcome)(await navigation.ExecuteAsync(command, Context(), default)).Outcome!;
+                Check.True(moved.Apply, moved.Reason ?? moved.Status);
+                run = moved.Run;
+                Check.Equal(command is LocalDungeonLoadedCommand, LocalWisdomStory.Loaded(run));
+            }
+            Check.Equal(sequence == 1 ? 100009843u : 100009841u, run.Scene!.MapId);
+            var actor = LocalDungeonNavigation.SceneActorBase(run);
+            var report = Death(actor, account.Selected!.Id, rows: 1);
+            var effect = await combat.ExecuteAsync(report, Context(), default);
+            var outcome = (LocalDungeonCombatOutcome)(effect.Prepared?.Success.Outcome ?? effect.Outcome)!;
+            Check.True(effect.Prepared is not null, outcome.Reason ?? outcome.Status);
+            using (effect.Prepared!) effect.Prepared!.Commit();
+            (account, assets, run) = (outcome.Account, outcome.Assets!, outcome.Run);
+            Check.True(run.DeadActors.Contains(actor));
+            Check.Equal(sequence == 2, run.DungeonCleared);
+            Check.Equal(sequence == 2 ? 0u : 1u, account.Selected!.Gameplay.Quests.Active[quest.Id].Remaining[0]);
+            Check.True((await combat.ExecuteAsync(report, Context(), default)).Prepared is null);
+        }
+        LocalQuestsRules.RequireCompletedDungeonObjective(account.Selected!, assets, quest, quests, run, account);
+        var boss = LocalDungeonSettlementRules.ConfirmationTarget(account, assets, run,
+            Confirmation(LocalDungeonNavigation.SceneActorBase(run), account.Selected!.Id));
+        Check.True(boss is { Code: 109016098, Type: 3, Dummy: false });
     }
 }

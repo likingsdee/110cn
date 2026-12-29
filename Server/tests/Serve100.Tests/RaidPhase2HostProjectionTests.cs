@@ -13,12 +13,21 @@ internal static class RaidPhase2HostProjectionTests
         yield return("Phase2 SingleRaw metadata flags project Normal=0 and Guide=1 across shared and local views",SingleRawMetadataAndLocalViewProjection);
         yield return("Phase2 N574 unified 1/2/3 raid state machine and N583/N584 countdown clocks cover 3/6/7",StateAndTimerCountdownProjection);
         yield return("Phase2 N571 participation covers enter, clear, Siroco terminal, retreat, kick and occupancy snapshot",DungeonParticipationProjection);
+        yield return("Phase2 member counts in Raw40/Raw7A are phase-local for Siroco and cumulative for 110CN Ozma",SirocoMemberClearCountsProjection);
         yield return("Phase2 Ozma N2066 sanity and N578 member tail project initial, current, scene and delta updates",OzmaSanityAndMemberTailProjection);
         yield return("Phase2 N576 offline, N823 disconnect slot, C660 rejoin, C652 card, C658 skip break and Siroco guide C39 routes",Phase2RoutesAndDisconnectNotices);
-        yield return("Phase2 N588+N587 settlement rewards and failure banners deliver before raid removal without duplicate popups",SettlementRewardAndFailureDelivery);
+        yield return("Phase2 N588+N587 settlement rewards and failure banners deliver before raid removal without duplicate popups",()=>SettlementRewardAndFailureDelivery(Ending.Ozma));
+        yield return("110CN Siroco ending movie accepts individual ESC, cancel, confirm and natural finish without cards",()=>SettlementRewardAndFailureDelivery(Ending.Skip));
+        yield return("110CN Siroco ending movie times out without a client completion",()=>SettlementRewardAndFailureDelivery(Ending.Timeout));
+        yield return("110CN Siroco ending movie keeps card timing and ignores late skip",()=>SettlementRewardAndFailureDelivery(Ending.Cards));
         yield return("Phase2 Ozma guide settlement splits N587 party_card(0) and squad_item(3) and waits for town restoration",OzmaGuideSettlementSplitsChannelsAndWaitsForTownRestoration);
-        yield return("Normal Ozma coalesced phase reward precedes phase two after the full rest",()=>CoalescedSettlementAfterBreak(7));
+        yield return("Normal Ozma coalesced town rewards survive phase two reset after the full rest",()=>CoalescedSettlementAfterBreak(7));
+        yield return("110CN Ozma leader can open phase two after cards",()=>CoalescedSettlementAfterBreak(7,true));
+        yield return("110CN Ozma leader can open phase two without cards",()=>CoalescedSettlementAfterBreak(7,true,false,true));
         yield return("Normal Siroco coalesced phase reward precedes phase two after the full rest",()=>CoalescedSettlementAfterBreak(6));
+        yield return("Normal Siroco restores camp before reward panel and leader can start phase two",()=>CoalescedSettlementAfterBreak(6,true));
+        yield return("110CN hard Siroco solo NPC opens phase two after cards",()=>CoalescedSettlementAfterBreak(6,true,true));
+        yield return("110CN hard Siroco solo NPC opens phase two without cards",()=>CoalescedSettlementAfterBreak(6,true,true,true));
     }
 
     private sealed class IdleExecutor:ICommandExecutor
@@ -62,6 +71,7 @@ internal static class RaidPhase2HostProjectionTests
             MaximumParties=3,
             PreyDeck=raidType==3?new(59,3,900,260,5):null,
             NormalEntryCosts=[new(501,1)],
+            HardEntryCosts=raidType==6?[new(501,1)]:[],
             SingleEntryCosts=[new(501,1)]
         };
     }
@@ -227,9 +237,16 @@ internal static class RaidPhase2HostProjectionTests
             var combatRuntime=BuildRuntime(raidType,raid,[],combatStage,prepMech with {SharedSource=combatSource},origin,prepStage,prepMech);
 
             var combatFlip=LocalRaidSharedFrames.CombatStarted(combatRuntime);
-            Check.Equal(2,combatFlip.Length);
+            Check.Equal(raidType==6?3:2,combatFlip.Length);
+            Check.Equal(LocalRaidPackets.StateOpcode,combatFlip[0].Opcode);
             Check.Bytes([2,0],combatFlip[0].Body);
-            Check.Equal(((byte)0,860u),ReadRemaining(combatFlip[1].Body));
+            if(raidType==6)
+            {
+                Check.Equal(LocalRaidStagePackets.TimerOpcode,combatFlip[1].Opcode);
+                Check.Equal(((sbyte)7,99999u,0u,0u),ReadTimer(combatFlip[1].Body));
+            }
+            Check.Equal(LocalRaidStagePackets.RemainingOpcode,combatFlip[^1].Opcode);
+            Check.Equal(((byte)0,860u),ReadRemaining(combatFlip[^1].Body));
 
             var timerKey=new StageTimerKey(StageTimerFamily.Ordinary,3,100000601);
             var activeTimer=new StagePendingTimer(timerKey,120,170_000,1);
@@ -248,6 +265,19 @@ internal static class RaidPhase2HostProjectionTests
             Check.Equal(2,emittedTimers.Length);
             Check.Equal(((sbyte)3,100000601u,1_700_000_160u,120u),emittedTimers[0]);
             Check.Equal(((sbyte)-2,777u,0u,0u),emittedTimers[1]);
+
+            if(raidType==7)
+            {
+                // The Ozma altar still carries its source duration (30s). Both packets must use the adjusted deadline.
+                var key=new StageTimerKey(StageTimerFamily.Ordinary,3,100000598);
+                var altar=new StagePendingTimer(key,30,230_000,1);
+                var plan=scheduledPlan with {OrderedRequests=[new StageTimerScheduledRequest(altar)]};
+                var start=LocalRaidSharedFrames.Plans(timerEvent with {Plans=[plan]},null,0,combatRuntime);
+                Check.Equal(((sbyte)3,100000598u,1_700_000_220u,180u),ReadTimer(start.Single(f=>f.Opcode==LocalRaidStagePackets.TimerOpcode).Body));
+                var rejoin=combatRuntime with {Stage=combatStage with {ClockTick=150_000,Timers=combatStage.Timers.Add(key,altar)}};
+                var resumed=LocalRaidSharedFrames.Current(rejoin);
+                Check.Equal(((sbyte)3,100000598u,1_700_000_220u,80u),ReadTimer(resumed.Single(f=>f.Opcode==LocalRaidStagePackets.TimerOpcode).Body));
+            }
 
             // Expired deadline clamps relative seconds to 0 without underflow:
             var expiredVals=LocalRaidSharedFrames.ComputeTimerValues(origin,200_000,170_000);
@@ -289,7 +319,10 @@ internal static class RaidPhase2HostProjectionTests
             };
             var phase2Frames=LocalRaidSharedFrames.Plans(phase2Event,null,0,phase2Runtime);
             Check.Bytes([2,1],phase2Frames.Single(f=>f.Opcode==LocalRaidPackets.StateOpcode).Body);
-            Check.Equal(((sbyte)13,99999u,1_700_000_530u,40u),ReadTimer(phase2Frames.Single(f=>f.Opcode==LocalRaidStagePackets.TimerOpcode).Body));
+            var phase2Timers=phase2Frames.Where(f=>f.Opcode==LocalRaidStagePackets.TimerOpcode).Select(f=>ReadTimer(f.Body)).ToArray();
+            Check.Equal(raidType==6?2:1,phase2Timers.Length);
+            if(raidType==6)Check.Equal(((sbyte)14,99999u,0u,0u),phase2Timers[0]);
+            Check.Equal(((sbyte)13,99999u,1_700_000_530u,40u),phase2Timers[^1]);
             Check.Equal(((byte)0,2400u),ReadRemaining(phase2Frames.Single(f=>f.Opcode==LocalRaidStagePackets.RemainingOpcode).Body));
         }
     }
@@ -468,6 +501,57 @@ internal static class RaidPhase2HostProjectionTests
         Check.Equal((102u,50u,110u,(byte)0),coinSanityRows[1]);
     }
 
+    private static async Task SirocoMemberClearCountsProjection()
+    {
+        await using var session=new GameSession(8,new IdleExecutor());
+        var p1=new LocalPlayerIdentity(session,"cloud:1",session.Id,1,101,1,67,67,1);
+        var p2=new LocalPlayerIdentity(session,"cloud:2",session.Id,1,102,1,67,67,1);
+        var m1=new LocalSharedRaidMember(p1,"SIROCO1",2,1,100,1,0,Guid.NewGuid(),1);
+        var m2=new LocalSharedRaidMember(p2,"SIROCO2",2,1,100,1,0,Guid.NewGuid(),1);
+        var raid=new LocalSharedRaid(Guid.NewGuid(),1,67,67,6,LocalRaidPhase.Running,[83,73,82,79],7,new('A',64),1,p1,[m1,m2]);
+        var participation=new LocalRaidSharedParticipation(
+            ImmutableHashSet<LocalRaidSharedClearKey>.Empty,
+            ImmutableDictionary<byte,ImmutableDictionary<ushort,uint>>.Empty
+                .Add(0,ImmutableDictionary<ushort,uint>.Empty.Add(101,1).Add(102,0))
+                .Add(1,ImmutableDictionary<ushort,uint>.Empty.Add(101,2).Add(102,1)),
+            ImmutableDictionary<ushort,uint>.Empty,ImmutableDictionary<LocalRaidSharedDeathKey,uint>.Empty);
+
+        // Before participation is projected, legacy placeholder fields stay unchanged.
+        Check.Equal((byte)0,LocalRaidSharedProjection.Member(raid,m1).Prefix.Raw40);
+        Check.Equal(ushort.MaxValue,LocalRaidSharedProjection.Member(raid,m1).Status.Raw7A);
+
+        var stage0=LocalRaidSharedProjection.Members(raid,participation:participation,stage:0);
+        Check.Equal((byte)1,stage0.Single(row=>row.Id==101).Prefix.Raw40);
+        Check.Equal((ushort)1,stage0.Single(row=>row.Id==101).Status.Raw7A);
+        Check.Equal((byte)0,stage0.Single(row=>row.Id==102).Prefix.Raw40);
+        Check.Equal((ushort)0,stage0.Single(row=>row.Id==102).Status.Raw7A);
+        var leader=LocalRaidSharedFrames.Metadata(raid,0,2,participation:participation).Leader;
+        Check.Equal((byte)1,leader.Prefix.Raw40);
+        Check.Equal((ushort)1,leader.Status.Raw7A);
+
+        // Siroco counts are current-phase only, so Phase 2 starts from its own counters.
+        var stage1=LocalRaidSharedProjection.Members(raid,participation:participation,stage:1);
+        Check.Equal((byte)2,stage1.Single(row=>row.Id==101).Prefix.Raw40);
+        Check.Equal((ushort)2,stage1.Single(row=>row.Id==101).Status.Raw7A);
+        Check.Equal((byte)1,stage1.Single(row=>row.Id==102).Prefix.Raw40);
+        Check.Equal((ushort)1,stage1.Single(row=>row.Id==102).Status.Raw7A);
+
+        var ozmaRaid=raid with {RaidType=7};
+        var ozmaFirst=LocalRaidSharedProjection.Members(ozmaRaid,client110:true,participation:participation,stage:0);
+        Check.Equal((byte)1,ozmaFirst[0].Prefix.Raw40);
+        Check.Equal((ushort)0,ozmaFirst[1].Status.Raw7A);
+        var ozmaSecond=LocalRaidSharedProjection.Members(ozmaRaid,client110:true,participation:participation,stage:1);
+        Check.Equal((byte)3,ozmaSecond[0].Prefix.Raw40);
+        Check.Equal((ushort)3,ozmaSecond[0].Status.Raw7A);
+        Check.Equal((ushort)1,ozmaSecond[1].Status.Raw7A);
+        var leader110=LocalRaidSharedFrames.Metadata(ozmaRaid,1,2,client110:true,participation:participation).Leader;
+        Check.Equal((ushort)3,leader110.Status.Raw7A);
+        // Legacy Ozma keeps the original field semantics.
+        var ozma=LocalRaidSharedProjection.Members(raid with {RaidType=7},participation:participation,stage:0);
+        Check.Equal((byte)0,ozma[0].Prefix.Raw40);
+        Check.Equal(ushort.MaxValue,ozma[0].Status.Raw7A);
+    }
+
     private static async Task Phase2RoutesAndDisconnectNotices()
     {
         // 1. N576 offline notice on MemberDisconnected event & N823 DisconnectInfo wire ID parity with LocalRaidSharedProjection.Id
@@ -644,12 +728,18 @@ internal static class RaidPhase2HostProjectionTests
         await players.DisposeAsync();
     }
 
-    private static async Task SettlementRewardAndFailureDelivery()
+    private enum Ending { Ozma, Skip, Timeout, Cards }
+
+    private static async Task SettlementRewardAndFailureDelivery(Ending ending)
     {
+        bool movie=ending!=Ending.Ozma;
         var players=new LocalPlayerConnections(8);
-        var lobby=MakeLobby(7);
+        byte type=movie?(byte)6:(byte)7;
+        byte channel=movie?(byte)67:(byte)76;
+        var kind=movie?LocalChannelKind.Siroco:LocalChannelKind.Ozma;
+        var lobby=MakeLobby(type);
         var lobbyCatalog=new SingleLobbyCatalog(lobby);
-        var source=new Phase2DeliverySource(7);
+        var source=new Phase2DeliverySource(type,shortMovie:ending==Ending.Timeout);
         await using var recruiting=new LocalRaidRecruiting(lobbyCatalog,players,8,8,source);
         await using var delivery=new LocalRaidRecruitDelivery(players,recruiting,new NullLifecycle());
         var entryStore=new MemoryEntryStore();
@@ -662,7 +752,7 @@ internal static class RaidPhase2HostProjectionTests
             var session=new GameSession(8,exec);
             var c=MakeCharacter(uid,name,98,1);
             var acc=new LocalAccountSnapshot("cloud:"+idx,session.Id,1,LocalEntryPhase.TownReady,[c],c);
-            var ch=new LocalChannelState(LocalChannelKind.Ozma,true,lobby.RecruitingPoint){SelectionGeneration=1};
+            var ch=new LocalChannelState(kind,true,lobby.RecruitingPoint){SelectionGeneration=1};
             entryStore.Accounts[session.Id]=acc;
             var ticket=new LocalItemTemplate(501,LocalItemKind.Stackable,57,104,ushort.MaxValue,100,0,1,1,new('C',64));
             memberAssets.Account=acc;
@@ -670,28 +760,28 @@ internal static class RaidPhase2HostProjectionTests
             await session.SubmitAsync(new SeedStateCommand(acc,ch));
             var frames=new List<WirePacket>();
             players.Register(session);
-            players.Admit(players.BindAuthenticated(session,TransportKind.Game,acc.Account,76,
+            players.Admit(players.BindAuthenticated(session,TransportKind.Game,acc.Account,channel,
                 (raw,_,_)=>{lock(frames)frames.Add(PacketCodec.Decode(raw,TransportKind.Game,PacketDirection.ServerToClient));return ValueTask.CompletedTask;},()=>{}));
             players.TryGetIdentity(session,out var id);
-            var ctx=new RouteContext(session,(_,_)=>ValueTask.CompletedTask,(_,_)=>ValueTask.CompletedTask)
-                {ChannelId=76,Players=players,NativeChannelInformation=true,NativePartyNotices=true,NativeTownProfile140=true};
+            var ctx=new RouteContext(session,(raw,_)=>{lock(frames)frames.Add(PacketCodec.Decode(raw,TransportKind.Game,PacketDirection.ServerToClient));return ValueTask.CompletedTask;},(_,_)=>ValueTask.CompletedTask)
+                {Client110Bridge=movie,ChannelId=channel,Players=players,NativeChannelInformation=true,NativePartyNotices=true,NativeTownProfile140=true};
             if(activateDelivery)
                 await delivery.Routes([new KeyValuePair<RouteKey,IFrameHandler>(new(TransportKind.Game,PacketDirection.ClientToServer,1,1),new NoopHandler())])
                     .Single().Value.HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,1,0,false,[],[]),ctx,default);
             return(session,id,frames,ctx,memberAssets);
         }
 
-        static async Task WaitFor(Func<bool> pred,string msg)
+        static async Task WaitFor(Func<bool> pred,string msg,long presentationMs=0)
         {
-            long end=Environment.TickCount64+1500;
+            long end=Environment.TickCount64+presentationMs+1500;
             while(!pred()){if(Environment.TickCount64>end)throw new InvalidOperationException(msg);await Task.Delay(10);}
         }
 
-        var (leaderSession,leaderId,leaderFrames,_,_)=await AddMember(101,"LEADER",1);
+        var (leaderSession,leaderId,leaderFrames,leaderCtx,leaderAssets)=await AddMember(101,"LEADER",1);
         var (peerSession,peerId,peerFrames,peerCtx,_)=await AddMember(102,"PEER",2,activateDelivery:false);
         try
         {
-            Check.Equal(LocalRaidRecruitStatus.Created,(await recruiting.CreateAsync(leaderId,new(7,[79,90],0,0,0,7))).Status);
+            Check.Equal(LocalRaidRecruitStatus.Created,(await recruiting.CreateAsync(leaderId,new(type,[79,90],0,0,0,type))).Status);
             Check.Equal(LocalRaidRecruitStatus.Applied,(await recruiting.ApplyAsync(peerId,leaderId.Uid,1,2)).Status);
             Check.Equal(LocalRaidRecruitStatus.Approved,(await recruiting.ApproveAsync(leaderId,peerId.Uid)).Status);
             Check.Equal(LocalRaidRecruitStatus.GroupChanged,(await recruiting.ManageAsync(leaderId,new(0,101,1,true))).Status);
@@ -699,7 +789,7 @@ internal static class RaidPhase2HostProjectionTests
             foreach(var s in new[]{leaderSession,peerSession})
             {
                 var acc=s.Snapshot.Get<LocalAccountSnapshot>()!;
-                await s.SubmitAsync(new SeedStateCommand(acc,new LocalChannelState(LocalChannelKind.Ozma,true,lobby.WaitingPoint){SelectionGeneration=1}));
+                await s.SubmitAsync(new SeedStateCommand(acc,new LocalChannelState(kind,true,lobby.WaitingPoint){SelectionGeneration=1}));
             }
             players.TryGetIdentity(leaderSession,out leaderId);
             players.TryGetIdentity(peerSession,out peerId);
@@ -721,46 +811,60 @@ internal static class RaidPhase2HostProjectionTests
             await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==574);},"initial state missing");
             lock(leaderFrames)leaderFrames.Clear();
 
-            // 1. Settle Phase 0 -> delivers N588(1, 0, clearSec) + N587(0, ...) once, with gold card for 490021380 and normal for 10308807:
+            // 1. Settle Phase 0 -> delivers one N588 and split N587 lists for the party card and individual item:
             source.ClearPhase0OnClock=true;
             source.Tick=130_000; // 120s after StartedAtTick=10_000
             var p0Cleared=await recruiting.AdvanceRuntimeClockAsync(activated.Runtime!.RaidId);
-            var rewardCatalog=new DummyRewardCatalog(7,p0Cleared.Runtime!.Reservation.Program.Source);
+            var rewardCatalog=new DummyRewardCatalog(type,p0Cleared.Runtime!.Reservation.Program.Source);
+            if(ending is Ending.Skip or Ending.Timeout)
+            {
+                var phases=rewardCatalog.Source.Phases;
+                rewardCatalog.Source=rewardCatalog.Source with {Phases=phases.SetItem(1,phases[1] with {MinimumClears=99})};
+            }
             var p0Req=new LocalRaidRewardCompletionRequest(p0Cleared.Runtime,0);
             var p0Completion=LocalRaidRewardRules.Complete(p0Req,rewardCatalog);
             using var p0Prep=new DummyPreparedCompletion(p0Completion);
             await recruiting.ConfirmRuntimeRewardAsync(p0Cleared.Runtime.RaidId,LocalRaidSharedCommittedReward.Commit(p0Req,rewardCatalog,p0Prep));
 
             delivery.Publish();
-            await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==588)&&leaderFrames.Any(p=>p.Opcode==587);},"Phase0 N588+N587 missing");
-            WirePacket result0,rewards0;
+            await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==588)&&leaderFrames.Count(p=>p.Opcode==587)==2;},"Phase0 N588+N587 missing");
+            WirePacket result0;
+            WirePacket[] rewards0;
             lock(leaderFrames)
             {
                 result0=leaderFrames.Single(p=>p.Opcode==588);
-                rewards0=leaderFrames.Single(p=>p.Opcode==587);
+                rewards0=leaderFrames.Where(p=>p.Opcode==587).ToArray();
                 leaderFrames.Clear();
             }
             Check.Equal((byte)0,result0.Body[0]);
             Check.Equal((byte)0,result0.Body[1]);
             Check.Equal(120u,BinaryPrimitives.ReadUInt32LittleEndian(result0.Body.AsSpan(2,4)));
 
-            var rReader=new PacketReader(rewards0.Body);
-            Check.Equal((byte)0,rReader.U8()); // phaseIndex
-            Check.Equal((byte)2,rReader.U8()); // playerCount == 2 (LEADER slot 0 + PEER slot 1)
-            Check.Equal((ushort)101,rReader.U16());
-            Check.Equal((byte)0,rReader.U8()); // slot 0
-            Check.Bytes(LocalEntryPackets.EncodeCharacterName("LEADER"),rReader.Block(255).ToArray());
-            Check.Equal((byte)0,rReader.U8());
-            Check.Equal((byte)2,rReader.U8()); // 2 cards: 490021380 (gold=1) + 10308807 (gold=0)
-            _ = rReader.U8();
-            Check.Equal(490021380u,rReader.U32());
-            Check.Equal((ushort)1,rReader.U16());
-            Check.Equal((byte)1,rReader.U8()); // IsGoldRaw == 1!
-            _ = rReader.U32(); _ = rReader.U32();
-            _ = rReader.U8();
-            Check.Equal(490021193u,rReader.U32());
-            Check.Equal((ushort)50,rReader.U16());
-            Check.Equal((byte)0,rReader.U8()); // IsGoldRaw == 0!
+            Check.Equal(2,rewards0.Length);
+            ReadReward(rewards0[0],0,490021380,1,1);
+            ReadReward(rewards0[1],3,490021193,50,0);
+            void ReadReward(WirePacket packet,byte channel,uint template,ushort count,byte gold)
+            {
+                var reader=new PacketReader(packet.Body);
+                Check.Equal(channel,reader.U8());
+                Check.Equal((byte)2,reader.U8());
+                foreach(var (uid,slot,name) in new[]{(101,0,"LEADER"),(102,1,"PEER")})
+                {
+                    Check.Equal((ushort)uid,reader.U16());
+                    Check.Equal((byte)slot,reader.U8());
+                    Check.Bytes(LocalEntryPackets.EncodeCharacterName(name),reader.Block(255).ToArray());
+                    Check.Equal((byte)0,reader.U8());
+                    Check.Equal((byte)1,reader.U8());
+                    Check.Equal((byte)0,reader.U8());
+                    Check.Equal(template,reader.U32());
+                    Check.Equal(count,reader.U16());
+                    Check.Equal(gold,reader.U8());
+                    Check.Equal(0u,reader.U32());
+                    Check.Equal(0u,reader.U32());
+                    if(movie)reader.Raw(LocalRaidStagePackets.RewardCardTailBytes110);
+                }
+                reader.End();
+            }
 
             // Repeated Publish() does not duplicate Phase 0 popup:
             delivery.Publish();
@@ -781,18 +885,102 @@ internal static class RaidPhase2HostProjectionTests
             }
             lock(leaderFrames)leaderFrames.Clear();
 
-            // 3. Clear final Phase 2 -> delivers N588(1, 1, ...) + N587(1, ...) BEFORE N578 Removed!
+            // 3. Final result and party card must both precede N578 Removed.
             source.ClearFinalPhaseOnClock=true;
             source.Tick=685_000; // 185s into Phase 2
             var p1Cleared=await recruiting.AdvanceRuntimeClockAsync(activated.Runtime.RaidId);
             Check.Equal(LocalRaidSharedRuntimePhase.Ended,p1Cleared.Runtime!.Phase);
             var p1Req=new LocalRaidRewardCompletionRequest(p1Cleared.Runtime,1);
+            if(movie)
+            {
+                var module=new LocalRaidSharedModule(recruiting,delivery,
+                    new LocalRaidSharedAdmissionCoordinator(recruiting,entryStore,leaderAssets,new NullAdmissionStore(),8),
+                    new LocalRaidSharedRevivalCoordinator(recruiting,entryStore,leaderAssets,8));
+                var route=delivery.Routes(module.Routes([new(new(TransportKind.Game,PacketDirection.ClientToServer,1,651),new NoopHandler())]))
+                    .Single(r=>r.Key.Opcode==651).Value;
+                async Task Send(RouteContext context,byte action,ushort sequence,bool ok=true)
+                {
+                    var result=await route.HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,651,sequence,false,[action],[]),context,default);
+                    Check.Equal(ok?"SirocoMovieAccepted":"SirocoMovieRejected",result.Outcome);
+                    var frames=context==leaderCtx?leaderFrames:peerFrames;
+                    lock(frames)
+                    {
+                        var ack=frames.Single(p=>p.Opcode==651&&p.Class==1&&p.Sequence==sequence);
+                        Check.Bytes(ok?new byte[]{1}:new byte[]{0,1,0},ack.Body);
+                    }
+                }
+                static int StateCount(List<WirePacket> packets,byte state)
+                {
+                    lock(packets)return packets.Count(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{state,0}));
+                }
+                await Send(leaderCtx,0,101,false);
+                using var prep=new DummyPreparedCompletion(LocalRaidRewardRules.Complete(p1Req,rewardCatalog));
+                await recruiting.ConfirmRuntimeRewardAsync(p1Cleared.Runtime.RaidId,LocalRaidSharedCommittedReward.Commit(p1Req,rewardCatalog,prep));
+                delivery.Publish();
+                await WaitFor(()=>StateCount(leaderFrames,3)==1&&StateCount(peerFrames,3)==1,"both movies should have started");
+                if(ending==Ending.Skip)
+                {
+                    await Send(leaderCtx,2,102,false);
+                    await Send(leaderCtx,0,103);
+                    await Send(leaderCtx,0,104); // cancel is local, ESC must work again
+                    lock(leaderFrames)
+                    {
+                        var prompts=leaderFrames.Where(p=>p.Opcode==586).ToArray();
+                        Check.Equal(2,prompts.Length);
+                        Check.True(prompts.All(p=>p.Class==0&&p.Body.Length==0));
+                        Check.True(prompts.Select(p=>p.Sequence).SequenceEqual(new ushort[]{103,104}));
+                    }
+                    Check.Equal(0,StateCount(leaderFrames,4));
+                    await Send(leaderCtx,1,105);
+                    await WaitFor(()=>StateCount(leaderFrames,4)==1,"confirmed skip did not close movie");
+                    await Send(leaderCtx,1,106);
+                    await Send(leaderCtx,0,107,false);
+                    lock(peerFrames)Check.True(!peerFrames.Any(p=>p.Opcode is 586 or 651));
+                    Check.Equal(0,StateCount(peerFrames,4));
+                    await Send(peerCtx,1,108); // natural end does not require an earlier request
+                    await WaitFor(()=>StateCount(peerFrames,4)==1,"natural end did not close movie");
+                }
+                else
+                {
+                    await WaitFor(()=>StateCount(leaderFrames,4)==1&&StateCount(peerFrames,4)==1,
+                        "movie blocked card panel or failed to expire",1000);
+                    await Send(leaderCtx,0,105,false);
+                    await Send(peerCtx,1,106);
+                }
+                foreach(var packets in new[]{leaderFrames,peerFrames})
+                {
+                    await WaitFor(()=>{lock(packets)return packets.Any(p=>p.Opcode==578&&BinaryPrimitives.ReadUInt32LittleEndian(p.Body.AsSpan(4,4))==1);},
+                        "raid display did not retire",(long)LocalRaidRecruitDelivery.GuideTerminalRemoveDelay.TotalMilliseconds);
+                    lock(packets)
+                    {
+                        Check.Equal(1,packets.Count(p=>p.Opcode==588));
+                        Check.Equal(ending==Ending.Cards?1:0,packets.Count(p=>p.Opcode==587));
+                        if(ending==Ending.Cards)
+                            Check.True(packets.FindIndex(p=>p.Opcode==574&&p.Body[0]==4)<packets.FindIndex(p=>p.Opcode==587));
+                        Check.Equal(1,StateCount(packets,4));
+                        Check.True(packets.FindIndex(p=>p.Opcode==574&&p.Body[0]==4)<packets.FindIndex(p=>p.Opcode==578&&BinaryPrimitives.ReadUInt32LittleEndian(p.Body.AsSpan(4,4))==1));
+                    }
+                }
+                return;
+            }
+            // Exercise the 110 material substitution with the server's legacy 10x/gold-card options.
+            var currentCatalog=new DummyRewardCatalog(7,p1Cleared.Runtime.Reservation.Program.Source);
+            var current=currentCatalog.Get(7);
+            currentCatalog.Source=current with
+            {
+                Reset=current.Reset with {MaterialMultiplier=10,GuaranteedGoldCards=true},
+                Materials=new Client110RaidMaterials(id=>new LocalItemTemplate(id,LocalItemKind.Stackable,
+                    121,176,ushort.MaxValue,10000,0,1,ushort.MaxValue,new('E',64))),
+                Phases=[current.Phases[0],current.Phases[1] with {Pools=current.Phases[0].Pools}]
+            };
+            AssertFusionResults(p1Req,currentCatalog);
+
             using var p1Prep=new DummyPreparedCompletion(LocalRaidRewardRules.Complete(p1Req,rewardCatalog));
             await recruiting.ConfirmRuntimeRewardAsync(p1Cleared.Runtime.RaidId,LocalRaidSharedCommittedReward.Commit(p1Req,rewardCatalog,p1Prep));
 
             delivery.Publish();
             await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==587)&&leaderFrames.Any(p=>p.Opcode==578&&BinaryPrimitives.ReadUInt32LittleEndian(p.Body.AsSpan(4,4))==1);},
-                "Phase 2 final N587 and N578 Removed missing");
+                "Phase 2 final N587 and N578 Removed missing",(long)LocalRaidRecruitDelivery.GuideTerminalRemoveDelay.TotalMilliseconds);
             lock(leaderFrames)
             {
                 int idx588=leaderFrames.FindIndex(p=>p.Opcode==588);
@@ -826,13 +1014,14 @@ internal static class RaidPhase2HostProjectionTests
         }
     }
 
-    private static async Task CoalescedSettlementAfterBreak(byte raidType)
+    private static async Task CoalescedSettlementAfterBreak(byte raidType,bool manual=false,bool hard=false,bool noCards=false)
     {
         var lobby=MakeLobby(raidType);
         byte channel=raidType==7?(byte)76:(byte)67;
         var kind=raidType==7?LocalChannelKind.Ozma:LocalChannelKind.Siroco;
         var lobbyCatalog=new SingleLobbyCatalog(lobby);
-        var source=new Phase2DeliverySource(raidType);
+        var mode=hard?LocalRaidMode.Hard:LocalRaidMode.Normal;
+        var source=new Phase2DeliverySource(raidType,mode);
         var players=new LocalPlayerConnections(8);
         await using var recruiting=new LocalRaidRecruiting(lobbyCatalog,players,8,8,source);
         await using var delivery=new LocalRaidRecruitDelivery(players,recruiting,new NullLifecycle());
@@ -855,8 +1044,8 @@ internal static class RaidPhase2HostProjectionTests
         players.Admit(players.BindAuthenticated(leaderSession,TransportKind.Game,acc.Account,channel,
             (raw,_,_)=>{lock(leaderFrames)leaderFrames.Add(PacketCodec.Decode(raw,TransportKind.Game,PacketDirection.ServerToClient));return ValueTask.CompletedTask;},()=>{}));
         players.TryGetIdentity(leaderSession,out var leaderId);
-        var ctx=new RouteContext(leaderSession,(_,_)=>ValueTask.CompletedTask,(_,_)=>ValueTask.CompletedTask)
-            {ChannelId=channel,Players=players,NativeChannelInformation=true,NativePartyNotices=true,NativeTownProfile140=true};
+        var ctx=new RouteContext(leaderSession,(raw,_)=>{lock(leaderFrames)leaderFrames.Add(PacketCodec.Decode(raw,TransportKind.Game,PacketDirection.ServerToClient));return ValueTask.CompletedTask;},(_,_)=>ValueTask.CompletedTask)
+            {Client110Bridge=manual,ChannelId=channel,Players=players,NativeChannelInformation=true,NativePartyNotices=true,NativeTownProfile140=true};
         await delivery.Routes([new KeyValuePair<RouteKey,IFrameHandler>(new(TransportKind.Game,PacketDirection.ClientToServer,1,1),new NoopHandler())])
             .Single().Value.HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,1,0,false,[],[]),ctx,default);
 
@@ -868,7 +1057,7 @@ internal static class RaidPhase2HostProjectionTests
 
         try
         {
-            Check.Equal(LocalRaidRecruitStatus.Created,(await recruiting.CreateAsync(leaderId,new(raidType,[79,90],0,0,0,raidType))).Status);
+            Check.Equal(LocalRaidRecruitStatus.Created,(await recruiting.CreateAsync(leaderId,new(raidType,[79,90],0,hard?(byte)1:(byte)0,0,raidType))).Status);
             Check.Equal(LocalRaidRecruitStatus.GroupChanged,(await recruiting.ManageAsync(leaderId,new(0,101,1,true))).Status);
             var waitingCh=new LocalChannelState(kind,true,lobby.WaitingPoint){SelectionGeneration=1};
             await leaderSession.SubmitAsync(new SeedStateCommand(acc,waitingCh));
@@ -889,11 +1078,122 @@ internal static class RaidPhase2HostProjectionTests
             source.ClearPhase0OnClock=true;
             source.Tick=130_000;
             var p0Cleared=await recruiting.AdvanceRuntimeClockAsync(activated.Runtime!.RaidId);
-            var rewardCatalog=new DummyRewardCatalog(raidType,p0Cleared.Runtime!.Reservation.Program.Source);
+            var rewardCatalog=new DummyRewardCatalog(raidType,p0Cleared.Runtime!.Reservation.Program.Source,mode);
+            if(noCards)
+            {
+                var phases=rewardCatalog.Source.Phases;
+                rewardCatalog.Source=rewardCatalog.Source with {Phases=phases.SetItem(0,phases[0] with {MinimumClears=99})};
+            }
             var p0Req=new LocalRaidRewardCompletionRequest(p0Cleared.Runtime,0);
             var p0Completion=LocalRaidRewardRules.Complete(p0Req,rewardCatalog);
             using var p0Prep=new DummyPreparedCompletion(p0Completion);
             await recruiting.ConfirmRuntimeRewardAsync(p0Cleared.Runtime.RaidId,LocalRaidSharedCommittedReward.Commit(p0Req,rewardCatalog,p0Prep));
+            if(manual)
+            {
+                var recovery=LocalRaidSharedTownRecovery.Create(leaderSession.Snapshot.Get<LocalRaidSharedPlayerProjection>()!,
+                    Guid.NewGuid(),acc.Selected!.Revision,lobby.WaitingPoint);
+                await leaderSession.SubmitAsync(new SeedStateCommand(recovery,new LocalDungeonState(acc.OwnerGuid,acc.Epoch,101,LocalDungeonPhase.Idle,0,[],null,0)));
+                delivery.Publish();
+                await Task.Delay(80);
+                lock(leaderFrames)Check.True(!leaderFrames.Any(p=>p.Opcode is 587 or 588),"premature settlement before camp restoration");
+                await leaderSession.SubmitAsync(new SeedStateCommand(recovery.Confirm()));
+                delivery.Publish();
+                await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{5,0}));},"NPC is still blocked after town restoration");
+                lock(leaderFrames)
+                {
+                    int result=leaderFrames.FindIndex(p=>p.Opcode==588);
+                    int banner=leaderFrames.FindIndex(result+1,p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{3,0}));
+                    int panel=leaderFrames.FindIndex(result+1,p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{4,0}));
+                    int ready=leaderFrames.FindIndex(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{5,0}));
+                    Check.True(result>=0&&banner>result&&ready>banner);
+                    if(noCards)Check.True(panel<0&&!leaderFrames.Any(p=>p.Opcode==587));
+                    else Check.True(panel>banner&&leaderFrames.FindIndex(p=>p.Opcode==587)>panel&&ready>leaderFrames.FindLastIndex(p=>p.Opcode==587));
+                }
+                source.AdvanceToPhase2OnClock=true;
+                var module=new LocalRaidSharedModule(recruiting,delivery,
+                    new LocalRaidSharedAdmissionCoordinator(recruiting,entryStore,memberAssets,new NullAdmissionStore(),8),
+                    new LocalRaidSharedRevivalCoordinator(recruiting,entryStore,memberAssets,8));
+                var routes=LocalRaidModule.Routes([new(new(TransportKind.Game,PacketDirection.ClientToServer,1,39),new NoopHandler()),
+                    new(new(TransportKind.Game,PacketDirection.ClientToServer,1,72),new NoopHandler())],delivery);
+                var handlers=module.Routes(routes).ToDictionary(r=>r.Key.Opcode,r=>r.Value);
+                async Task Leave()
+                {
+                    var left=await handlers[13].HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,13,19,false,new byte[4],[]),ctx,default);
+                    Check.Equal("SharedRaidPartyLeft",left.Outcome);
+                    Check.True(recruiting.ConfirmedCombatParty(leaderId) is null);
+                }
+                if(hard&&noCards)await Leave();
+                var start=handlers[658];
+                await start.HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,658,20,false,[],[]),ctx,default);
+                lock(leaderFrames)Check.Bytes(new byte[]{1},leaderFrames.Single(p=>p.Class==1&&p.Opcode==658).Body);
+                Check.Equal((byte)1,recruiting.Snapshot.Runtimes[activated.Runtime.RaidId].Stage.Scope.StageIndex);
+                delivery.Publish();
+                await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{2,1}));},"phase two missing");
+                lock(leaderFrames)
+                {
+                    Check.Equal(noCards?0:2,leaderFrames.Count(p=>p.Opcode==587));
+                    Check.Equal(1,leaderFrames.Count(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{5,0})));
+                }
+                if(raidType==7)
+                {
+                    var current=recruiting.Snapshot.Runtimes[activated.Runtime.RaidId];
+                    async Task<LocalRaidSharedRuntimeOutcome> Send(LocalRaidSharedRuntimeInput input)
+                        =>((LocalRaidSharedForwardOutcome)(await leaderSession.SubmitAsync(new LocalRaidSharedForwardCommand(input))).Outcome!).Shared;
+                    var selected=await Send(new LocalRaidSharedSelectInput(current.RaidId,current.Generation,100000610,21));
+                    Check.True(selected.Result==LocalRaidSharedRuntimeStatus.Selected,selected.Reason??"throne not selected");
+                    var run=selected.Run!;
+                    var fence=new LocalRaidSharedRunFence(current.RaidId,current.Generation,current.Stage.Scope.PhaseGeneration,
+                        run.PartyId,run.RunId,run.RoomGeneration,current.Stage.Scope.SourceIdentity,run.Prepared.Layout.ResourceHash);
+                    Check.Equal(LocalRaidSharedRuntimeStatus.Entered,(await Send(new LocalRaidSharedEnterInput(fence,22))).Result);
+                    delivery.Publish();
+                    await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==29);},"throne room missing");
+                    Check.Equal(LocalRaidSharedRuntimeStatus.Loaded,(await Send(new LocalRaidSharedLoadedInput(fence,23))).Result);
+                    delivery.Publish();
+                    byte option=noCards?(byte)1:(byte)2;
+                    async Task Exit(byte action,ushort seq,string expected)
+                    {
+                        var result=await handlers[72].HandleAsync(new(TransportKind.Game,PacketDirection.ClientToServer,1,72,seq,false,[action,option,0],[]),ctx,default);
+                        Check.True(result.Outcome==expected,result.Outcome+" "+result.Detail);
+                    }
+                    await Exit(2,24,"SharedRaidExitPreview");
+                    Check.True(recruiting.Snapshot.Runtimes[current.RaidId].Runs[run.PartyId].Occupies);
+                    lock(leaderFrames)leaderFrames.Clear();
+                    await Exit(1,25,"SharedRaidReturned");
+                    await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==24);},"throne retreat did not restore camp");
+                    var left=recruiting.Snapshot.Runtimes[current.RaidId].Runs[run.PartyId];
+                    Check.True(!left.Occupies&&!left.AreaTransition);
+                    lock(leaderFrames)leaderFrames.Clear();
+                    await Exit(1,26,"SharedRaidReturnReplay");
+                    lock(leaderFrames)Check.True(leaderFrames.Any(p=>p.Opcode==24));
+                }
+                if(hard)
+                {
+                    if(!noCards)await Leave();
+                    var before=recruiting.Snapshot;
+                    var current=before.Runtimes[activated.Runtime.RaidId];
+                    async Task<LocalRaidSharedRuntimeOutcome> Forward(LocalRaidSharedRuntimeInput input)
+                        =>((LocalRaidSharedForwardOutcome)(await leaderSession.SubmitAsync(new LocalRaidSharedForwardCommand(input))).Outcome!).Shared;
+                    Check.Equal(LocalRaidSharedRuntimeStatus.Rejected,(await Forward(new LocalRaidSharedSelectInput(current.RaidId,current.Generation,1,21))).Result);
+                    Check.True(recruiting.ConfirmedCombatParty(leaderId) is null);
+                    Check.True(ReferenceEquals(before.ChannelPartyIndices,recruiting.Snapshot.ChannelPartyIndices));
+                    var select=new LocalRaidSharedSelectInput(current.RaidId,current.Generation,100000411,22);
+                    var selected=await Forward(select);
+                    Check.True(selected.Result==LocalRaidSharedRuntimeStatus.Selected,selected.Reason??"leader did not recover the party");
+                    var restored=recruiting.ConfirmedCombatParty(leaderId)!;
+                    Check.Equal(leaderId,restored.Leader);
+                    Check.Equal((byte)1,restored.GroupNumber);
+                    Check.Equal(1,restored.Members.Length);
+                    Check.Equal(restored.PartyId,selected.Run!.PartyId);
+                    Check.Equal(LocalRaidSharedRuntimeStatus.SelectionReplay,(await Forward(select)).Result);
+                    Check.True(ReferenceEquals(current.Reservation,selected.Runtime!.Reservation));
+                    var run=selected.Run;
+                    var fence=new LocalRaidSharedRunFence(current.RaidId,current.Generation,current.Stage.Scope.PhaseGeneration,
+                        run.PartyId,run.RunId,run.RoomGeneration,current.Stage.Scope.SourceIdentity,run.Prepared.Layout.ResourceHash);
+                    var entered=await Forward(new LocalRaidSharedEnterInput(fence,23));
+                    Check.True(entered.Result==LocalRaidSharedRuntimeStatus.Entered,entered.Reason??"missing entry after regroup");
+                }
+                return;
+            }
             // Everyone is back in town. An ordinary clock poll must preserve the entire rest window.
             long due=p0Cleared.Runtime.Mechanics.SharedSource!.NextPhaseAtTick!.Value;
             source.Tick=due-1;
@@ -906,15 +1206,29 @@ internal static class RaidPhase2HostProjectionTests
             Check.Equal((byte)1,p2.Runtime!.Stage.Scope.StageIndex);
 
             delivery.Publish();
-            await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Any(p=>p.Opcode==587)&&leaderFrames.Any(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{2,1}));},"coalesced phase0 settlement + phase2 N574 missing");
+            await WaitFor(()=>{lock(leaderFrames)return leaderFrames.Count(p=>p.Opcode==587)==2&&leaderFrames.Any(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{2,1}));},"coalesced phase0 settlement + phase2 N574 missing");
             lock(leaderFrames)
             {
                 int idx588=leaderFrames.FindIndex(p=>p.Opcode==588);
                 int idx587=leaderFrames.FindIndex(p=>p.Opcode==587);
                 int idx574Phase2=leaderFrames.FindIndex(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{2,1}));
                 Check.Equal(1,leaderFrames.Count(p=>p.Opcode==588));
-                Check.Equal(1,leaderFrames.Count(p=>p.Opcode==587));
-                Check.True(idx588>=0&&idx587>idx588&&idx574Phase2>idx587,$"Expected N588<N587<N574(2,1), got {idx588},{idx587},{idx574Phase2}");
+                var lists=leaderFrames.Where(p=>p.Opcode==587).ToArray();
+                Check.Equal(2,lists.Length);
+                Check.Equal((byte)0,lists[0].Body[0]);
+                Check.Equal((byte)3,lists[1].Body[0]);
+                int lastCard=leaderFrames.FindLastIndex(p=>p.Opcode==587);
+                Check.True(idx588>=0&&idx587>idx588&&lastCard>idx587,"Both reward lists must follow the result");
+                if(raidType==7)
+                {
+                    // Ozma restores the town first. A phase reset after N587 would clear the reward panel.
+                    int banner=leaderFrames.FindIndex(idx588+1,p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{3,0}));
+                    int panel=leaderFrames.FindIndex(idx588+1,p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{4,0}));
+                    Check.True(idx574Phase2>=0&&idx574Phase2<idx588&&idx588<banner&&banner<panel&&panel<idx587,
+                        "Ozma requires the phase reset before the town banner, panel and both lists");
+                    Check.Equal(idx574Phase2,leaderFrames.FindLastIndex(p=>p.Opcode==574&&p.Body.SequenceEqual(new byte[]{2,1})));
+                }
+                else Check.True(idx574Phase2>lastCard,"Siroco must finish both reward lists before phase two");
             }
         }
         finally
@@ -1077,9 +1391,116 @@ internal static class RaidPhase2HostProjectionTests
         public void Dispose(){}
     }
 
+    private static void AssertFusionResults(LocalRaidRewardCompletionRequest request,DummyRewardCatalog catalog)
+    {
+        // Exercise both card colours in the same real two-member settlement. The synthetic
+        // booster returns bound currency only, so it cannot absorb a bonus by accident.
+        var phase=request.Runtime.CompletedPhases[1];
+        bool mixed=false,partJackpot=false;
+        for (int i=0; i<256 && !(mixed && partJackpot); i++)
+        {
+            var runtime=request.Runtime with { CompletedPhases=request.Runtime.CompletedPhases.SetItem(1,
+                phase with { EntropyHex=i.ToString("X64") }) };
+            var req=request with {Runtime=runtime};
+            var result=LocalRaidRewardRules.Complete(req,catalog);
+            var golds=result.Members.Count(m=>m.Reward.GrantChannels.Contains(Client110RaidMaterials.GoldChannel));
+            bool extraParts=result.Members.Any(m=>m.Reward.Grants.Count(x=>x.Template.TemplateId==10344903)==2);
+            if ((mixed||golds!=1) && (partJackpot||!extraParts)) continue;
+            mixed|=golds==1;
+            partJackpot|=extraParts;
+            var saved=result with {Members=result.Members.Select(m=>m with
+                {Reward=m.Reward with {GrantChannels=default}}).ToImmutableArray()};
+            var replay=LocalRaidRewardRules.VerifiedCompletion(req,catalog,saved);
+            Check.Equal(result.Manifest,replay.Manifest);
+            var raid=runtime.Reservation.Raid;
+            var frames=LocalRaidSharedFrames.SettlementFrames(runtime,raid,1,result,true);
+            var repeated=LocalRaidSharedFrames.SettlementFrames(runtime,raid,1,replay,true);
+            Check.Equal(3,frames.Length);
+            Check.Equal(3,repeated.Length);
+            for(int k=0;k<3;k++)Check.Bytes(frames[k].Body,repeated[k].Body);
+            Check.Equal(LocalRaidStagePackets.RewardListOpcode,frames[1].Opcode);
+            var reader=new PacketReader(frames[1].Body);
+            Check.Equal((byte)0,reader.U8());
+            Check.Equal((byte)2,reader.U8());
+            foreach(var m in result.Members)
+            {
+                var r=m.Reward;
+                Check.True(m.Eligible && r.GrantChannels.Length==r.Grants.Length);
+                Check.True(r.GrantChannels.Count(c=>c==Client110RaidMaterials.GoldChannel)<=1);
+                Check.True(r.GrantChannels.Last()=="squad_item" && r.Grants.Last().Template.TemplateId==490021193 && r.Grants.Last().Count==50);
+                Check.Equal(2u,r.Grants.Single(x=>x.Template.TemplateId==10344903 && x.Count==2).Count);
+                Check.Equal(m.Member.Uid,reader.U16());
+                reader.U8();reader.Block(255);reader.U8();
+                Check.Equal((byte)(r.Grants.Length-1),reader.U8());
+                for(int k=0;k<r.Grants.Length-1;k++)
+                {
+                    Check.Equal((byte)0,reader.U8());
+                    Check.Equal(r.Grants[k].Template.TemplateId,reader.U32());
+                    Check.Equal((ushort)r.Grants[k].Count,reader.U16());
+                    Check.Equal(r.GrantChannels[k]==Client110RaidMaterials.GoldChannel?(byte)1:(byte)0,reader.U8());
+                    reader.Raw(8+LocalRaidStagePackets.RewardCardTailBytes110);
+                }
+            }
+            reader.End();
+            if(extraParts)
+            {
+                // Project the same committed draw for Siroco. The two grants stay
+                // in storage even when the 110CN card combines their quantities.
+                var siroco=result with {RaidType=6,Mode=LocalRaidMode.Hard,Members=result.Members.Reverse().ToImmutableArray()};
+                var board=raid with {RaidType=6,Mode=LocalRaidMode.Hard};
+                var projected=LocalRaidSharedFrames.SettlementFrames(runtime,board,1,siroco,true);
+                Check.Equal(3,projected.Length);
+                var sr=new PacketReader(projected[1].Body);
+                var personal=new PacketReader(projected[2].Body);
+                Check.Equal(LocalRaidStagePackets.PartyCardRewardKind,sr.U8());
+                Check.Equal(LocalRaidStagePackets.IndividualRewardKind,personal.U8());
+                Check.Equal((byte)2,personal.U8());
+                Check.Equal((byte)2,sr.U8());
+                foreach(var row in result.Members)
+                {
+                    var member=row.Member;
+                    Check.Equal(member.Uid,sr.U16());
+                    sr.U8();sr.Block(255);sr.U8();
+                    var grants=row.Reward.Grants;
+                    Check.Equal(member.Uid,personal.U16());
+                    personal.U8();personal.Block(255);personal.U8();
+                    Check.Equal((byte)1,personal.U8());
+                    Check.Equal((byte)0,personal.U8());
+                    Check.Equal(grants[^1].Template.TemplateId,personal.U32());
+                    Check.Equal((ushort)grants[^1].Count,personal.U16());
+                    personal.Raw(9+LocalRaidStagePackets.RewardCardTailBytes110);
+                    var groups=Enumerable.Range(0,grants.Length-1).GroupBy(j=>grants[j].Template.TemplateId).ToArray();
+                    Check.Equal((byte)groups.Length,sr.U8());
+                    foreach(var group in groups)
+                    {
+                        Check.Equal((byte)0,sr.U8());
+                        Check.Equal(group.Key,sr.U32());
+                        Check.Equal((ushort)group.Sum(j=>(long)grants[j].Count),sr.U16());
+                        Check.Equal(group.Any(j=>row.Reward.GrantChannels[j]==Client110RaidMaterials.GoldChannel)?(byte)1:(byte)0,sr.U8());
+                        sr.Raw(8+LocalRaidStagePackets.RewardCardTailBytes110);
+                    }
+                    var claim=new LocalRaidRewardEntitlement(siroco.RaidId,member.Account,member.Uid,[siroco],[]);
+                    var items=LocalRaidRewardClaimExecutor.FinalSirocoItems(claim,1);
+                    var receipt=LocalRaidRewardsModule.SirocoReceipt(items);
+                    Check.True(receipt is not null&&receipt.Contains($"星辰百变部件×{grants.Where(g=>g.Template.TemplateId==10344903).Sum(g=>(long)g.Count)}"));
+                    Check.True(LocalRaidRewardClaimExecutor.FinalSirocoItems(claim with {Account="different"},1).IsEmpty);
+                    Check.True(LocalRaidRewardClaimExecutor.FinalSirocoItems(claim,0).IsEmpty);
+                    Check.True(LocalRaidRewardClaimExecutor.FinalSirocoItems(claim with {Completions=[siroco with {Mode=LocalRaidMode.Guide}]},1).IsEmpty);
+                }
+                sr.End();personal.End();
+                Check.True(projected[2].Opcode==LocalRaidStagePackets.RewardListOpcode);
+                Check.True(projected[1].Opcode==LocalRaidStagePackets.RewardListOpcode);
+                Check.True(result.Members.Any(m=>m.Reward.Grants.Count(x=>x.Template.TemplateId==10344903)==2));
+            }
+            var blocked=result with { Members=result.Members.Select(m=>m with {DailyRewardAlreadyEarned=true}).ToImmutableArray() };
+            Check.Equal(1,LocalRaidSharedFrames.SettlementFrames(runtime,raid,1,blocked,true).Length);
+        }
+        Check.True(mixed && partJackpot);
+    }
+
     private sealed class DummyRewardCatalog(byte raidType,StageResourceIdentity sourceId,LocalRaidMode mode=LocalRaidMode.Normal):ILocalRaidSourceRewardCatalog
     {
-        private readonly LocalRaidRewardSource _source=new(raidType,sourceId,"reward-id",
+        public LocalRaidRewardSource Source {get;set;}=new(raidType,sourceId,"reward-id",
             new("reset-id","ev",2,2,6,DayOfWeek.Saturday,true,false),
             [
                 new(0,0,LocalRaidRewardCountScope.CurrentPhase,[],[],
@@ -1090,8 +1511,8 @@ internal static class RaidPhase2HostProjectionTests
                 new(1,0,LocalRaidRewardCountScope.Cumulative,[],[],
                     [new("pool-final",LocalRaidRewardAudience.EveryEligibleMember,[new(0,"party_card",-1,100,9001,[],"src3")])],"ev1")
             ],null){Mode=mode};
-        public LocalRaidRewardSource Get(byte t)=>_source;
-        public LocalRaidRewardSource Get(byte t,LocalRaidMode m)=>_source;
+        public LocalRaidRewardSource Get(byte t)=>Source;
+        public LocalRaidRewardSource Get(byte t,LocalRaidMode m)=>Source;
         public LocalGiftBoxDefinition GetBooster(uint template)
         {
             var itemTemplate=template==9001
@@ -1107,12 +1528,14 @@ internal static class RaidPhase2HostProjectionTests
         }
     }
 
-    private sealed class Phase2DeliverySource(byte raidType,LocalRaidMode mode=LocalRaidMode.Normal):TimeProvider,ILocalRaidSharedRuntimeServices
+    private sealed class Phase2DeliverySource(byte raidType,LocalRaidMode mode=LocalRaidMode.Normal,bool shortMovie=false):TimeProvider,ILocalRaidSharedRuntimeServices
     {
         public long Tick=10_000;
         public bool ClearPhase0OnClock,AdvanceToPhase2OnClock,ClearFinalPhaseOnClock;
         private readonly StageProgram _program=mode==LocalRaidMode.Guide
             ?MakeProgram(raidType) with {Mode=mode,ModeEntryCosts=[new(501,1)],Common=MakeProgram(raidType).Common with {RaidMemberMax=1,RaidPartyMax=1}}
+            :mode==LocalRaidMode.Hard ? MakeProgram(raidType,mode) with {ModeEntryCosts=[new(501,1)]}
+            :shortMovie?MakeProgram(raidType) with {Common=MakeProgram(raidType).Common with {MovieEndTimeRaw=[16,21,1,21]}}
             :MakeProgram(raidType);
         private readonly Dictionary<(byte,byte,uint),LocalRaidDungeonDefinition> _dungeons=[];
         public TimeProvider Time=>this;
@@ -1121,6 +1544,8 @@ internal static class RaidPhase2HostProjectionTests
         public override DateTimeOffset GetUtcNow()=>DateTimeOffset.FromUnixTimeSeconds(1_700_000_000).AddMilliseconds(Tick-10_000);
         public StageProgram GetProgram(byte type)=>_program;
         public StageProgram GetProgram(byte type,LocalRaidMode m)=>_program;
+        public LocalRaidDungeonDefinition GetDungeon(byte type,LocalRaidMode m,byte stage,uint dungeon)
+            =>GetDungeon(type,stage,dungeon) with {Mode=m};
         public LocalRaidDungeonDefinition GetDungeon(byte type,byte stage,uint dungeon)
         {
             if(_dungeons.TryGetValue((type,stage,dungeon),out var cached))return cached;
@@ -1136,7 +1561,7 @@ internal static class RaidPhase2HostProjectionTests
             =>new(c.Program,c.Stage,c.Mechanics,c.EvidenceId,c.TimestampFrequency,c.Utc.ToUnixTimeSeconds());
         public ImmutableArray<StageOwnerFact> Facts(LocalRaidSharedPlanningContext c)=>c.Kind switch
         {
-            LocalRaidSharedRuntimeEventKind.Clock=>[new StageClockFact()],
+            LocalRaidSharedRuntimeEventKind.Clock or LocalRaidSharedRuntimeEventKind.PhaseBreakSkipped=>[new StageClockFact()],
             LocalRaidSharedRuntimeEventKind.Enter=>[new StageOwnerDungeonOccurrence(StageDungeonEventKind.Entered,new(checked((int)c.ProposedRun!.Prepared.Dungeon)))],
             LocalRaidSharedRuntimeEventKind.SirocoTerminal=>[new StageClockFact()],
             _=>[]
@@ -1152,7 +1577,7 @@ internal static class RaidPhase2HostProjectionTests
                 m=m with {SharedSource=new(p.Scope,0,c.Tick,c.Tick+1_800_000,c.Tick+3_600_000,null,null,
                     ImmutableDictionary<Guid,ImmutableArray<OzmaDomainEffect>>.Empty){PreparationStarted=true}};
             }
-            else if(c.Kind==LocalRaidSharedRuntimeEventKind.Clock)
+            else if(c.Kind is LocalRaidSharedRuntimeEventKind.Clock or LocalRaidSharedRuntimeEventKind.PhaseBreakSkipped)
             {
                 if(ClearPhase0OnClock)
                 {

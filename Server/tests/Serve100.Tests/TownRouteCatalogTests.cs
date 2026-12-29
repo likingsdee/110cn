@@ -15,6 +15,7 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog Seria room ordinary rows keep six-field grouping and the adjacent wedding destination", SeriaRoomSixFieldRows);
         yield return ("Town catalog Seria ordinary exit follows the remembered region without borrowing menu authority", SeriaRememberedExitRegion);
         yield return ("Town catalog unknown event room exits use only a common qualified street point", SeriaUnknownEventStreetIntersection);
+        yield return ("110CN dumpling restaurant NPC round trip preserves the street and rejects unrelated destinations", DumplingRestaurant);
         foreach(var test in TownEpisodeTests.Cases())yield return test;
         yield return ("Town catalog synthetic high towns and areas preserve directed edges and legal signed exit rectangles", DirectedCatalog);
         yield return ("Town catalog area permissions preserve zero levels completed AND OR and forbidden quests", AreaQualifications);
@@ -25,19 +26,75 @@ internal static partial class TownRouteCatalogTests
         yield return ("Town catalog missing maps unknown destinations and conflicting roads remain isolated gaps", CatalogIsolation);
         yield return ("Town catalog completed phase selects last sorted quest and falls back for missing slots", CompletedPhases);
         yield return ("Town catalog event phases retain only stable roads and completed phase takes priority", EventPhases);
+        yield return ("110CN relaxed event roads require the active phase or all event variants", RelaxedEventRoads);
         yield return ("110CN Seon warp gate sentinel requires the exact qualified PVF button", Client110SeonWarpGateSentinel);
         yield return ("Town catalog menu warp composes ordinary area AND OR and levels without route-kind fallback", CatalogMenuQualifications);
         yield return ("Town catalog airship room return menu requires its source resource destination and qualifications", AirshipRoomQualifications);
         yield return ("Town transport dock phases and board variants enforce destination level quest and source permissions", TransportQualifications);
         yield return ("Town transport malformed missing and unknown menu conditions close only the affected menu", TransportInvalidResources);
         yield return ("Town catalog dungeon selectors follow readable PVF areas while area levels and quest permissions remain enforced", DungeonSelectors);
+        yield return ("Town catalog dungeon gate return points anchor inside gate and walk-region intersection for C132", DungeonGateReturnPoints);
         yield return ("Special lobby accepts native bare gate and CommonMap root without relaxing qualifications", SpecialLobbyResources);
         yield return ("Town routes and merchant scenes preserve rooted Live event maps and permissions", LiveEventResources);
+        yield return ("110CN mixed town NPC blocks keep explicit placements and deny quest-visible actors in routes and shops", MixedNpcPlacements);
+        yield return ("110CN malformed and ambiguous NPC suffixes do not authorize partial blocks or affect independent blocks", InvalidMixedNpcPlacements);
         yield return ("Town path resolver prefers literal resources falls back to regional (r) and merges scene diagnostics", RegionalMapFallbackAndMergedSceneDiagnostics);
         yield return ("Town catalog Death Valley episode 75/0 enforces active chapter quests level 95 and closing quest 6066", DeathValleyEpisodeQualifications);
         yield return ("Town catalog geometry and teleport metadata summaries preserve identical route decisions", MetadataSummaryPreservesExactRoutingBehavior);
     }
 
+    internal static LocalTownRoutes DumplingRestaurantRoutes(bool includeHostess = true, bool client110 = true)
+    {
+        var f=new CatalogFixture();
+        f.Towns[38]=f.Towns[38].Replace("`[gate]` 450 234", "`[gate]` 561 234");
+        string home=TownNpcPlacements.SeriaRoomMap;
+        string venue="map/dfo/2020/5th_viking_pubtycoon/pubtycoon.map";
+        f.Towns[38]=f.Towns[38].Replace(CatalogFixture.Path("seria_room"),home);
+        f.Maps[home]="[import script]\n`Common/Gate_Seria.map`\n"+f.Maps[CatalogFixture.Path("seria_room")];
+        f.Maps["map/common/(r)gate_seria.map"]="[NPC]\n500000035 `[left]` 750 150 0\n[/NPC]\n[virtual movable area]\n468 109 155 250\n[/virtual movable area]";
+        f.Towns[127]=$"[area]\n0 `{venue}`\n[permission]\n[need level]\n1\n[/permission]\n`[normal]`\n[/area]";
+        f.Maps[venue]="[NPC]\n500000036 `[left]` 1174 310 0\n[/NPC]";
+        var roles=new Dictionary<uint,string>{
+            [500000035]="[role]\n`[enter town]` 500000036 `[item shop]` 400001497\n[/role]",
+            [500000036]="[role]\n`[enter town]` 500000035\n[/role]"};
+        if (!includeHostess) roles.Remove(500000035);
+        return LocalTownRoutes.ParseCatalog(f.Towns,f.Maps,npcDefinitions:roles,isClient110:client110);
+    }
+
+    private static Task DumplingRestaurant()
+    {
+        var routes=DumplingRestaurantRoutes();
+        var street=new LocalTownPoint(38,0,433,311,5);
+        var actor=Character(55) with {Town=38,Area=1,X=750,Y=150,RoomReturnPoint=street};
+        var source=LocalTownRules.Point(actor);
+        var target=new LocalTownPoint(127,0,467,257,5);
+        Check.True(routes.AllowsNpcWarp(actor,source,target,500000036));
+        Check.True(!routes.AllowsNpcWarp(actor,source,target with {X=468},500000036));
+        Check.True(!routes.AllowsNpcWarp(actor,source,target,500000035));
+        var inside=actor with {Town=127,Area=0,X=467,Y=257};
+        Check.True(routes.AllowsNpcWarp(inside,target,routes.RoomEntryPoint,500000035));
+        Check.True(routes.AllowsNpcWarp(inside,target,new(38,1,750,180,5),500000035));
+        Check.True(!routes.AllowsNpcWarp(inside,target,new(38,1,32000,30000,5),500000035));
+        Check.Equal(street,routes.RoomReturnAfterTravel(inside,routes.RoomEntryPoint));
+        var gate=new LocalTownPoint(38,1,561,234,5);
+        Check.Equal(gate,routes.ResolveTransition(inside,target,gate));
+        Check.Equal(new LocalTownPoint(38,1,544,311,5), routes.ResolveTransition(inside,target,new(38,1,544,311,5)));
+        Check.True(routes.ResolveTransition(inside,target,gate with {X=32000}) is null);
+        Check.True(routes.ResolveTransition(inside,target,gate with {Direction=4}) is null);
+        Check.True(routes.ResolveTransition(inside,target,street) is null);
+        Check.True(routes.ResolveTransition(inside with {Level=0},target,gate) is null);
+        var previous=new LocalSceneTransition(inside.Id,source,target,false) { TargetNpcId=500000036 };
+        var nonGate=source with {Direction=5};
+        Check.Equal(nonGate,routes.ResolveTransition(inside,target,nonGate,previous));
+        Check.True(routes.ResolveTransition(inside,target,nonGate,previous with {CharacterId=(ushort)(inside.Id+1)}) is null);
+        Check.True(routes.ResolveTransition(inside,target,nonGate,previous with {TargetNpcId=500000035}) is null);
+        Check.True(routes.ResolveTransition(inside,target,nonGate,previous with {From=street}) is null);
+        var missing=DumplingRestaurantRoutes(includeHostess:false);
+        Check.True(!missing.AllowsNpcWarp(actor,source,target,500000036));
+        Check.True(missing.ResolveTransition(inside,target,gate) is null);
+        Check.True(DumplingRestaurantRoutes(client110:false).ResolveTransition(inside,target,gate) is null);
+        return Task.CompletedTask;
+    }
     private static Task RegionalMapFallbackAndMergedSceneDiagnostics()
     {
         var fixture = new CatalogFixture();
@@ -175,6 +232,53 @@ internal static partial class TownRouteCatalogTests
                     Check.Equal(plain.AllowsTransition(actor, p, q), annotated.AllowsTransition(actor, p, q));
             }
         }
+        return Task.CompletedTask;
+    }
+
+    private const string QuestVisible = "`[visible on dungeon if quest clear]`";
+
+    private static Task MixedNpcPlacements()
+    {
+        var fixture = new CatalogFixture();
+        string script = $"[NPC]\n11 `[left]` 704 195 0 12 `[right]` 361 190 0\n" +
+            $"13 {QuestVisible} `[right]` 541 175 0 14 {QuestVisible} `[left]` 704 194 0\n[/NPC]";
+        fixture.Add(140, 2, "mixed", script);
+        var actor = Character(110) with { Town = 140, Area = 2, X = 700, Y = 195 };
+        var routes = LocalTownRoutes.ParseCatalog(fixture.Towns, fixture.Maps, isClient110: true);
+        var scenes = TownRouteCatalog.CommerceScenes.Read(new CommerceResourceTexts(
+            new Dictionary<string, string> { ["town/a.twn"] = fixture.Towns[140], [CatalogFixture.Path("mixed")] = script },
+            new Dictionary<string, IReadOnlyDictionary<long, string>> { ["town"] = new Dictionary<long, string> { [140] = "town/a.twn" } },
+            ResourceBudgetPolicy.Client110));
+        foreach (var (id, x, y, allowed) in new (uint, ushort, ushort, bool)[]
+            { (11, 704, 195, true), (12, 361, 190, true), (13, 541, 175, false), (14, 704, 194, false) })
+        {
+            Check.Equal(allowed, routes.HasNpc(actor, new(id, 140, 2, x, y, new string('A', 64))));
+            Check.Equal(allowed, scenes.HasNpc(actor, id));
+        }
+        Check.True(!scenes.HasNpc(actor with { Area = 1 }, 11));
+        Check.True(scenes.Gaps.Single().Reason.Contains("visible on dungeon if quest clear", StringComparison.Ordinal));
+        Check.True(TownNpcPlacements.Read(script, isClient110: false).IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task InvalidMixedNpcPlacements()
+    {
+        const string prefix = "[NPC]\n11 `[left]` 170 182 0 ";
+        const string conditional = $"12 {QuestVisible} `[right]` 80 160 0";
+        const string separate = "\n[NPC]\n21 `[right]` 102 202 0\n[/NPC]";
+        foreach (string invalid in new[]
+        {
+            $"12 {QuestVisible} `[right]` 80 160", $"12 {QuestVisible} `[right]` 32768 160 0",
+            $"12 {QuestVisible} `[unknown]` 80 160 0", $"11 {QuestVisible} `[left]` 90 180 0",
+            "12 `[other condition]` `[right]` 80 160 0", conditional + " 15 `[left]` 10 10 0"
+        })
+        {
+            var only = TownNpcPlacements.Read(prefix + invalid + "\n[/NPC]" + separate, isClient110: true).Single();
+            Check.Equal(21u, only.Id);
+        }
+        Check.True(TownNpcPlacements.Read($"[NPC]\n{conditional}\n[/NPC]", true).IsEmpty);
+        Check.True(TownNpcPlacements.Read(prefix + conditional, true).IsEmpty);
+        Check.True(TownNpcPlacements.Read($"[event]\n{prefix}{conditional}\n[/NPC]\n[/event]", true).IsEmpty);
         return Task.CompletedTask;
     }
 
@@ -482,6 +586,43 @@ internal static partial class TownRouteCatalogTests
         return Task.CompletedTask;
     }
 
+    private static Task DungeonGateReturnPoints()
+    {
+        var f = new CatalogFixture();
+        // 艾尔文泪湖 (Town 38 Area 7, Gate 163)：左门 32..122 x 183..349 + 双可行走区
+        f.Add(38, 7, "elvenmere",
+            "[town movable area]\n32 183 90 166 -1 -1 1023 229 90 120 38 3\n[/town movable area]\n"
+            + "[virtual movable area]\n33 229 1080 120 32 183 400 60\n[/virtual movable area]\n",
+            Permission("[need level]\n17\n"),
+            "`[dungeon gate]` 163");
+        // 时空之门 (Town 12 Area 0, Gate 17)：窄左门 7..29 x 200..363 + 可行走区 12..1012 x 206..354
+        f.Add(12, 0, "timegate",
+            "[town movable area]\n7 200 22 163 -1 -1 615 174 95 19 11 0\n[/town movable area]\n"
+            + "[virtual movable area]\n12 206 1000 148\n[/virtual movable area]\n",
+            Permission("[need level]\n67\n"),
+            "`[dungeon gate]` 17");
+        var routes = f.Parse();
+
+        var elvenTop = routes.DungeonGateReturnPoint(Character(72) with { Town = 38, Area = 7, X = 601, Y = 229, Direction = 5 });
+        Check.True(elvenTop is not null, "Elvenmere should resolve a dungeon gate return point");
+        Check.True(elvenTop!.X is >= 32 and < 122, $"Elvenmere X={elvenTop.X} must lie inside left dungeon gate [32,122)");
+        Check.Equal((ushort)229, elvenTop.Y);
+
+        var elvenBottom = routes.DungeonGateReturnPoint(Character(72) with { Town = 38, Area = 7, X = 326, Y = 283, Direction = 5 });
+        Check.True(elvenBottom is not null);
+        Check.True(elvenBottom!.X is >= 33 and < 122, $"Elvenmere lower walk region X={elvenBottom.X} must lie inside [33,122)");
+        Check.Equal((ushort)283, elvenBottom.Y);
+
+        var timeGate = routes.DungeonGateReturnPoint(Character(72) with { Town = 12, Area = 0, X = 539, Y = 304, Direction = 5 });
+        Check.True(timeGate is not null, "TimeGate should resolve a dungeon gate return point");
+        Check.True(timeGate!.X is >= 12 and < 29, $"TimeGate X={timeGate.X} must lie inside intersection [12,29)");
+        Check.Equal((ushort)304, timeGate.Y);
+
+        // 非副本门区域（如 38/0）返回 null
+        Check.True(routes.DungeonGateReturnPoint(Character(72) with { Town = 38, Area = 0, X = 500, Y = 250 }) is null);
+        return Task.CompletedTask;
+    }
+
     private static Task RouteQualifications()
     {
         var f = new CatalogFixture();
@@ -601,6 +742,32 @@ internal static partial class TownRouteCatalogTests
         Check.True(!missingPhase.AllowsTransition(Character(100), from, Point(120, 1)), "Unreadable possible phase cannot prove a stable road");
         Check.True(missingPhase.AllowsTransition(Character(100, 901), from, Point(120, 5)));
         Gap(missingPhase, 120, 0, "event1");
+        return Task.CompletedTask;
+    }
+
+    private static Task RelaxedEventRoads()
+    {
+        var f = new CatalogFixture();
+        f.Add(120, 1, "street", Ordinary("0 0 1 1 120 2", "0 0 1 1 120 3"), phases: ["event", "story"]);
+        for (ushort area = 2; area <= 5; area++) f.Add(120, area, "target" + area, Ordinary());
+        f.Maps[CatalogFixture.Path("event")] = Ordinary("0 0 1 1 120 2", "0 0 1 1 120 4");
+        f.Maps[CatalogFixture.Path("story")] = Ordinary("0 0 1 1 120 5");
+        f.Rules(120, Phase("by event", 0, 0) + Phase("completed quest", 901, 1));
+        f.Add(121, 1, "story_only", Ordinary(), phases: ["story"]);
+        f.Rules(121, Phase("completed quest", 901, 0));
+        var routes = LocalTownRoutes.ParseCatalog(f.Towns, f.Maps, isClient110: true);
+        routes.RelaxedClient110QuestGates = true;
+
+        var from = Point(120, 1);
+        var hero = Character(110) with { Town = 120, Area = 1 };
+        Check.True(routes.AllowsTransition(hero, from, Point(120, 2)), "The common exit stays open");
+        foreach (ushort area in new ushort[] { 3, 4, 5 })
+            Check.True(!routes.AllowsTransition(hero, from, Point(120, area)), $"Unknown event cannot authorize exit {area}");
+        var done = Character(110, 901) with { Town = 120, Area = 1 };
+        Check.True(routes.AllowsTransition(done, from, Point(120, 5)));
+        Check.True(!routes.AllowsTransition(done, from, Point(120, 2)), "A confirmed phase takes precedence over shared event roads");
+        Check.True(routes.AllowsTransition(hero with { Town = 121 }, Point(121, 1), Point(120, 5)),
+            "A quest-only town retains its existing relaxed unlock");
         return Task.CompletedTask;
     }
 

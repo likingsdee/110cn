@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Serve100.Game;
 using Serve100.Protocol;
@@ -15,106 +14,12 @@ namespace Serve100.Host;
 /// </summary>
 public static class Client110QuestsCommerceModule
 {
-    private const int MaximumRepurchaseEntries = 12;
-
     internal static Func<byte, IEnumerable<uint>>? TownUnlockQuestIdsResolver;
 
-    private static readonly ConditionalWeakTable<GameSession, RepurchaseLedger> RepurchaseLedgers = new();
-
-    private sealed record RepurchaseEntry(
-        uint Price,
-        byte[] Row188,
-        ushort OriginalSlot,
-        uint TemplateId,
-        uint Count,
-        uint NpcId,
-        uint ShopId);
-
-    private sealed class RepurchaseLedger
-    {
-        private readonly object _sync = new();
-        private Guid _owner;
-        private long _epoch;
-        private ushort _characterId;
-        private readonly List<RepurchaseEntry> _entries = [];
-
-        public (uint Price, byte[] Row188)[] Snapshot(LocalAccountSnapshot account)
-        {
-            lock (_sync)
-            {
-                SyncOwnerLocked(account);
-                return CopyWireLocked();
-            }
-        }
-
-        public (uint Price, byte[] Row188)[] AddRange(LocalAccountSnapshot account, IReadOnlyList<RepurchaseEntry> added)
-        {
-            lock (_sync)
-            {
-                SyncOwnerLocked(account);
-                for (int i = 0; i < added.Count; i++)
-                {
-                    if (_entries.Count >= MaximumRepurchaseEntries)
-                        _entries.RemoveAt(0);
-                    _entries.Add(added[i]);
-                }
-                return CopyWireLocked();
-            }
-        }
-
-        public bool TryPeek(LocalAccountSnapshot account, byte index, out RepurchaseEntry? entry)
-        {
-            lock (_sync)
-            {
-                SyncOwnerLocked(account);
-                if (index < _entries.Count)
-                {
-                    entry = _entries[index];
-                    return true;
-                }
-                entry = null;
-                return false;
-            }
-        }
-
-        public bool TryRemoveAt(LocalAccountSnapshot account, byte index, out (uint Price, byte[] Row188)[] remaining)
-        {
-            lock (_sync)
-            {
-                SyncOwnerLocked(account);
-                if (index < _entries.Count)
-                {
-                    _entries.RemoveAt(index);
-                    remaining = CopyWireLocked();
-                    return true;
-                }
-                remaining = CopyWireLocked();
-                return false;
-            }
-        }
-
-        private void SyncOwnerLocked(LocalAccountSnapshot account)
-        {
-            ushort characterId = account.Selected?.Id ?? 0;
-            if (_owner != account.OwnerGuid || _epoch != account.Epoch || _characterId != characterId)
-            {
-                _owner = account.OwnerGuid;
-                _epoch = account.Epoch;
-                _characterId = characterId;
-                _entries.Clear();
-            }
-        }
-
-        private (uint Price, byte[] Row188)[] CopyWireLocked()
-        {
-            if (_entries.Count == 0)
-                return [];
-            var result = new (uint Price, byte[] Row188)[_entries.Count];
-            for (int i = 0; i < _entries.Count; i++)
-                result[i] = (_entries[i].Price, _entries[i].Row188);
-            return result;
-        }
-    }
+    private static (uint Price, byte[] Row188)[] RepurchaseRows(RouteContext context, LocalAccountSnapshot account)
+        => Client110RepurchaseLedger.Current(context.Session.Snapshot, account).Entries
+            .Select(entry => (entry.Price, Client110AssetsPackets.ItemRow(LocalAssetsModule.ItemView(entry.Sold))))
+            .ToArray();
 
     public static IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> Routes(
         IEnumerable<KeyValuePair<RouteKey, IFrameHandler>> entryRoutes,
@@ -149,7 +54,10 @@ public static class Client110QuestsCommerceModule
     internal static Dictionary<ushort, IFrameHandler> BuildCommandHandlers(
         ILocalQuestCatalog quests,
         bool unlockSpecialChannelQuests = false,
-        ILocalExpertJobCatalog? expertJobs = null)
+        ILocalExpertJobCatalog? expertJobs = null,
+        Client110DaphneShelf? daphne = null,
+        Client110SeriaShelf? seria = null,
+        ILocalCommerceCatalog? commerce = null)
     {
         var questHandler = new QuestHandler(quests, unlockSpecialChannelQuests, expertJobs);
         var pastQuestsHandler = new PastQuestsHandler(quests, unlockSpecialChannelQuests);
@@ -164,8 +72,9 @@ public static class Client110QuestsCommerceModule
             [1422] = pastQuestsHandler,
             [1449] = pastQuestsHandler,
             [Client110QuestPackets.QuestSkipByButtonOpcode] = new QuestSkipByButtonHandler(quests, unlockSpecialChannelQuests),
-            [Client110CommercePackets.BuyOpcode] = new NpcBuyHandler(),
+            [Client110CommercePackets.BuyOpcode] = new NpcBuyHandler(daphne, seria),
             [Client110CommercePackets.MaterialBuyOpcode] = new NpcMaterialBuy742Handler(),
+            [Client110CommercePackets.TradingSystemOpcode] = new TradingSystemOpenHandler(commerce),
             [22] = new NpcSellHandler(),
             [Client110CommercePackets.RepurchaseOpcode] = new RepurchaseHandler(),
             [Client110CommercePackets.ExperienceBookOpcode] = new ExperienceBookHandler(quests, unlockSpecialChannelQuests),
@@ -189,13 +98,22 @@ public static class Client110QuestsCommerceModule
     internal static uint[] BuildClearedQuestIds(
         LocalCharacter character,
         bool unlockSpecialChannelQuests = false,
-        ILocalQuestCatalog? quests = null)
+        ILocalQuestCatalog? quests = null,
+        LocalAccountSnapshot? account = null)
     {
         var ids = new HashSet<uint>();
         foreach (var row in character.Gameplay.Quests.Cleared)
         {
             if (row.Value != 0 && row.Key > 0 && row.Key < Client110QuestPackets.MaxClearedQuestId)
                 ids.Add(row.Key);
+        }
+        if (account is not null)
+        {
+            foreach (ushort sharedId in LocalAccountQuestRules.CollectClearedIds(account, quests))
+            {
+                if (sharedId > 0 && sharedId < Client110QuestPackets.MaxClearedQuestId)
+                    ids.Add(sharedId);
+            }
         }
 
         if (unlockSpecialChannelQuests)
@@ -282,7 +200,8 @@ public static class Client110QuestsCommerceModule
         LocalCharacter character,
         ILocalQuestCatalog quests,
         LocalAssetsSnapshot? assets = null,
-        Func<uint,LocalQuestTicketDefinition?>? findPreparedTicket = null)
+        Func<uint,LocalQuestTicketDefinition?>? findPreparedTicket = null,
+        LocalAccountSnapshot? account = null)
     {
         ArgumentNullException.ThrowIfNull(character);
         ArgumentNullException.ThrowIfNull(quests);
@@ -291,12 +210,18 @@ public static class Client110QuestsCommerceModule
             return [];
 
         var state = character.Gameplay.Quests;
+        var accountCleared = account is null
+            ? ImmutableSortedSet<ushort>.Empty
+            : LocalAccountQuestRules.CollectClearedIds(account, quests);
         var tickets = quests as ILocalQuestTicketCatalog;
         bool upper = character.Level >= 100 && tickets is not null && assets is not null
             && LocalQuestTicketRules.HasUsableUpperCoupon(assets);
 
         var ordinary = quests.ManualCandidates
-            .Where(q => !q.HiddenFromNpc && !LocalQuestsRules.IsGrowthGuide(q) && !state.Active.ContainsKey(q.Id) && LocalQuestsRules.AcceptanceIssue(character, q, quests) is null)
+            .Where(q => !q.HiddenFromNpc && !LocalQuestsRules.IsGrowthGuide(q)
+                && !state.Active.ContainsKey(q.Id)
+                && !accountCleared.Contains(q.Id)
+                && LocalQuestsRules.AcceptanceIssue(character, q, quests, accountCleared) is null)
             .Select(q => q.Id);
         var slots = tickets is null ? [] : LocalQuestTicketRules.EquipmentSlotCandidates(character, tickets);
         var dpl = tickets is null || assets is null ? [] : LocalQuestTicketRules.DplCandidates(character, tickets, upper);
@@ -308,12 +233,49 @@ public static class Client110QuestsCommerceModule
             .Concat(slots)
             .Concat(dpl)
             .Concat(owned)
+            .Where(id => !accountCleared.Contains(id))
             .Where(id => !LocalQuestsRules.IsGrowthGuide(quests.Get(id)))
             .Where(id=>!LocalQuestNpcProjection.SuppressedQuests(character).Contains(id))
             .Where(id => id > 0 && id < Client110QuestPackets.MaxClearedQuestId)
             .Distinct()
             .Order()
             .ToArray();
+    }
+
+    internal static async ValueTask AdvanceClientActionQuestsAsync(
+        RouteContext context,
+        ushort sequence,
+        ILocalQuestCatalog? quests,
+        Func<LocalQuestDefinition, bool> predicate,
+        CancellationToken token,
+        bool unlockSpecialChannelQuests = false)
+    {
+        if (quests is null)
+            return;
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        if (account?.Selected is not { Gameplay.Initialized: true } character || !LocalEntryRules.Owns(account, context.Session.Id))
+            return;
+        bool changed = false;
+        foreach (var pair in character.Gameplay.Quests.Active)
+        {
+            var quest = quests.Get(pair.Key);
+            if (quest is null || !predicate(quest))
+                continue;
+            if (pair.Value.Remaining.IsDefaultOrEmpty || pair.Value.Remaining[0] == 0)
+                continue;
+            var effect = await context.Session.SubmitAsync(new LocalQuestTriggerCommand(quest.Id, 0, 0), token);
+            if (effect.Outcome is LocalGameplayOutcome
+                {
+                    Result: LocalGameplayStatus.Progressed or LocalGameplayStatus.Unchanged,
+                    Account.Selected: { } updated
+                })
+            {
+                character = updated;
+                changed = true;
+            }
+        }
+        if (changed)
+            await ProjectQuestsInternalAsync(context, sequence, character, quests, null, token, unlockSpecialChannelQuests);
     }
 
     internal static async ValueTask ProjectQuestsInternalAsync(
@@ -330,8 +292,12 @@ public static class Client110QuestsCommerceModule
         ArgumentNullException.ThrowIfNull(character);
 
         assets ??= context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        var accountCleared = account is null
+            ? ImmutableSortedSet<ushort>.Empty
+            : LocalAccountQuestRules.CollectClearedIds(account, quests);
         foreach (var (id, opened) in character.Gameplay.Quests.Active)
-            if (LocalSeonHiddenQuestRules.MatchesSource(id, opened.ObjectiveHash))
+            if (!accountCleared.Contains(id) && LocalSeonHiddenQuestRules.MatchesSource(id, opened.ObjectiveHash))
                 await SendNoticeAsync(context, Client110QuestPackets.OpenHiddenQuestNoticeOpcode, sequence,
                     Client110QuestPackets.HiddenQuestOpened(id), token);
         if(!LocalQuestNpcProjection.SuppressedQuests(character).IsEmpty)
@@ -359,7 +325,8 @@ public static class Client110QuestsCommerceModule
             return ValueTask.CompletedTask;
 
         assets ??= context.Session.Snapshot.Get<LocalAssetsSnapshot>();
-        var available = BuildAvailableQuestIds(character, quests, assets, context.PreparedQuestTicket);
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        var available = BuildAvailableQuestIds(character, quests, assets, context.PreparedQuestTicket, account);
         byte[] body = Client110QuestPackets.AvailableQuests(character.Level, available);
         return SendNoticeAsync(context, Client110QuestPackets.AvailableQuestsOpcode, sequence, body, token);
     }
@@ -386,7 +353,8 @@ public static class Client110QuestsCommerceModule
         CancellationToken token,
         bool unlockSpecialChannelQuests = false)
     {
-        var cleared = BuildClearedQuestIds(character, unlockSpecialChannelQuests, quests);
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        var cleared = BuildClearedQuestIds(character, unlockSpecialChannelQuests, quests, account);
         byte[] body = Client110QuestPackets.ClearedQuests(cleared);
         return SendNoticeAsync(context, Client110QuestPackets.ClearedQuestsOpcode, sequence, body, token);
     }
@@ -402,6 +370,10 @@ public static class Client110QuestsCommerceModule
             return ([], []);
 
         assets ??= context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        var accountCleared = account is null
+            ? ImmutableSortedSet<ushort>.Empty
+            : LocalAccountQuestRules.CollectClearedIds(account, quests);
         bool inDungeon = context.Session.Snapshot.Get<LocalDungeonState>() is
         {
             Phase: LocalDungeonPhase.Loading or LocalDungeonPhase.Ready
@@ -411,6 +383,7 @@ public static class Client110QuestsCommerceModule
         var growthGuide = new List<(ushort QuestId, uint Remaining)>();
         foreach (var entry in active.OrderBy(kvp => kvp.Key))
         {
+            if(accountCleared.Contains(entry.Key))continue;
             if(LocalQuestNpcProjection.SuppressedQuests(character).Contains(entry.Key))continue;
             if (entry.Key == 0 || entry.Key >= Client110QuestPackets.MaxClearedQuestId)
                 continue;
@@ -443,7 +416,11 @@ public static class Client110QuestsCommerceModule
         ILocalQuestCatalog? quests,
         CancellationToken token)
     {
-        if (quests is null || !LocalQuestsRules.NeedsGrowthGuideSync(character, quests))
+        if (quests is null)
+            return (character, assets, false);
+        var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+        bool needsAccountSync = account is not null && LocalAccountQuestRules.NeedsSync(account, quests);
+        if (!needsAccountSync && !LocalQuestsRules.NeedsGrowthGuideSync(character, quests))
             return (character, assets, false);
         var refreshed = await context.Session.SubmitAsync(new LocalDailyQuestRefreshCommand(), token);
         if (refreshed.Outcome is LocalGameplayOutcome { Result: LocalGameplayStatus.Initialized, Account.Selected: { } updated } outcome)
@@ -535,7 +512,8 @@ public static class Client110QuestsCommerceModule
         }
 
         if (account.Phase == LocalEntryPhase.TownReady
-            && (LocalQuestsRules.NeedsCrossVersionRebind(character, quests)
+            && (LocalAccountQuestRules.NeedsSync(account, quests)
+                || LocalQuestsRules.NeedsCrossVersionRebind(character, quests)
                 || LocalQuestsRules.NeedsGrowthGuideSync(character, quests)))
         {
             var rebound = await context.Session.SubmitAsync(new LocalDailyQuestRefreshCommand(), token);
@@ -551,7 +529,7 @@ public static class Client110QuestsCommerceModule
         // runs 0x3c56160(0xe/0x20) and auto-reports C33 for client-evaluated items (insignia/talisman/buff-swap/custom/contract).
         await ProjectQuestsInternalAsync(context, packet.Sequence, character, quests, assets, token, unlockSpecialChannelQuests,
             triggerGrowthGuideScan: account.Phase == LocalEntryPhase.TownReady);
-        var repurchaseEntries = RepurchaseLedgers.GetOrCreateValue(context.Session).Snapshot(account);
+        var repurchaseEntries = RepurchaseRows(context, account);
         await SendRepurchaseListAsync(context, packet.Sequence, repurchaseEntries, token);
     }
 
@@ -911,6 +889,7 @@ public static class Client110QuestsCommerceModule
                 return new("Client110QuestTicketPreview" + ticketOutcome.Result, ticketOutcome.Reason);
             }
 
+            var priorAssets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
             var result = await context.Session.SubmitAsync(new LocalPastQuestsCommand(preview, target), token);
             var outcome = result.Outcome as LocalGameplayOutcome
                 ?? throw new ProtocolException("Unexpected past quest owner result");
@@ -939,6 +918,11 @@ public static class Client110QuestsCommerceModule
                 // lookup too. Restore N342 last, as on town entry, or local dungeon
                 // gates see every skipped prerequisite as incomplete until relog.
                 await ProjectQuestsInternalAsync(context, packet.Sequence, character, quests, assets, token, unlockSpecialChannelQuests);
+                if (outcome.Assets is { } afterAssets
+                    && (priorAssets is null || !LocalItemRules.SameAssets(priorAssets, afterAssets)))
+                {
+                    await Client110AssetsSkillsModule.ProjectOrdinaryBagDeltaAndFull110Async(context, packet.Sequence, priorAssets, afterAssets, token);
+                }
             }
 
             return new("Client110PastQuests" + outcome.Result, outcome.Reason);
@@ -958,6 +942,7 @@ public static class Client110QuestsCommerceModule
                 return new("Client110QuestSkipRejected", ex.Message);
             }
 
+            var priorAssets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
             var result = await context.Session.SubmitAsync(
                 new LocalQuestSkipByButtonCommand(request.GroupId, request.StartQuestId, request.EndQuestId), token);
             var outcome = result.Outcome as LocalGameplayOutcome
@@ -983,13 +968,52 @@ public static class Client110QuestsCommerceModule
             {
                 var assets = outcome.Assets ?? context.Session.Snapshot.Get<LocalAssetsSnapshot>();
                 await ProjectQuestsInternalAsync(context, packet.Sequence, character, quests, assets, token, unlockSpecialChannelQuests);
+                if (outcome.Assets is { } afterAssets
+                    && (priorAssets is null || !LocalItemRules.SameAssets(priorAssets, afterAssets)))
+                {
+                    await Client110AssetsSkillsModule.ProjectOrdinaryBagDeltaAndFull110Async(context, packet.Sequence, priorAssets, afterAssets, token);
+                }
             }
 
             return new("Client110QuestSkip" + outcome.Result, outcome.Reason);
         }
     }
 
-    private sealed class NpcBuyHandler : IFrameHandler
+    // Native C885 (0x3326de0) 打开南瓜球的杂货箱等时空石商店；ACK885 (0x3326350) 成功固定 193B：
+    // U8(1) + U32(npcId) + [I32(count) + I32[30](particularItemIds)] + 64B 零，底部“物品交换”列表由它驱动。
+    private sealed class TradingSystemOpenHandler(ILocalCommerceCatalog? commerce) : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            uint npc;
+            try
+            {
+                npc = Client110CommercePackets.ReadTradingSystem110(packet.Body);
+            }
+            catch (ProtocolException ex)
+            {
+                await SendAckAsync(context, Client110CommercePackets.TradingSystemOpcode, packet.Sequence,
+                    Client110CommercePackets.TradingSystemOpenRejected(4), token);
+                await context.RecordResultAsync("Client110TradingSystemRejected", ex.Message);
+                return new("Client110TradingSystemRejected", ex.Message);
+            }
+
+            if (commerce?.TradingSystemTrade is not { } trade || !trade.Merchants.Contains(npc))
+            {
+                await SendAckAsync(context, Client110CommercePackets.TradingSystemOpcode, packet.Sequence,
+                    Client110CommercePackets.TradingSystemOpenRejected(4), token);
+                await context.RecordResultAsync("Client110TradingSystemRejected", $"opcode=885; npc={npc}; reason=merchant");
+                return new("Client110TradingSystemRejected", "Trading system merchant is unavailable");
+            }
+
+            await SendAckAsync(context, Client110CommercePackets.TradingSystemOpcode, packet.Sequence,
+                Client110CommercePackets.TradingSystemOpenAccepted(npc, trade.ParticularItemIds(npc)), token);
+            await context.RecordResultAsync("Client110TradingSystemOpened", $"opcode=885; npc={npc}");
+            return new("Client110TradingSystemOpened", null);
+        }
+    }
+
+    private sealed class NpcBuyHandler(Client110DaphneShelf? daphne, Client110SeriaShelf? seria) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
@@ -1006,7 +1030,26 @@ public static class Client110QuestsCommerceModule
                 return new("Client110CommerceRejected", ex.Message);
             }
 
-            return await ExecuteNpcBuyAsync(context, packet, buy, Client110CommercePackets.BuyOpcode, token);
+            if (buy.Shop != 0)
+            {
+                var outcome = await ExecuteNpcBuyAsync(context, packet, buy, Client110CommercePackets.BuyOpcode, token);
+                if (seria is not null && Client110SeriaShelf.Matches(buy))
+                    await seria.RefreshAsync(context, packet.Sequence, token);
+                return outcome;
+            }
+
+            // Only the native Daphne request is allowed to use shop zero in ReadBuy110.
+            long? week = daphne?.CurrentWeek(context);
+            if (week is null)
+            {
+                await SendAckAsync(context, packet.Opcode, packet.Sequence, LocalCommercePackets.Rejected(0), token);
+                if (daphne is not null)
+                    await daphne.RefreshAsync(context, packet.Sequence, null, token);
+                return new("Client110CommerceRejected", "Daphne weekly shelf needs refresh");
+            }
+            var result = await ExecuteNpcBuyAsync(context, packet, buy, packet.Opcode, token, week);
+            await daphne!.RefreshAsync(context, packet.Sequence, week, token);
+            return result;
         }
     }
 
@@ -1027,11 +1070,14 @@ public static class Client110QuestsCommerceModule
                 return new("Client110CommerceRejected", ex.Message);
             }
 
+            // C742 can carry a material quantity in place of the NPC. Keep the original
+            // Lost Land shop binding for this command only. C21 carries an explicit NPC.
+            uint lostLandMerchant = LocalDungeonCommerceRules.LostLandShopNpc(materialBuy.Shop);
             var buy = new LocalNpcBuyRequest(
                 materialBuy.TemplateId,
                 materialBuy.Count,
                 materialBuy.Shop,
-                materialBuy.NpcOrRequiredCount);
+                lostLandMerchant != 0 ? lostLandMerchant : materialBuy.NpcOrRequiredCount);
             return await ExecuteNpcBuyAsync(context, packet, buy, Client110CommercePackets.MaterialBuyOpcode, token);
         }
     }
@@ -1045,11 +1091,13 @@ public static class Client110QuestsCommerceModule
         WirePacket packet,
         LocalNpcBuyRequest buy,
         ushort requestOpcode,
-        CancellationToken token)
+        CancellationToken token,
+        long? displayedWeek = null)
     {
         var beforeAssets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
         var result = await context.Session.SubmitAsync(
-            new LocalNpcBuyCommand(packet.Sequence, buy.TemplateId, buy.Count, buy.Npc, buy.Shop), token);
+            new LocalNpcBuyCommand(packet.Sequence, buy.TemplateId, buy.Count, buy.Npc, buy.Shop)
+                { DisplayedWeek = displayedWeek, BuyKind = buy.BuyKind }, token);
         var outcome = result.Outcome as LocalCommerceOutcome
             ?? throw new ProtocolException("Commerce owner omitted its result");
 
@@ -1168,7 +1216,6 @@ public static class Client110QuestsCommerceModule
             }
 
             var beforeAssets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
-            long beforeGold = beforeAssets?.Gold ?? 0L;
             var soldSnapshots = new List<(LocalSaleRow Line, LocalItemAsset? Item)>(sale.Rows.Length);
             if (beforeAssets is not null)
             {
@@ -1186,7 +1233,9 @@ public static class Client110QuestsCommerceModule
                 sale.Shop,
                 sale.Rows.Select(r => new LocalSaleInput(r.List, r.Slot, r.Count)).ToImmutableArray())
             {
-                AllowClient110Lists = true
+                AllowClient110Lists = true,
+                NativeRequestPosition = context.NativeRequestPosition,
+                NativeRequestIsNew = context.NativeRequestIsNew
             };
 
             var result = await context.Session.SubmitAsync(command, token);
@@ -1243,78 +1292,8 @@ public static class Client110QuestsCommerceModule
                 return new("Client110Commerce" + outcome.Result, outcome.Reason);
             }
 
-            var ledger = RepurchaseLedgers.GetOrCreateValue(context.Session);
-            (uint Price, byte[] Row188)[] wireEntries;
-            if (outcome.Result == LocalCommerceStatus.Sold && soldSnapshots.Count > 0)
-            {
-                long totalGoldGain = beforeAssets is not null && assets.Gold >= beforeGold ? assets.Gold - beforeGold : 0L;
-                var added = BuildRepurchaseEntries(soldSnapshots, totalGoldGain, sale.Npc, sale.Shop);
-                wireEntries = added.Count > 0
-                    ? ledger.AddRange(outcome.Account, added)
-                    : ledger.Snapshot(outcome.Account);
-            }
-            else
-            {
-                wireEntries = ledger.Snapshot(outcome.Account);
-            }
-
-            await SendRepurchaseListAsync(context, packet.Sequence, wireEntries, token);
+            await SendRepurchaseListAsync(context, packet.Sequence, RepurchaseRows(context, outcome.Account), token);
             return new("Client110Commerce" + outcome.Result, outcome.Reason);
-        }
-
-        private static List<RepurchaseEntry> BuildRepurchaseEntries(
-            List<(LocalSaleRow Line, LocalItemAsset? Item)> snapshots,
-            long totalGoldGain,
-            uint npcId,
-            uint shopId)
-        {
-            var valid = snapshots.Where(x => x.Item is not null).ToList();
-            if (valid.Count == 0)
-                return [];
-
-            ulong totalUnits = 0;
-            foreach (var (line, _) in valid)
-                totalUnits += line.Count;
-
-            long remainingGold = Math.Max(0L, totalGoldGain);
-            var entries = new List<RepurchaseEntry>(valid.Count);
-            for (int i = 0; i < valid.Count; i++)
-            {
-                var line = valid[i].Line;
-                var item = valid[i].Item!;
-
-                long share;
-                if (i == valid.Count - 1)
-                {
-                    share = remainingGold;
-                }
-                else if (totalUnits > 0)
-                {
-                    share = (long)((ulong)Math.Max(0L, totalGoldGain) * line.Count / totalUnits);
-                    if (share > remainingGold)
-                        share = remainingGold;
-                }
-                else
-                {
-                    share = 0;
-                }
-                remainingGold -= share;
-
-                var view = LocalAssetsModule.ItemView(item);
-                if (item.Template.Kind is LocalItemKind.Stackable or LocalItemKind.WeiyangCompass)
-                    view = view with { CountOrQuality = line.Count };
-
-                byte[] row188 = Client110AssetsPackets.ItemRow(view);
-                entries.Add(new RepurchaseEntry(
-                    Price: (uint)Math.Clamp(share, 0L, int.MaxValue),
-                    Row188: row188,
-                    OriginalSlot: line.Slot,
-                    TemplateId: item.Template.TemplateId,
-                    Count: line.Count,
-                    NpcId: npcId,
-                    ShopId: shopId));
-            }
-            return entries;
         }
     }
 
@@ -1344,73 +1323,27 @@ public static class Client110QuestsCommerceModule
                 return new("Client110RepurchaseRejected", "No active character owner");
             }
 
-            var ledger = RepurchaseLedgers.GetOrCreateValue(context.Session);
-            if (!ledger.TryPeek(account, request.Index, out var entry) || entry is null)
+            var before = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
+            var effect = await context.Session.SubmitAsync(new Client110RepurchaseCommand(
+                packet.Sequence, request.Index, request.NpcId, context.NativeRequestPosition)
+                { IsNew = context.NativeRequestIsNew }, token);
+            var outcome = effect.Outcome as LocalCommerceOutcome
+                ?? throw new ProtocolException("Repurchase owner omitted its result");
+            if (outcome.Result is not (LocalCommerceStatus.Bought or LocalCommerceStatus.Replayed)
+                || outcome.Assets is not { } assets || outcome.Grants is not [{ Location: 0 } grant, ..])
             {
                 await SendAckAsync(context, Client110CommercePackets.RepurchaseOpcode, packet.Sequence,
-                    Client110CommercePackets.RepurchaseRejected(3), token);
-                await context.RecordResultAsync("Client110RepurchaseRejected",
-                    $"index={request.Index}; npc={request.NpcId}; reason=Repurchase slot absent");
-                return new("Client110RepurchaseRejected", "Repurchase slot absent");
+                    Client110CommercePackets.RepurchaseRejected(outcome.Error), token);
+                await context.RecordResultAsync("Client110RepurchaseRejected", outcome.Reason);
+                return new("Client110RepurchaseRejected", outcome.Reason);
             }
-
-            var assets = context.Session.Snapshot.Get<LocalAssetsSnapshot>();
-            if (assets is not null && assets.Gold < entry.Price)
-            {
-                await SendAckAsync(context, Client110CommercePackets.RepurchaseOpcode, packet.Sequence,
-                    Client110CommercePackets.RepurchaseRejected(7), token);
-                await context.RecordResultAsync("Client110RepurchaseRejected",
-                    $"index={request.Index}; price={entry.Price}; gold={assets.Gold}; reason=Insufficient gold");
-                return new("Client110RepurchaseRejected", "Insufficient gold");
-            }
-
-            ushort? targetSlot = ResolveTargetSlot(assets, entry.OriginalSlot);
-            if (targetSlot is not { } slot)
-            {
-                await SendAckAsync(context, Client110CommercePackets.RepurchaseOpcode, packet.Sequence,
-                    Client110CommercePackets.RepurchaseRejected(4), token);
-                await context.RecordResultAsync("Client110RepurchaseRejected",
-                    $"index={request.Index}; reason=Inventory full");
-                return new("Client110RepurchaseRejected", "Inventory full");
-            }
-
-            ledger.TryRemoveAt(account, request.Index, out var remaining);
             await SendAckAsync(context, Client110CommercePackets.RepurchaseOpcode, packet.Sequence,
-                Client110CommercePackets.RepurchaseAccepted(slot), token);
-            await SendRepurchaseListAsync(context, packet.Sequence, remaining, token);
-            await context.RecordResultAsync("Client110RepurchaseAccepted", JsonSerializer.Serialize(new
-            {
-                request.Index,
-                request.NpcId,
-                TargetSlot = slot,
-                entry.TemplateId,
-                entry.Count,
-                entry.Price
-            }));
-            return new("Client110RepurchaseAccepted", $"slot={slot}; template={entry.TemplateId}");
-        }
-
-        private static ushort? ResolveTargetSlot(LocalAssetsSnapshot? assets, ushort preferredSlot)
-        {
-            if (assets is null)
-                return preferredSlot is >= 3 and <= 374 ? preferredSlot : (ushort)65;
-
-            var occupied = LocalItemRules.All(assets)
-                .Where(row => row.Location == 0)
-                .Select(row => row.Slot)
-                .ToHashSet();
-
-            if (preferredSlot is >= 3 and <= 374 && !occupied.Contains(preferredSlot))
-                return preferredSlot;
-
-            ushort start = preferredSlot is >= 9 and <= 64 ? (ushort)9 : (ushort)65;
-            ushort end = preferredSlot is >= 9 and <= 64 ? (ushort)64 : (ushort)120;
-            for (ushort candidate = start; candidate <= end; candidate++)
-            {
-                if (!occupied.Contains(candidate))
-                    return candidate;
-            }
-            return null;
+                Client110CommercePackets.RepurchaseAccepted(grant.Slot), token);
+            await Client110AssetsSkillsModule.ProjectOrdinaryBagDeltaAndFull110Async(context, packet.Sequence, before, assets, token);
+            await SendRepurchaseListAsync(context, packet.Sequence, RepurchaseRows(context, outcome.Account), token);
+            await context.RecordResultAsync("Client110RepurchaseAccepted",
+                $"index={request.Index}; npc={request.NpcId}; slot={grant.Slot}; template={grant.TemplateId}; count={grant.Granted}");
+            return new("Client110RepurchaseAccepted", outcome.Result.ToString());
         }
     }
 

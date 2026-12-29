@@ -17,6 +17,8 @@ internal static class Client110BlackDiamondTests
     {
         yield return ("BlackDiamond wire packets (N66/N487/ACK4), contract registry & duration stacking",
             WireAndContractRegistryAsync);
+        yield return ("BlackDiamond town N2 Mode 0 yellow-name/logo & live toggle refresh",
+            TownBadgeProjectionAndLiveRefreshAsync);
         yield return ("BlackDiamond 188 fatigue sync, daily reset, expiry fallback & 188 fatigue potions",
             Fatigue188AndPotionsAsync);
         yield return ("BlackDiamond +10% clear EXP (N35 Sec1+8), Growth stacking & zero-cost paid card plan validation",
@@ -56,6 +58,15 @@ internal static class Client110BlackDiamondTests
         Check.Equal(ack4Base.Length + 9, ack4Bd.Length);
         byte[] expectedEntry = new PacketWriter(9).U8(56).U64(thirtyDays).Bytes();
         Check.True(ack4Bd.AsSpan().IndexOf(expectedEntry) >= 0, "ACK 4 must embed U8(56) + U64(remaining)");
+
+        // 2b) N2 Mode 0 城镇角色名黄名 & 黑钻 logo (userInfo+0x400)
+        byte[] mode0Base = Client110EntryPackets.Mode0(view);
+        byte[] mode0Bd = Client110EntryPackets.Mode0(view with { BlackDiamond = true });
+        Check.Equal(mode0Base.Length, mode0Bd.Length);
+        var bdDiffs = Enumerable.Range(0, mode0Base.Length).Where(i => mode0Base[i] != mode0Bd[i]).ToArray();
+        Check.Equal(1, bdDiffs.Length);
+        Check.Equal((byte)0, mode0Base[bdDiffs[0]]);
+        Check.Equal((byte)1, mode0Bd[bdDiffs[0]]);
 
         // 3) 契约名称解析：识别黑钻会员，拒绝体验券/礼盒
         Check.True(LocalContractRegistry.Parse("黑钻会员 (30天)", out var bd30));
@@ -178,17 +189,46 @@ internal static class Client110BlackDiamondTests
         Check.Throws<InvalidDataException>(() => LocalDungeonClearExperienceRules.Validate(
             receipt with { BlackDiamondClearExperienceAward = bdBonus + 1 }, run));
 
-        // 2) N35 Sec1 偏移 +8..+11 精准写入黑钻通关经验（expSlot=2）
+        // 2) N35 Sec1 偏移 +8..+11 精准写入黑钻通关经验（expSlot=2），且 Sec6 首标志位仅黑钻时置 1
+        byte[] n35Ordinary = Client110DungeonPackets.SettlementCardsN35(
+            100000u, 0u, 0u, 0u,
+            freeGold: 5000u,
+            paidCost: 15000u,
+            clearExperience: clearWithGrowth,
+            rankExperience: 3000u);
+        Check.Equal((byte)0, n35Ordinary[224]); // 195 + 29*1 = 224 (Sec6 first flag byte)
+
         byte[] n35 = Client110DungeonPackets.SettlementCardsN35(
             100000u, 0u, 0u, 0u,
             freeGold: 5000u,
             paidCost: 0u,
             clearExperience: clearWithGrowth,
             rankExperience: 3000u,
-            blackDiamondExperience: bdBonus);
+            blackDiamondExperience: bdBonus,
+            blackDiamondCard: true);
         Check.Equal(clearWithGrowth, BinaryPrimitives.ReadUInt32LittleEndian(n35.AsSpan(0, 4)));
         Check.Equal(3000u, BinaryPrimitives.ReadUInt32LittleEndian(n35.AsSpan(4, 4)));
         Check.Equal(bdBonus, BinaryPrimitives.ReadUInt32LittleEndian(n35.AsSpan(8, 4)));
+        Check.Equal((byte)1, n35[224]);
+
+        byte[] n35PartyBd = Client110DungeonPackets.SettlementCardsMultiSeatN35(
+            100000u, 0u, 0u, 0u,
+            [
+                new(0, 5000u, []),
+                new(1, 5000u, [])
+            ],
+            paidCost: 0u,
+            blackDiamondCard: true);
+        Check.Equal((byte)1, n35PartyBd[195 + 29 * 2]);
+        byte[] n35PartyNormal = Client110DungeonPackets.SettlementCardsMultiSeatN35(
+            100000u, 0u, 0u, 0u,
+            [
+                new(0, 5000u, []),
+                new(1, 5000u, [])
+            ],
+            paidCost: 15000u,
+            blackDiamondCard: false);
+        Check.Equal((byte)0, n35PartyNormal[195 + 29 * 2]);
 
         // 3) 黑钻免费翻牌计划校验：Cost==0 && BlackDiamondFree==true 放行，非黑钻 Cost==0 仍严格拒绝
         var freeBlackDiamondPaidCard = new LocalDungeonPaidCardRewardPlan("LocalPaidGold/v1", SampleHash, Cost: 0, Gold: 12000, Items: [])
@@ -204,6 +244,23 @@ internal static class Client110BlackDiamondTests
         Check.Throws<InvalidDataException>(() => LocalDungeonSettlementRules.ValidatePaidPlan(
             new LocalDungeonPaidCardRewardPlan("LocalPaidGold/v1", SampleHash, Cost: 0, Gold: 0, Items: [], UnavailableReason: "disabled")
             { BlackDiamondFree = true }));
+
+        // 4) 黑钻免费翻牌抽中宠物装备卡（PetArtifact）：Cost==0 && BlackDiamondFree==true 放行，非黑钻 Cost==0 或黑钻 Cost!=0 严格拒绝
+        var artifactTemplate = new LocalSpecialTemplate(100350002u, LocalSpecialItemKind.PetArtifact, 27, 45, 1, ushort.MaxValue, SampleHash);
+        var freeBlackDiamondArtifactCard = new LocalDungeonPaidCardRewardPlan(
+            LocalDungeonCardArtifactRules.PaidPolicy, SampleHash, Cost: 0, Gold: 0, Items: [])
+        {
+            Artifact = new LocalDungeonCardArtifactReward(artifactTemplate, 123456u),
+            BlackDiamondFree = true
+        };
+        LocalDungeonSettlementRules.ValidatePaidPlan(freeBlackDiamondArtifactCard);
+        LocalDungeonCardArtifactRules.Validate(freeBlackDiamondArtifactCard);
+        LocalDungeonSettlementRules.ValidatePaidPlan(
+            freeBlackDiamondArtifactCard with { Cost = 1000, BlackDiamondFree = false });
+        Check.Throws<InvalidDataException>(() => LocalDungeonCardArtifactRules.Validate(
+            freeBlackDiamondArtifactCard with { BlackDiamondFree = false }));
+        Check.Throws<InvalidDataException>(() => LocalDungeonCardArtifactRules.Validate(
+            freeBlackDiamondArtifactCard with { Cost = 1000 }));
 
         return Task.CompletedTask;
     }
@@ -278,12 +335,58 @@ internal static class Client110BlackDiamondTests
         Check.Equal(0UL, BinaryPrimitives.ReadUInt64LittleEndian(n66Exp.Body.AsSpan(3, 8)));
         var n487Exp = sent.Single(p => p.Class == 0 && p.Opcode == Client110MallGiftPackets.VipServiceNoticeOpcode);
         Check.Bytes(new byte[] { 0 }, n487Exp.Body);
+        Check.True(sent.Any(p => p.Class == 0 && p.Opcode == 2 && p.Body.Length > 10 && p.Body[0] == 0),
+            "Online black diamond expiry must broadcast N2 Mode 0 appearance refresh");
+    }
+
+    private static async Task TownBadgeProjectionAndLiveRefreshAsync()
+    {
+        var activeBd = LocalPremiumRules.Grant(LocalAccountPremium.Empty, LocalPremiumRules.BlackDiamond, 30 * 86400, FixedNow);
+        var sent = new List<WirePacket>();
+        await using var session = new GameSession(16, new NoopExecutor());
+        var (accountPlain, _) = BuildReadyTownState(FixedNow, LocalAccountPremium.Empty,
+            fatigue: LocalPremiumRules.BaseFatigueLimit, limit: LocalPremiumRules.BaseFatigueLimit, ownerOverride: session.Id);
+        var (accountBd, _) = BuildReadyTownState(FixedNow, activeBd,
+            fatigue: LocalPremiumRules.BlackDiamondFatigueLimit, limit: LocalPremiumRules.BlackDiamondFatigueLimit, ownerOverride: session.Id);
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true);
+        var duelChannel = new LocalChannelState(LocalChannelKind.FreeDuel, Ready: true);
+
+        var ctx = new RouteContext(session, (raw, _) =>
+        {
+            sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask)
+        { Client110Bridge = true };
+
+        // 1) LocalActorProjection.Mode0：黑钻标志精确映射到 userInfo+0x400，PK 场不亮
+        await session.SubmitAsync(new SeedSnapshotCommand(accountPlain, channel), default);
+        byte[] mPlain = LocalActorProjection.Mode0(ctx, LocalEntryModule.View(accountPlain.Selected!));
+
+        await session.SubmitAsync(new SeedSnapshotCommand(accountBd, channel), default);
+        byte[] mBd = LocalActorProjection.Mode0(ctx, LocalEntryModule.View(accountBd.Selected!));
+        Check.Equal(1, Enumerable.Range(0, mPlain.Length).Count(i => mPlain[i] != mBd[i]));
+
+        await session.SubmitAsync(new SeedSnapshotCommand(accountBd, duelChannel), default);
+        byte[] mDuel = LocalActorProjection.Mode0(ctx, LocalEntryModule.View(accountBd.Selected!));
+        Check.Bytes(mPlain, mDuel);
+
+        // 2) 在线开通黑钻（非入场）触发 ProjectPremiumContractsAsync 实时推送 N2 Mode 0
+        await session.SubmitAsync(new SeedSnapshotCommand(accountPlain, channel), default);
+        await Client110MallGiftModule.ProjectPremiumContractsAsync(ctx, 20, LocalAccountPremium.Empty, FixedNow, false, default, null, isEntry: true);
+        sent.Clear();
+        await session.SubmitAsync(new SeedSnapshotCommand(accountBd, channel), default);
+        await Client110MallGiftModule.ProjectPremiumContractsAsync(ctx, 21, activeBd, FixedNow, false, default, null, isEntry: false);
+        Check.True(sent.Any(p => p.Class == 0 && p.Opcode == 2 && p.Body.Length > 10 && p.Body[0] == 0),
+            "Activating black diamond online must broadcast N2 Mode 0 appearance refresh");
     }
 
     private static Task CandidatePvfCatalogAndCashPurchaseAsync()
     {
-        string candidatePvf = Path.GetFullPath(Path.Combine(Program.Root, "..", "artifacts", "PvfPatch-20261209-BlackDiamond", "Script.pvf"));
-        string profile = @"C:\Games\110CN\analysis-20261123\startup-recovery\resource-material-scan-20261123-192026\Client110Profile.json";
+        // The candidate is an explicit input. Do not silently test an unrelated default game archive.
+        string candidatePvf = Environment.GetEnvironmentVariable("DNF110_BLACK_DIAMOND_PVF_PATH")
+            ?? Path.GetFullPath(Path.Combine(Program.Root, "..", "artifacts", "PvfPatch-20261209-BlackDiamond", "Script.pvf"));
+        string profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH")
+            ?? Path.Combine(Program.Root, "Data", "Client110Profile.json");
         if (!File.Exists(candidatePvf) || !File.Exists(profile))
             throw new InvalidOperationException($"Missing black diamond candidate PVF or profile: {candidatePvf}");
 

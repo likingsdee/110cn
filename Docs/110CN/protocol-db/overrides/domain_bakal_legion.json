@@ -3,6 +3,26 @@
   "packets": [
     {
       "transport": "game",
+      "direction": "NOTI",
+      "opcode": 621,
+      "name_cn": "攻坚队血量与地图分队成员表",
+      "name_en": "ENUM_NOTIPACKET_RAID_MONSTER_HP",
+      "domain": "bakal_legion",
+      "logical_len": "1 + Σ(12 + 2*memberCount + 4*extraCount)",
+      "expects_ack": 0,
+      "client_rvas": [
+        "0x39a8890",
+        "0x39b3f10",
+        "0x1f9cfc0"
+      ],
+      "server_status": "implemented",
+      "server_handler": "LocalRaidStagePackets.MapGroups110 / LocalRaidRecruitDelivery.Shared",
+      "wire_layout": "U8(rows) + rows * { U16(group) + U8(memberCount) + memberCount * U16(uid) + U32(raw) + I32(hp) + U8(extraCount) + extraCount * U32(raw) }",
+      "notes": "整个表替换。希洛克、奥兹玛 110CN 普通团和希洛克困难在 N571 后发送所有在图分队。只同步分队时尾部为 0、-1、0，0x39b2190 对负值跳过血量更新。空表 U8(0) 清掉旧标记。未解码扩展值的业务语义。",
+      "verified_source": "正式服 110CN 47.0.16.0 DNF.exe SHA256 F5828A232E47B22ADDE2D50EEDA7F6429555E92EA6A6407C77D5C9F23128806F，基址 0x140000000。REA 路径不可用，PE、Capstone 5.0.6 静态检查。离线执行 0x39b3f10，替代查卡调用，未观察游戏 UI。"
+    },
+    {
+      "transport": "game",
       "direction": "C2S",
       "opcode": 650,
       "name_cn": "攻坚队入场消耗/门票状态查询",
@@ -170,11 +190,11 @@
       "domain": "bakal_legion",
       "logical_len": "0",
       "expects_ack": 1,
-      "client_rvas": ["0x39afa05"],
+      "client_rvas": ["0x39af8e0", "0x39afa05"],
       "server_status": "implemented",
       "server_handler": "Client110BakalRaidModule.Coordinator.Lobby.cs::HandleStartAsync",
       "wire_layout": "空包体 [0B]（需容忍 AES 零填充块）",
-      "notes": "与 100 级一致；服务端校验编队后下发 ACK658 + N578(action=2) + N574(state=2 进行中或先 state=1+N581 倒计时) + N581 + N584 + N572(17图状态) + N570(符号 200..231) + N2293 + N2294 + N2296 + N2299，并将全员传送至主营地 Town 152 Area 2。",
+      "notes": "0x39af925 读取攻坚队 +0x34，0x39af92a、0x39af92f 只允许状态 0 或 5 继续校验团长并发送 C658。希洛克一阶段结算完成后需发 N574(5,0)，停在影片或翻牌会被客户端本地拦截。巴卡尔服务端校验编队后下发 ACK658 + N578(action=2) + N574(state=2 进行中或先 state=1+N581 倒计时) + N581 + N584 + N572(17图状态) + N570(符号 200..231) + N2293 + N2294 + N2296 + N2299，并将全员传送至主营地 Town 152 Area 2。",
       "verified_source": "spec-m0-bakal-raid.json / Client110BakalRaidPackets.cs / Client110BakalRaidModule.Coordinator.Lobby.cs"
     },
     {
@@ -1021,8 +1041,8 @@
       "client_rvas": ["0x39a6800"],
       "server_status": "implemented",
       "server_handler": "Client110BakalRaidModule.Coordinator.WireAndModels.cs::BuildParticipationN571",
-      "wire_layout": "U8(count) + count * { U32(dungeonId) + U8(kind/partyIndex) + U8(memberCount) + memberCount*U16(uid) }",
-      "notes": "与 100 级一致。",
+      "wire_layout": "U8(count) + count * { U32(dungeonId) + U8(kind) + U8(memberCount) + memberCount*U16(uid) }",
+      "notes": "希洛克和奥兹玛按操作类型更新成员。0 移除，1 进入并提示，2 静默加入，3 失败，4 通关。顶部队标按首位 UID 查成员名单，卡片下方的成员标记还需 N621。",
       "verified_source": "spec-m0-bakal-raid.json / Client110BakalRaidPackets.cs"
     },
     {
@@ -1070,7 +1090,7 @@
       "server_status": "implemented",
       "server_handler": "Client110BakalRaidModule.Coordinator.RewardsAuction.cs::BuildStartNoticesLocked",
       "wire_layout": "U8(stateRaw: 0=招募, 1=倒计时准备, 2=进行中, 4=巴卡尔奖励窗, 5=通关结算, 6=重整投票, 8=竞拍开窗) + I8(substateRaw) [2B]",
-      "notes": "客户端 0x11f89f0 / 0x11ff7a0 硬性要求进行中为 2、通关为 5；RaidVoteWindow OnOpen (0x993500) 要求 state==6。 N574(8) 在 0x39ac981 调用竞拍状态机 0x126e2e0。当 N2068 已装入非空拍品列表（竞拍对象 +0xa8 != +0xb0）且 0x3d9 窗口未打开时，0x126e58d 打开该窗口。N574(5) 不进入此开窗分支。 巴卡尔频道 83 的专属翻牌由 N574(4) 触发：0x39ad781 -> 0x524ab40 -> RaidType=8 分支开启 0x290；应先下发 N587(kind=0) 预载数据。N574(3) 启动先前 N588 提交的影片对象，其他状态可关闭活动影片。N574(9) 使竞拍进入出价阶段，N574(10) 切至件间休息。出价与影片完整流程仍待客户端实机验收。",
+      "notes": "客户端 0x11f89f0 / 0x11ff7a0 硬性要求进行中为 2、通关为 5；RaidVoteWindow OnOpen (0x993500) 要求 state==6。 N574(8) 在 0x39ac981 调用竞拍状态机 0x126e2e0。当 N2068 已装入非空拍品列表（竞拍对象 +0xa8 != +0xb0）且 0x3d9 窗口未打开时，0x126e58d 打开该窗口。N574(5) 不进入此开窗分支。 巴卡尔频道 83 的专属翻牌由 N574(4) 触发：0x39ad781 -> 0x524ab40 -> RaidType=8 分支开启 0x290；应先下发 N587(kind=0) 预载数据。N574(3) 启动先前 N588 提交的影片对象，其他状态可关闭活动影片。0x39ac9c3 将主状态写到当前攻坚队 +0x34。希洛克休整时在一阶段结算后用 N574(5,0) 恢复团长开场入口。N574(9) 使竞拍进入出价阶段，N574(10) 切至件间休息。出价与影片完整流程仍待客户端实机验收。",
       "verified_source": "spec-m0-bakal-raid.json / Client110BakalRaidModule.cs / DNF.exe SHA256 e33229fd15b3e331ac95d8add33f40bd8aaefa9392c4bfb5173e51de164de22b 静态反汇编（竞拍与翻牌未实机验收）"
     },
     {
@@ -1288,14 +1308,14 @@
       "name_cn": "团本/开战日周通关与奖励次数同步",
       "name_en": "N1434_RaidClearCount",
       "domain": "bakal_legion",
-      "logical_len": "单团本单子项 28B",
+      "logical_len": "1 + Σ(14 + 13 × subCount)，本服 7 行单子项 190B",
       "expects_ack": 0,
-      "client_rvas": ["0x399cb40", "0x39a5590", "0xe19ae0", "0x39b2c50"],
+      "client_rvas": ["0x399cb40", "0x39a5590", "0x39b3720", "0x3254c00", "0xe19ae0", "0x39b2c50"],
       "server_status": "implemented",
-      "server_handler": "Client110LegionPreBakalPackets.cs::Notice1434SingleRaid",
-      "wire_layout": "U8(raidCount=1) + U8(raidType=8) + U32(daily) + U32(weekly) + U32(unk2) + U8(subCount=1) + U8(subType=0) + U32(kind0Used) + U32(kind1Used) + U32(subUnk) [28B]",
-      "notes": "写入 g_RaidMgr+0x380；subKind1Used 驱动 PreBakalMgr::GetRemainingRewardCount (0xe19ae0 -> RaidMgr::GetUsedCount(8,0,1)) 显示开战“每周奖励次数 1/1”，未下发时返回 -1 会错误显示 2/1。",
-      "verified_source": "Client110LegionPreBakalPackets.cs / Client110LegionPreBakalModule.cs"
+      "server_handler": "Client110LegionPreBakalPackets.cs::Notice1434RaidCounts",
+      "wire_layout": "U8(raidCount) + raidCount × [U8(raidType) + U32(daily) + U32(weekly) + U32(extra) + U8(subCount) + subCount × (U8(subType) + U32(kind0Used) + U32(kind1Used) + U32(subUnk))]",
+      "notes": "整表替换。0x39a561d 至 0x39a5646 清空 g_RaidMgr+0x380。0x39b3720 缺行返回 -1，导致日 2/1、周 5/4。希洛克周剩余减去主行第 2 和第 3 项，缺行时显示 6/4。本服合并统计普通、困难和引导，第三项填 0。开战另读 (8,0,1) 奖励次数。所有刷新须保留其他团本。",
+      "verified_source": "DNF.exe SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，0x3255617、0x3255632 两次读取，0x325561f、0x3255637 两次扣减。Client110RaidCountProjection.cs"
     },
     {
       "transport": "game",
@@ -1764,6 +1784,123 @@
   ],
   "functions": [
     {
+      "rva": "0x39a8890",
+      "name": "RaidMap_ReadGroupHp",
+      "class_or_module": "攻坚地图",
+      "domain": "bakal_legion",
+      "summary_cn": "N621 读分队和成员序列，并更新攻坚管理器。",
+      "related_opcodes": [
+        "N571",
+        "N621"
+      ],
+      "key_offsets": "0x39a8ccf 调用 0x39b2190，0x39a8e94 调用 0x39ba320，替换 +0x270 容器。",
+      "verified_source": "正式服 110CN 47.0.16.0 DNF.exe SHA256 F5828A232E47B22ADDE2D50EEDA7F6429555E92EA6A6407C77D5C9F23128806F，基址 0x140000000。REA 路径不可用，PE、Capstone 5.0.6 静态检查。离线执行 0x39b3f10，替代查卡调用，未观察游戏 UI。"
+    },
+    {
+      "rva": "0x39b3f10",
+      "name": "RaidMap_MatchCardMembers",
+      "class_or_module": "攻坚地图",
+      "domain": "bakal_legion",
+      "summary_cn": "以 N571 的 UID 与 N621 分队表求交。每个命中的成员加入一个指向分队记录的指针。",
+      "related_opcodes": [
+        "N571",
+        "N621"
+      ],
+      "key_offsets": "0x39b30a0 取地下城，+0x10..0x18 列表步长 0x20。管理器 +0x278..0x280 步长 0x48，行 +0x10..0x18 为 UID 向量。",
+      "verified_source": "正式服 110CN 47.0.16.0 DNF.exe SHA256 F5828A232E47B22ADDE2D50EEDA7F6429555E92EA6A6407C77D5C9F23128806F，基址 0x140000000。REA 路径不可用，PE、Capstone 5.0.6 静态检查。离线执行 0x39b3f10，替代查卡调用，未观察游戏 UI。"
+    },
+    {
+      "rva": "0x1f9cfc0",
+      "name": "RaidMap_UpdateCardBadges",
+      "class_or_module": "攻坚地图",
+      "domain": "bakal_legion",
+      "summary_cn": "未匹配分队时隐藏卡片下方成员标记。命中后按成员数设置图标。",
+      "related_opcodes": [
+        "N571",
+        "N621"
+      ],
+      "key_offsets": "0x1f9de3f 查匹配，0x1f9df65 测试结果，0x1f9df9a 取首条分队号，0x1f9e04e 调用 0x5a76850。",
+      "verified_source": "正式服 110CN 47.0.16.0 DNF.exe SHA256 F5828A232E47B22ADDE2D50EEDA7F6429555E92EA6A6407C77D5C9F23128806F，基址 0x140000000。REA 路径不可用，PE、Capstone 5.0.6 静态检查。离线执行 0x39b3f10，替代查卡调用，未观察游戏 UI。"
+    },
+    {
+      "rva": "0x2dd5b00",
+      "name": "RaidMap_FirstParticipantLookupA",
+      "class_or_module": "攻坚队地图与结算",
+      "domain": "bakal_legion",
+      "summary_cn": "攻坚地图从参战列表取首位 UID。场景缺少该角色时原客户端跳过分队标记。",
+      "related_opcodes": [
+        "N571",
+        "N578"
+      ],
+      "key_offsets": "0x2dd6a1a 首位 UID → 0x4a533d0。0x2dd6b1a 经 0x3cbbfb0 从角色 +0x50 取回 UID。0x39a3670 的名单 +0x120，步长 0xc8，成员 +0x35 为分队。",
+      "verified_source": "本地 110CN 47.0.16.0 DNF.exe SHA256 41A46281C37E1C7584B5D1A1D52E7E4994F495A44F4CA20C20C270E8320891C4，基址 0x140000000。REA 路径不可用，使用本地 PE、Capstone 5.0.6 静态核对。未进行游戏内验收。"
+    },
+    {
+      "rva": "0x37844d0",
+      "name": "RaidMap_FirstParticipantLookupB",
+      "class_or_module": "攻坚队地图与结算",
+      "domain": "bakal_legion",
+      "summary_cn": "第二条地图路径同样依赖场景角色。名单可直接按参战 UID 查找，保留名单缺失处理。",
+      "related_opcodes": [
+        "N571",
+        "N578"
+      ],
+      "key_offsets": "0x3785108 取参战条目低 16 位，两次调用 0x4a533d0。0x37851d6 调用 0x3cbbfb0，0x378526a 调用 0x378c340。",
+      "verified_source": "本地 110CN 47.0.16.0 DNF.exe SHA256 41A46281C37E1C7584B5D1A1D52E7E4994F495A44F4CA20C20C270E8320891C4，基址 0x140000000。REA 路径不可用，使用本地 PE、Capstone 5.0.6 静态核对。未进行游戏内验收。"
+    },
+    {
+      "rva": "0x38118d0",
+      "name": "RaidReward_ResolveGroup",
+      "class_or_module": "攻坚队地图与结算",
+      "domain": "bakal_legion",
+      "summary_cn": "N587 的奖励种类 0 和 1 均映射到组 0，种类 3 映射到组 2。物品数量按成员、组和物品 ID 核对。110CN 希洛克普通及困难二阶段按组队材料 0、个人花瓣 3 分开发送，实收清单由领取结果生成。",
+      "related_opcodes": [
+        "N587"
+      ],
+      "key_offsets": "0x3811918 跳转表，0x38118f1 返回 0，0x38118fe 返回 2。",
+      "verified_source": "本地 110CN 47.0.16.0 DNF.exe SHA256 41A46281C37E1C7584B5D1A1D52E7E4994F495A44F4CA20C20C270E8320891C4，基址 0x140000000。REA 路径不可用，使用本地 PE、Capstone 5.0.6 静态核对。未进行游戏内验收。"
+    },
+    {
+      "rva": "0x39a6800",
+      "name": "RaidParticipation_Apply",
+      "class_or_module": "攻坚队地图与编制",
+      "domain": "bakal_legion",
+      "summary_cn": "N571 按地下城和操作更新参战 UID。地图按列表首位 UID 查询成员和队伍。",
+      "related_opcodes": ["N571"],
+      "key_offsets": "0x39b1660 移除，0x39b30a0 添加。0x2dd5b00、0x37844d0 查询首位 UID，0x4a533d0 对应成员记录 +0x35。",
+      "verified_source": "110CN 47.0.16.0 SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，基址 0x140000000。REA 运行目录不可用，使用本地 PE 与 Capstone 静态核对，未在游戏内验收。"
+    },
+    {
+      "rva": "0x3dafa4f",
+      "name": "RaidRoster_ButtonCheck",
+      "class_or_module": "攻坚队地图与编制",
+      "domain": "bakal_legion",
+      "summary_cn": "团长通过玩法判断后，原版编制按钮仍受攻坚状态限制。",
+      "related_opcodes": ["C661"],
+      "key_offsets": "0x3dafa4f 按状态检查按钮是否可用。",
+      "verified_source": "110CN 47.0.16.0 SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，基址 0x140000000。REA 运行目录不可用，使用本地 PE 与 Capstone 静态核对，未在游戏内验收。"
+    },
+    {
+      "rva": "0x3dae2dc",
+      "name": "RaidRoster_OpenCheck",
+      "class_or_module": "攻坚队地图与编制",
+      "domain": "bakal_legion",
+      "summary_cn": "点击编制后再次判断攻坚状态。",
+      "related_opcodes": ["C661"],
+      "key_offsets": "0x3dae2dc 判断是否打开编制面板。",
+      "verified_source": "110CN 47.0.16.0 SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，基址 0x140000000。REA 运行目录不可用，使用本地 PE 与 Capstone 静态核对，未在游戏内验收。"
+    },
+    {
+      "rva": "0x3d9e70c",
+      "name": "RaidRoster_DisplayCheck",
+      "class_or_module": "攻坚队地图与编制",
+      "domain": "bakal_legion",
+      "summary_cn": "编制窗口 0x11B 显示前检查攻坚状态。",
+      "related_opcodes": ["C661"],
+      "key_offsets": "0x3d9e70c 的状态判断与 0x3d9e717 的旧分支相邻。",
+      "verified_source": "110CN 47.0.16.0 SHA256 D14AD9D1EE7AD8B18BCF65EDF8565E5C70732337C2598EDA8094E405F795C309，基址 0x140000000。REA 运行目录不可用，使用本地 PE 与 Capstone 静态核对，未在游戏内验收。"
+    },
+    {
       "rva": "0x55cd200",
       "name": "RaidMemberContextMenu_Build",
       "class_or_module": "攻坚队员右键菜单",
@@ -2084,11 +2221,31 @@
       "verified_source": "Client110LegionPreBakalPackets.cs"
     },
     {
+      "rva": "0x39b3720",
+      "name": "CNRDRaidManager::GetRaidClearCount",
+      "class_or_module": "CNRDRaidManager",
+      "domain": "bakal_legion",
+      "summary_cn": "按团本类型与字段索引读取日、周和第三计数，缺行或索引无效返回 -1。0x3254c00 的选择页对希洛克周次数合计两个字段。",
+      "related_opcodes": ["N1434"],
+      "key_offsets": "节点 +0x28, +0x2c, +0x30",
+      "verified_source": "DNF.exe D14AD9D1，0x39b375b 至 0x39b377d"
+    },
+    {
+      "rva": "0x39af8e0",
+      "name": "CNRDRaidManager::RequestRaidStart",
+      "class_or_module": "CNRDRaidManager",
+      "domain": "bakal_legion",
+      "summary_cn": "攻坚开始的本地检查。主状态 0 和 5 进入团长及组队检查，其他状态在发送 C658 前被拒绝。",
+      "related_opcodes": ["C658", "N574"],
+      "key_offsets": "当前攻坚队 +0x34",
+      "verified_source": "DNF.exe D14AD9D1，0x39af925 至 0x39af950，0x39ac9c3"
+    },
+    {
       "rva": "0x39a5590",
       "name": "CNRDRaidManager::OnNotiClearCount_N1434",
       "class_or_module": "CNRDRaidManager",
       "domain": "bakal_legion",
-      "summary_cn": "N1434 团本/开战日周通关与奖励次数同步（入口 0x399cb40）：写入 g_RaidMgr+0x380，供 PreBakalMgr::GetRemainingRewardCount (0xe19ae0) 正确渲染每周奖励次数 1/1。",
+      "summary_cn": "N1434 团本/开战日周通关与奖励次数同步（入口 0x399cb40）：清空并重建 g_RaidMgr+0x380，供 PreBakalMgr::GetRemainingRewardCount (0xe19ae0) 正确渲染每周奖励次数 1/1。",
       "related_opcodes": ["N1434"],
       "key_offsets": "g_RaidMgr+0x380",
       "verified_source": "Client110LegionPreBakalPackets.cs / Client110LegionPreBakalModule.cs"

@@ -24,8 +24,18 @@ internal static class LocalPreparedGameplayProof
                 throw new InvalidDataException("Shared gameplay capture changed its exact owner, source or complete plan");
             LocalAssetsRules.ValidateGameplayPlan(account,before,
                 LocalPetGrowthRules.ValidateAndRestore(account,before,character,draft.PetGrowth),planned);
-            var candidate=planned with {Revision=checked(before.Revision+1),Receipts=planned.Receipts.ToImmutableDictionary(pair=>pair.Key,
-                pair=>pair.Value.Revision==0?pair.Value with {Revision=checked(before.Revision+1)}:pair.Value)};
+            long revision=checked(before.Revision+1);
+            var proposed=write.ProposedAssets;
+            // Both sets must extend the very same pre-kill history. NewReceipts
+            // checks every old row if a dictionary root cannot prove its delta.
+            var additions=LocalReceiptChanges.NewReceipts(before,planned);
+            var materialized=LocalReceiptChanges.NewReceipts(before,proposed);
+            if(proposed.Revision!=revision||proposed.Owner!=before.Owner||proposed.Epoch!=before.Epoch
+                ||proposed.CharacterId!=before.CharacterId||additions.Length!=materialized.Length
+                ||additions.Any(row=>!proposed.Receipts.TryGetValue(row.Key,out var saved)
+                    ||!LocalItemRules.SameReceipt(row with {Revision=revision},saved)))
+                throw new InvalidDataException("Shared gameplay capture differs from its planned receipts");
+            var candidate=planned with {Revision=revision,Receipts=proposed.Receipts,ReceiptDelta=proposed.ReceiptDelta};
             if(!LocalItemRules.SameAssets(candidate,write.ProposedAssets)
                 ||!LocalAssetsRules.SameAccountFacts(LocalAssetsRules.ProposedGameplayAccount(account,before,character,candidate),write.ProposedAccount))
                 throw new InvalidDataException("Shared gameplay capture differs from its candidate account and assets");

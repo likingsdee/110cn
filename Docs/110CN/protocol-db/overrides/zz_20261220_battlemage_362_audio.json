@@ -1,0 +1,35 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x406aec0",
+      "name": "skill_state_owner_facing",
+      "domain": "skill",
+      "class_or_module": "角色技能状态 / 朝向",
+      "related_opcodes": [],
+      "summary_cn": "状态取所属角色的朝向。战法三觉的两次方向音效分别读取当时朝向，值 1 选择右侧。",
+      "key_offsets": "0x406aecc 与 0x406aedd 经状态虚表 +0x540 取得角色。首次取空则返回 5，有角色时 0x406aeee 尾调角色虚表 +0x2d0。34.3.6.2 对应 0x4938b50，状态槽 +0x558，角色槽 +0x300。"
+    },
+    {
+      "rva": "0x406f0c0",
+      "name": "skill_state_play_owner_sound",
+      "domain": "skill",
+      "class_or_module": "角色技能状态 / 声音",
+      "related_opcodes": [],
+      "summary_cn": "状态经所属角色播放宽字符串标签的声音。角色引用为空时直接结束。三觉在命中方向音效名时复用这个尾段。",
+      "key_offsets": "0x406f0e3 与 0x406f0f4 调状态虚表 +0x540。0x406f13c 调角色虚表 +0x440，转发 RDX 标签、R8D、R9D 和栈上两项 DWORD、两项 BYTE，追加一项 BYTE 0。34.3.6.2 对应 0x493d130，角色槽 +0x470。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_398_audio",
+      "domain": "skill",
+      "title": "太古星河·殒灭方向音效和语音时钟",
+      "sequence_summary": "110CN 事件入口 0x1660ef0 中 R13 是状态、RDI 是事件、RBX 为事件 +8 的宽字符串。长度与容量分别在 +0x18 和 +0x20。五个攻击对象的旧分支汇合于 0x1661289。声音尾段 0x16613df 从 RAX 取标签地址，调用 0x406f0c0，参数依次为状态、标签、-1、0、0、0、0、1，随后从 0x1661405 统一退出。34.3.6.2 的事件比较块 0x1e8642f 至 0x1e86537 在 0x1e86487 和 0x1e864f7 各调朝向函数，值 1 取 RIGHT，其他值取 LEFT。方向事件位于主动作第 2 和 27 帧，对应 120 和 1680 毫秒。第 3 段语音属于 3240 毫秒唤起的独立眨眼过场，在过场的 750 毫秒处播放。",
+      "pitfalls": "两个方向事件各自只播放一侧。旧动作尾部保留的声音匹配不能替代新事件比较。主动作与过场分别携带语音，重复写入主动作会叠音。Stage 与 34.3.6.2 的女法师语音包相同，三觉效果包的 644、645、649、650 四项内容有别。动作触发时间、文件时长与实际混音需分别核验。",
+      "related_opcodes": [],
+      "related_rvas": ["0x1660ef0", "0x406aec0", "0x406f0c0"],
+      "verified_source": "Stage 2f66ef2f9acbae5dbf77948c141267354aab26585835b32e90bfbd70e2f70176 及 34.3.6.2 490f80ea090eb5964aac4c29d531f0200e25e3db85c90a87c6e7a5bd90ff5648。默认 REA 入口不可用，使用已有样本、Capstone 定点反汇编、动作与声音表、16:55 录像的相关峰交叉确认。Tool/Private110/test_battle_362_audio.py 以资源名表和角色虚表替身对照两端真实比较代码、朝向和声音包装函数，28 组配对及 10 组旧分支兼容回放。音频文件按解码样本校验，未运行客户端实测。"
+    }
+  ]
+}

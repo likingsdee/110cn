@@ -1,0 +1,26 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4f64820",
+      "name": "mage_read_chaser_count_cache",
+      "class_or_module": "战斗法师 / 炫纹数量缓存",
+      "summary_cn": "直接读取角色 +0x13170，未遍历场景。0x4f52870 中先调用 0x45b3870，再增加此缓存，并按正数更新技能 10 的可用状态。0x4f67e10 另经 0x4f64510 遍历场景，要求实际对象符合动作与归属条件。仅凭缓存增加不能确认对象已可供施放。",
+      "key_offsets": "0x4f64820 8b8170310100c3。0x4f52e0d 488d4c2450 0x4f52e12 e8590a66ff 0x4f52e17 ff8770310100 0x4f52e1d 83bf7031010000 0x4f52e24 7e2a 0x4f52e29 ba0a000000 0x4f52e31 e80a5695ff。0x4f6454d 488b8168010000 0x4f64567 488b8970010000 0x4f6458c e81f219fff。",
+      "domain": "skill",
+      "related_opcodes": []
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_press_posted_before_ready",
+      "domain": "skill",
+      "title": "C8.3 空球炫纹强压的补球提交与可用时机",
+      "sequence_summary": "原版 0x4f80fe1 调用角色虚表 +0x2268，0x4f8100d 查询技能 10 的输入。C8.2 已在施放许可之后请求补球，0x4f4d0ce 调用 0x4f520f0，0x4f4d0d3 重新计数。0x4f4d0dc 的 0f8e3c2897ff 在数量未增加时仍拒绝。C8.3 仅在首次强压、缓存已增加、实际计数仍为零时短暂记录该输入，原请求仍走拒绝。后续刷新复核角色、场景、动作与待发对象，匹配时先清记录再走原 +0x2010。重试前若球消失，不再补球。",
+      "pitfalls": "250 毫秒和最多 32 次轮询是独立测试参数。C8.1 特定栈的 RBP+0x658 保存返回地址，调用者 RSP+0x40 对应 RBP+0x6a0。不同版本须重验。对象晚于缓存可见可在模拟环境复现二次按键现象，实机帧顺序仍待核对。无法依据缓存识别具体哪颗球先就绪。技能 123 不进入等待。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4f520f0","0x4f52870","0x4f64820","0x4f67e10","0x4f64510","0x48bdb50"],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7、Unicorn 2.1.4。Plugins/BattleMage110/test_chaser_eight_three.py 对照 467D5DC9 和 9B4CA9CA，使用模拟的生成结果、更新时钟、场景、资格和按键，实际执行缓存更新、对象筛选与分支。"
+    }
+  ]
+}

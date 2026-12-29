@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using Serve100.Game;
+using Serve100.Host;
 using Serve100.Infrastructure.Resources;
 using Serve100.Protocol;
 
@@ -11,13 +12,18 @@ internal static class Client110AdventureFullTests
     public static IEnumerable<(string Name, Func<Task> Run)> Cases()
     {
         yield return ("110CN Arad Adventure C2S padding trim & 3-zone N1969 wire layout", AradAdventureWireAndPadding);
+        yield return ("110CN Arad Conquest completed-unclaimed run releases Busy and allows redispatch after rest", AradConquestCompletedRunReleasesBusy);
         yield return ("110CN N1331 mode=0/1/2 character collection, capsule charge/preview & ACK1469 layout", ProfileCollectionCapsuleAndAck1469);
+        yield return ("110CN C1395 mode=2 opens adventure collection UI 0x1b8 (self & other) while mode=0 keeps adventure team UI 0x1d7", AdventureProfileMode2CollectionRouting);
         yield return ("110CN N2177 other-achievements & N2178 category level-up wire layout", AchievementOtherAndLevelUpNotices);
         yield return ("110CN AdventureCollection C2138/ACK2138/N2433 wire layout & PVF parser", AdventureCollectionWireAndParser);
+        yield return ("110CN adventure collection equip registration satisfies guide quest 21651", AdventureCollectionEquipQuestReady);
         yield return ("110CN Arad Gabriel N1884/C1803/C1804 wire layout, state transitions & PVF parser", AradGabrielWireStateAndParser);
         yield return ("110CN MonsterCollection C2021-2023/N2208-2213 wire layout & padding trim", MonsterCollectionWireAndPadding);
         yield return ("110CN MonsterCollection refine/decompose/upgrade/group-reward/drop/grant rules", MonsterCollectionRulesAndFullLoop);
         yield return ("110CN ItemDictionaryBookmark C2032/N2224 wire layout & state transitions", ItemDictionaryBookmarkWireAndState);
+        yield return ("110CN WeeklyDungeonInfo C782/ACK782/N706 & C783/N708 config persistence", WeeklyDungeonInfoAndConfig);
+        yield return ("110CN history packing preserves JSON, copy, equality, Unicode and receipt proofs", PackedLoginReceipts);
         yield return ("110CN real Script.pvf loads AdventureCollection, MonsterCollection & Arad Gabriel", RealPvfIntegration);
     }
 
@@ -77,6 +83,58 @@ internal static class Client110AdventureFullTests
         return Task.CompletedTask;
     }
 
+    private static Task AradConquestCompletedRunReleasesBusy()
+    {
+        var s30015 = new LocalAradConquestStage(30015, 3600, 1, 1, 1001, 1, 1002, 1, 1003, 1000, 2000, [100, 200, 300], 1);
+        var s30018 = new LocalAradConquestStage(30018, 3600, 1, 1, 1001, 1, 1002, 1, 1003, 1000, 2000, [100, 200, 300], 2);
+        var zone = new LocalAradConquestZone(3, [s30015, s30018], MaxParallel: 2, HiddenRate: 0, HiddenItem: 0);
+        var catalog = new LocalAradConquestCatalog(
+            Zones: new Dictionary<int, LocalAradConquestZone> { [3] = zone }.ToImmutableSortedDictionary(),
+            Limits: new Dictionary<int, int> { [1] = 2, [2] = 2 }.ToImmutableSortedDictionary(),
+            RestSeconds: [1800],
+            Attributes: [1, 2, 3, 4, 5],
+            CharacterAttributes: new Dictionary<(byte Job, byte Grow), ImmutableArray<byte>> { [(1, 1)] = [1, 2] }.ToImmutableDictionary(),
+            AttributeScore: 10,
+            PowerScore: 100,
+            MaxOnlineScore: 100,
+            ScorePerMinute: 1);
+
+        ImmutableArray<LocalAradMember> team =
+            [new(1, 0, 8), new(1, 0, 13), new(1, 0, 14), new(1, 0, 17), default, default, default, default];
+        var roster = new LocalAradRoster([], team.Where(m => m != default)
+            .Select(m => new LocalAradUnit(m, "", 3, 1, 1, 50, 0, 8000, 0, 0)).ToImmutableArray());
+        var start = new DateTimeOffset(2026, 12, 20, 10, 0, 0, TimeSpan.FromHours(8));
+
+        var ready = LocalAradConquestRules.Refresh(new(TutorialCompleted: true), catalog, start, 17);
+        var running = LocalAradConquestRules.Start(ready, roster, catalog, 3, 30018, team, start, Guid.NewGuid(), 0);
+        Check.Equal(1, running.Conquest!.Runs[30018].Status);
+        Check.True(LocalAradConquestRules.Busy(running, team[0]));
+
+        ushort busyCode = 0;
+        try { LocalAradConquestRules.Start(running, roster, catalog, 3, 30015, team, start.AddMinutes(5), Guid.NewGuid(), 0); }
+        catch (LocalAradConquestRejection ex) { busyCode = ex.Code; }
+        Check.Equal((ushort)276, busyCode);
+
+        // Complete 30018 (Status=2, unclaimed); members enter 30-minute Rest at start+1h
+        var completed = LocalAradConquestRules.Refresh(running, catalog, start.AddMinutes(70), 17);
+        Check.Equal(2, completed.Conquest!.Runs[30018].Status);
+        Check.False(completed.Conquest.Runs[30018].Claimed);
+        Check.False(LocalAradConquestRules.Busy(completed, team[0]));
+
+        // During rest cooldown: rejects with 296 (resting), NOT 276 (busy)
+        ushort restCode = 0;
+        try { LocalAradConquestRules.Start(completed, roster, catalog, 3, 30015, team, start.AddMinutes(70), Guid.NewGuid(), 0); }
+        catch (LocalAradConquestRejection ex) { restCode = ex.Code; }
+        Check.Equal((ushort)296, restCode);
+
+        // After rest expires (start+2h): dispatching 30015 succeeds even before claiming 30018
+        var redispatched = LocalAradConquestRules.Start(completed, roster, catalog, 3, 30015, team, start.AddHours(2), Guid.NewGuid(), 0);
+        Check.Equal(1, redispatched.Conquest!.Runs[30015].Status);
+        Check.Equal(2, redispatched.Conquest.Runs[30018].Status);
+        Check.True(LocalAradConquestRules.Busy(redispatched, team[0]));
+        return Task.CompletedTask;
+    }
+
     private static Task ProfileCollectionCapsuleAndAck1469()
     {
         // N1331 mode=1 with capsule charge & preview
@@ -92,7 +150,9 @@ internal static class Client110AdventureFullTests
             ack: false,
             charge: 123456789ul,
             preview: 5000000u,
-            mode: 1);
+            mode: 1,
+            characterCount: 12,
+            loginStreak: 7);
 
         var r = new PacketReader(profileMode1);
         Check.Equal(1, r.I32()); // mode=1 preserves collection tree
@@ -104,8 +164,24 @@ internal static class Client110AdventureFullTests
         Check.Equal((byte)0, r.U8());
         var info = r.Block(LocalAdventurePackets.InfoBlob110Bytes);
         Check.Equal(LocalAdventurePackets.InfoBlob110Bytes, info.Length);
+        Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(info.Slice(LocalAdventurePackets.InfoBlob110LoginStreakOffset, 4)));
+        Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(info.Slice(LocalAdventurePackets.InfoBlob110CharacterCountOffset, 2)));
         Check.Equal(123456789ul, BinaryPrimitives.ReadUInt64LittleEndian(info.Slice(LocalAdventurePackets.InfoBlob110CapsuleChargeOffset, 8)));
         Check.Equal(5000000u, BinaryPrimitives.ReadUInt32LittleEndian(info.Slice(LocalAdventurePackets.InfoBlob110CapsulePreviewOffset, 4)));
+
+        // Login streak transitions respect the UTC+8 06:00 operational day boundary
+        var day1 = new DateTimeOffset(2026, 12, 18, 7, 0, 0, TimeSpan.FromHours(8));
+        var s1 = LocalAdventureState.Empty.WithLoginObserved(day1);
+        Check.Equal(1u, s1.ConsecutiveLoginDays);
+        var sameDayBeforeReset = new DateTimeOffset(2026, 12, 19, 5, 59, 0, TimeSpan.FromHours(8));
+        var sSame = s1.WithLoginObserved(sameDayBeforeReset);
+        Check.Equal(1u, sSame.ConsecutiveLoginDays);
+        var nextDayAfterReset = new DateTimeOffset(2026, 12, 19, 6, 0, 0, TimeSpan.FromHours(8));
+        var s2 = sSame.WithLoginObserved(nextDayAfterReset);
+        Check.Equal(2u, s2.ConsecutiveLoginDays);
+        var afterGap = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(8));
+        var sReset = s2.WithLoginObserved(afterGap);
+        Check.Equal(1u, sReset.ConsecutiveLoginDays);
 
         // N1331 mode=2 character collection (0x157C = 5500B), skips leading (Id=0, Count=0) sentinel
         LocalAdventureMemberView[] members =
@@ -170,6 +246,28 @@ internal static class Client110AdventureFullTests
         byte[] n2177 = Client110AchievementPackets.OtherNotice(cats, achs);
         Check.Bytes(n2176, n2177);
         return Task.CompletedTask;
+    }
+
+    private static Task AdventureCollectionEquipQuestReady()
+    {
+        var slippers = Quest(21651, Client110AdventureCollectionQuestRules.EquipObjectiveType, [100261068]);
+        var other = Quest(21652, Client110AdventureCollectionQuestRules.EquipObjectiveType, [100261069]);
+        var bookmark = Quest(21261, "encyclopedia bookmark", [1]);
+        var registered = ImmutableHashSet.Create(100261068u);
+        Check.True(Client110AdventureCollectionQuestRules.RegistersEquipItem(slippers, registered));
+        Check.True(!Client110AdventureCollectionQuestRules.RegistersEquipItem(other, registered));
+        Check.True(!Client110AdventureCollectionQuestRules.RegistersEquipItem(bookmark, registered));
+        Check.True(!Client110AdventureCollectionQuestRules.RegistersEquipItem(slippers, ImmutableHashSet<uint>.Empty));
+        return Task.CompletedTask;
+
+        static LocalQuestDefinition Quest(ushort id, string type, int[] data) => new(
+            id, LocalQuestKind.ClientAction, -1, data.ToImmutableArray(), new string('A', 64),
+            1, 100, -1, -1, -1, "guide", 0,
+            [], [], [], [], [], [], [], [], null)
+        {
+            Client110Verified = true,
+            ObjectiveType = type
+        };
     }
 
     private static Task AdventureCollectionWireAndParser()
@@ -305,10 +403,11 @@ internal static class Client110AdventureFullTests
 
         var t0 = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
         var openState = new LocalAradGabrielState(20261201, 2, true, t0.ToUnixTimeSeconds() + 600, rolled);
-        Check.Equal(600u, openState.RemainingSeconds(t0));
-        var expired = openState.Normalize(t0.AddSeconds(700));
-        Check.False(expired.IsOpen);
-        Check.Equal(0u, expired.RemainingSeconds(t0.AddSeconds(700)));
+        // Same-day shop stays open even after 30+ minutes (client has no intra-day expiry timer).
+        var laterSameDay = openState.Normalize(t0.AddHours(2));
+        Check.True(laterSameDay.IsOpen);
+        Check.Equal(2, laterSameDay.DailyOpens);
+        Check.Equal(1, laterSameDay.SafeItems.Length);
         var nextDay = openState.Normalize(t0.AddDays(1));
         Check.Equal(0, nextDay.DailyOpens);
         Check.False(nextDay.IsOpen);
@@ -667,5 +766,491 @@ internal static class Client110AdventureFullTests
         Check.Equal(13, gabriel.Offers.Length);
         Check.Equal(10000, gabriel.Offers.Sum(o => o.Weight));
         return Task.CompletedTask;
+    }
+
+    private static async Task AdventureProfileMode2CollectionRouting()
+    {
+        // 1. 协议层解析：110CN 6B / 16B padded 保留 mode；100 级非零 mode 仍抛 ProtocolException
+        byte[] c1395Mode2 = new byte[6];
+        BinaryPrimitives.WriteUInt16LittleEndian(c1395Mode2.AsSpan(0, 2), 19);
+        BinaryPrimitives.WriteUInt32LittleEndian(c1395Mode2.AsSpan(2, 4), 2u);
+        var req6 = LocalAdventurePackets.ReadProfileRequest(c1395Mode2, isClient110: true);
+        Check.Equal((ushort)19, req6.Target);
+        Check.Equal(2u, req6.Mode);
+
+        byte[] c1395Mode2Padded = new byte[16];
+        c1395Mode2.CopyTo(c1395Mode2Padded, 0);
+        byte[] trimmed = Client110PacketCodec.TrimKnownC2SPadding(1, LocalAdventurePackets.ProfileRequest, c1395Mode2Padded);
+        Check.Equal(6, trimmed.Length);
+        var reqPadded = LocalAdventurePackets.ReadProfileRequest(c1395Mode2Padded, isClient110: true);
+        Check.Equal((ushort)19, reqPadded.Target);
+        Check.Equal(2u, reqPadded.Mode);
+
+        byte[] c1395Mode0Padded = new byte[16];
+        BinaryPrimitives.WriteUInt16LittleEndian(c1395Mode0Padded.AsSpan(0, 2), 19);
+        var req0 = LocalAdventurePackets.ReadProfileRequest(c1395Mode0Padded, isClient110: true);
+        Check.Equal((ushort)19, req0.Target);
+        Check.Equal(0u, req0.Mode);
+        Check.Throws<ProtocolException>(() => LocalAdventurePackets.ReadProfileRequest(c1395Mode2Padded, isClient110: false));
+
+        var directory = new LocalAdventureDirectory(
+            ImmutableDictionary<ushort, byte>.Empty.Add(0x0001, 1));
+        var stats = new LocalCharacterStats(new Dictionary<string, long>
+        {
+            ["hp_max"] = 1000, ["mp_max"] = 500, ["strength"] = 100, ["vitality"] = 80,
+            ["intelligence"] = 90, ["spirit"] = 70, ["fire_resistance"] = 0, ["water_resistance"] = 0,
+            ["dark_resistance"] = 0, ["light_resistance"] = 0, ["inventory_limit"] = 100,
+            ["hp_regen_speed"] = 10, ["mp_regen_speed"] = 10, ["move_speed"] = 1000,
+            ["attack_speed"] = 1000, ["cast_speed"] = 1000, ["hit_recovery"] = 500,
+            ["jump_power"] = 100, ["weight"] = 10000
+        }.ToImmutableDictionary());
+        var selfChar = new LocalCharacter(101, 0, "图鉴剑魂", 0, 110, 0, 1, stats, 38, 1, 450, 210, 5, 0, "");
+        var otherChar = new LocalCharacter(202, 0, "他人旅人", 0, 110, 0, 1, stats, 38, 1, 460, 210, 5, 0, "");
+
+        var selfAchievement = new Client110AchievementProjection(
+            120,
+            [new Client110AchievementEntry(1, 2, 120)],
+            [new Client110AchievementEntry(1001, 2, 1), new Client110AchievementEntry(1002, 1, 0)]);
+        var otherAchievement = new Client110AchievementProjection(
+            240,
+            [new Client110AchievementEntry(2, 3, 240)],
+            [new Client110AchievementEntry(2001, 3, 5)]);
+
+        var selfSession = new GameSession(16, new AdventureProfileTestExecutor(selfAchievement));
+        var otherSession = new GameSession(16, new AdventureProfileTestExecutor(otherAchievement));
+        var noAchSession = new GameSession(16, new AdventureProfileTestExecutor(null));
+
+        await using var _s1 = selfSession;
+        await using var _s2 = otherSession;
+        await using var _s3 = noAchSession;
+
+        LocalAccountSnapshot MakeAccount(string accountId, Guid owner, LocalCharacter ch, string advName) =>
+            new LocalAccountSnapshot(accountId, owner, 1, LocalEntryPhase.TownReady, [ch], ch)
+            {
+                Adventure = new LocalAdventureState
+                {
+                    Name = advName,
+                    CreatedDate = 20261201u,
+                    Level = 40,
+                    Representatives = ImmutableDictionary<ushort, ushort>.Empty.Add(0x0001, ch.Id)
+                }
+            };
+
+        await selfSession.SubmitAsync(new AdventureProfileSeedCommand(MakeAccount("cloud:101", selfSession.Id, selfChar, "自团"), new(LocalChannelKind.Town)));
+        await otherSession.SubmitAsync(new AdventureProfileSeedCommand(MakeAccount("cloud:102", otherSession.Id, otherChar, "他团"), new(LocalChannelKind.Town)));
+        await noAchSession.SubmitAsync(new AdventureProfileSeedCommand(MakeAccount("cloud:103", noAchSession.Id, selfChar, "无成就团"), new(LocalChannelKind.Town)));
+
+        var selfSent = new List<WirePacket>();
+        var otherSent = new List<WirePacket>();
+        var noAchSent = new List<WirePacket>();
+        RouteContext? selfCtx = null, otherCtx = null;
+        IReadOnlyList<RouteContext> Peers() => [selfCtx!, otherCtx!];
+
+        selfCtx = new RouteContext(selfSession, (raw, _) =>
+        {
+            selfSent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask)
+        {
+            Client110Bridge = true,
+            OnlinePeers = Peers
+        };
+        otherCtx = new RouteContext(otherSession, (raw, _) =>
+        {
+            otherSent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask)
+        {
+            Client110Bridge = true,
+            OnlinePeers = Peers
+        };
+        var noAchCtx = new RouteContext(noAchSession, (raw, _) =>
+        {
+            noAchSent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask)
+        {
+            Client110Bridge = true
+        };
+
+        byte[] BuildC1395(ushort actor, uint mode)
+        {
+            var b = new byte[6];
+            BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(0, 2), actor);
+            BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(2, 4), mode);
+            return b;
+        }
+
+        void AssertCollectionAck(WirePacket ack, ushort expectedActor, int expectedCatId, int expectedAchCount, int expectedAchId)
+        {
+            Check.Equal((byte)1, ack.Class);
+            Check.Equal(LocalAdventurePackets.ProfileRequest, ack.Opcode);
+            var r = new PacketReader(ack.Body);
+            Check.Equal((byte)1, r.U8());
+            Check.Equal(2, r.I32());
+            Check.Equal(expectedActor, r.U16());
+            var collectionBlob = r.Block(LocalAdventurePackets.CollectionBlob110Bytes);
+            Check.Equal(LocalAdventurePackets.CollectionBlob110Bytes, collectionBlob.Length);
+            int catCount = r.I32();
+            if (expectedCatId > 0)
+            {
+                Check.Equal(1, catCount);
+                Check.Equal(expectedCatId, r.I32());
+                _ = r.I32();
+                _ = r.I32();
+            }
+            else
+            {
+                Check.Equal(0, catCount);
+            }
+            int achCount = r.I32();
+            Check.Equal(expectedAchCount, achCount);
+            if (expectedAchCount > 0)
+            {
+                Check.Equal(expectedAchId, r.I32());
+                _ = r.I32();
+                _ = r.I32();
+            }
+            Check.Equal(0u, r.U32());
+            Check.Equal((ushort)0, r.U16());
+            r.End();
+        }
+
+        // 2. 自己点击 Esc「冒险图鉴」(mode=2) -> 单帧 ACK1395(mode=2) + 0x157C + 成就尾 (触发 UI 0x1b8)
+        byte[] selfMode2Req = BuildC1395(selfChar.Id, 2u);
+        await LocalAdventureModule.HandleAsync(
+            new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalAdventurePackets.ProfileRequest, 11, false, selfMode2Req, selfMode2Req),
+            selfCtx, directory, default);
+        Check.Equal(1, selfSent.Count);
+        AssertCollectionAck(selfSent[0], selfChar.Id, expectedCatId: 1, expectedAchCount: 1, expectedAchId: 1001);
+
+        // 3. 无成就执行器兜底时，mode=2 仍必带完整空 14B 成就尾，防止客户端 0x1245160 截断
+        await LocalAdventureModule.HandleAsync(
+            new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalAdventurePackets.ProfileRequest, 12, false, selfMode2Req, selfMode2Req),
+            noAchCtx, directory, default);
+        Check.Equal(1, noAchSent.Count);
+        AssertCollectionAck(noAchSent[0], selfChar.Id, expectedCatId: 0, expectedAchCount: 0, expectedAchId: 0);
+
+        // 4. 自己点击「冒险团」(mode=0) -> 保持先推 N1331(mode=2)，再发 ACK1395(mode=1) 打开 UI 0x1d7
+        selfSent.Clear();
+        byte[] selfMode0Req = BuildC1395(selfChar.Id, 0u);
+        await LocalAdventureModule.HandleAsync(
+            new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalAdventurePackets.ProfileRequest, 13, false, selfMode0Req, selfMode0Req),
+            selfCtx, directory, default);
+        Check.Equal(2, selfSent.Count);
+        Check.Equal((byte)0, selfSent[0].Class);
+        Check.Equal(LocalAdventurePackets.ProfileNotice, selfSent[0].Opcode);
+        Check.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(selfSent[0].Body));
+        Check.Equal((byte)1, selfSent[1].Class);
+        Check.Equal(LocalAdventurePackets.ProfileRequest, selfSent[1].Opcode);
+        Check.Equal((byte)1, selfSent[1].Body[0]);
+        Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(selfSent[1].Body.AsSpan(1, 4)));
+
+        // 5. 查看他人冒险图鉴 (C1395(other, mode=2)) -> ACK1395(mode=2) 携带他人 0x157C + 成就尾
+        selfSent.Clear();
+        byte[] otherMode2Req = BuildC1395(otherChar.Id, 2u);
+        await LocalAdventureModule.HandleAsync(
+            new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalAdventurePackets.ProfileRequest, 14, false, otherMode2Req, otherMode2Req),
+            selfCtx, directory, default);
+        Check.Equal(1, selfSent.Count);
+        AssertCollectionAck(selfSent[0], otherChar.Id, expectedCatId: 2, expectedAchCount: 1, expectedAchId: 2001);
+
+        // 6. 查看他人冒险团 (C1395(other, mode=0)) -> 保持 N1331(mode=2) + N2177 + ACK1395(mode=1)
+        selfSent.Clear();
+        byte[] otherMode0Req = BuildC1395(otherChar.Id, 0u);
+        await LocalAdventureModule.HandleAsync(
+            new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, LocalAdventurePackets.ProfileRequest, 15, false, otherMode0Req, otherMode0Req),
+            selfCtx, directory, default);
+        Check.Equal(3, selfSent.Count);
+        Check.Equal(LocalAdventurePackets.ProfileNotice, selfSent[0].Opcode);
+        Check.Equal(Client110AchievementPackets.OtherNoticeOpcode, selfSent[1].Opcode);
+        Check.Equal(LocalAdventurePackets.ProfileRequest, selfSent[2].Opcode);
+        Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(selfSent[2].Body.AsSpan(1, 4)));
+    }
+
+    private sealed record AdventureProfileSeedCommand(LocalAccountSnapshot Account, LocalChannelState Channel) : SessionCommand;
+    private sealed record AdventureProfileSeedOutcome(LocalAccountSnapshot Account, LocalChannelState Channel) : IModuleOutcome
+    {
+        public string Status => "Seeded";
+        public ImmutableArray<IModuleState> StateChanges => [Account, Channel];
+    }
+
+    private sealed class AdventureProfileTestStore : ILocalEntryStore, ILocalAdventureStore
+    {
+        public Task InitializeLocalEntryAsync(CancellationToken token) => Task.CompletedTask;
+        public Task<LocalAccountSnapshot> ReadLocalEntryAsync(Guid owner, long epoch, CancellationToken token) => throw new NotSupportedException();
+        public Task ValidateLocalOwnerAsync(LocalAccountSnapshot account, CancellationToken token) => Task.CompletedTask;
+        public ValueTask<IPreparedLocalEntryWrite> PrepareLoginAsync(Guid owner, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<IPreparedLocalEntryWrite> PrepareCreateAsync(LocalAccountSnapshot expected, string name, LocalCharacterTemplate template, uint created, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<IPreparedLocalEntryWrite> PrepareSaveAsync(LocalAccountSnapshot expected, LocalAccountSnapshot next, bool releaseOwner, CancellationToken token) => throw new NotSupportedException();
+        public Task ReleaseOwnerAsync(Guid owner, CancellationToken token) => Task.CompletedTask;
+        public ValueTask<IPreparedLocalEntryWrite> PrepareChallengeSelectionAsync(LocalAccountSnapshot account, ushort category, LocalAdventureDirectory directory, CancellationToken token) => throw new NotSupportedException();
+        public Task<bool> AdventureNameAvailableAsync(LocalAccountSnapshot account, string name, CancellationToken token) => Task.FromResult(true);
+        public ValueTask<IPreparedLocalEntryWrite> PrepareAdventureAsync(LocalAccountSnapshot account, LocalAdventureState next, LocalAdventureCandidate? candidate, LocalAdventureDirectory directory, CancellationToken token, ushort? removeProfession = null) => throw new NotSupportedException();
+    }
+
+    private sealed class AdventureProfileTestExecutor(Client110AchievementProjection? achievementProjection) : ICommandExecutor
+    {
+        private static readonly AdventureProfileTestStore Store = new();
+
+        public ValueTask<CommandEffect> ExecuteAsync(SessionCommand command, CommandContext context, CancellationToken token) => command switch
+        {
+            AdventureProfileSeedCommand seed => ValueTask.FromResult(new CommandEffect("Seed", new AdventureProfileSeedOutcome(seed.Account, seed.Channel))),
+            LocalAdventureRequest adv => LocalAdventureRules.ExecuteAsync(Store, adv, context, token),
+            LocalAdventureWeeklyDungeonConfigCommand weeklyCfg => LocalAdventureWeeklyDungeonConfigRules.ExecuteAsync(Store, weeklyCfg, context, token),
+            LocalCharacterInfoCommand => ValueTask.FromResult(new CommandEffect("LocalCharacterInfo",
+                new LocalEntryOutcome(LocalEntryStatus.CharacterInfo, context.Snapshot.Get<LocalAccountSnapshot>()!))),
+            Client110AchievementProjectCommand when achievementProjection is not null => ValueTask.FromResult(
+                new CommandEffect("Achievement", new Client110AchievementOutcome(achievementProjection))),
+            _ => ValueTask.FromResult(new CommandEffect("Unhandled"))
+        };
+    }
+
+    private sealed class WeeklyDungeonTestAdvancedStore(Client110AdvancedDungeonWeeklyState state) : IClient110AdvancedDungeonStore
+    {
+        public Task<Client110AdvancedDungeonWeeklyState> ReadWeeklyAsync(string account, CancellationToken token)
+            => Task.FromResult(state);
+        public Task<Client110AdvancedDungeonWeeklyState> MutateWeeklyAsync(
+            string account,
+            Func<Client110AdvancedDungeonWeeklyState, Client110AdvancedDungeonWeeklyState> mutator,
+            CancellationToken token)
+            => Task.FromResult(mutator(state));
+        public Task<Client110NoblessePersistedState> ReadNoblesseAsync(string account, CancellationToken token)
+            => throw new NotSupportedException();
+        public Task<Client110NoblessePersistedState> MutateNoblesseAsync(
+            string account,
+            Func<Client110NoblessePersistedState, Client110NoblessePersistedState> mutator,
+            CancellationToken token)
+            => throw new NotSupportedException();
+        public Task<Client110ElvenmerePersistedState> ReadElvenmereAsync(string account, CancellationToken token)
+            => throw new NotSupportedException();
+        public Task<Client110ElvenmerePersistedState> MutateElvenmereAsync(
+            string account,
+            Func<Client110ElvenmerePersistedState, Client110ElvenmerePersistedState> mutator,
+            CancellationToken token)
+            => throw new NotSupportedException();
+        public Task<LocalAssetsSnapshot?> ReadAccountCharacterAssetsAsync(string account, ushort characterId, CancellationToken token)
+            => Task.FromResult<LocalAssetsSnapshot?>(null);
+        public Task<bool> DeliverSystemMailToAccountCharacterAsync(
+            string account, ushort characterId, string sender, LocalSystemMailDraft draft, uint itemId, CancellationToken token)
+            => throw new NotSupportedException();
+        public ValueTask<IPreparedLocalAssetsWrite> PrepareNoblesseRewardsAsync(
+            LocalAccountSnapshot account, LocalAssetsSnapshot assets, Client110NoblesseDistribution distribution, CancellationToken token)
+            => throw new NotSupportedException();
+    }
+
+    private static Task PackedLoginReceipts()
+    {
+        var history=new LocalRewardReceipt.HistoryBatch();
+        var saved=new List<LocalRewardReceipt>();
+        var original=Enumerable.Range(0,300).Select(i=>new LocalRewardReceipt(
+            "dungeon-death:"+i,new string('界',1000)+i+"\\n雪🌐",new string('x',1024)+i,i+1)).ToArray();
+        foreach(var row in original)history.Add(row,saved.Add);
+        history.Flush(saved.Add);
+        Check.Equal(original.Length,saved.Count);
+        Check.True(history.ChargedBytes<original.Length*1200);
+        for(int i=0;i<original.Length;i++)
+        {
+            var row=original[i];var actual=saved[i];
+            Check.True(row==actual&&row.GetHashCode()==actual.GetHashCode());
+            Check.True(LocalItemRules.SameReceipt(row,actual));
+            Check.Equal(row.Result,(actual with {Input="edited"}).Result);
+            Check.Equal(row.Input,(actual with {Result="edited"}).Input);
+            Check.False(LocalItemRules.SameReceipt(row,actual with {Input="edited"}));
+        }
+        var first=original[0];
+        var json=System.Text.Json.JsonSerializer.Serialize(saved[0]);
+        Check.Equal(System.Text.Json.JsonSerializer.Serialize(new {first.Key,first.Input,first.Result,first.Revision,first.Grants}),json);
+        Check.True(LocalItemRules.SameReceipt(first,System.Text.Json.JsonSerializer.Deserialize<LocalRewardReceipt>(json)!));
+        return Task.CompletedTask;
+    }
+
+    private sealed class RosterProbe : IClient110WeeklyReceiptStore
+    {
+        public int Calls;
+        public async Task<IReadOnlyDictionary<ushort,ImmutableDictionary<string,LocalRewardReceipt>>> ReadWeeklyReceiptsAsync(
+            LocalAccountSnapshot account,IReadOnlyList<LocalCharacter> characters,CancellationToken token)
+        {
+            await Task.CompletedTask;
+            Calls++;
+            Check.True(characters.Select(c=>c.Id).SequenceEqual(new ushort[]{101,102}));
+            return new Dictionary<ushort,ImmutableDictionary<string,LocalRewardReceipt>>();
+        }
+    }
+
+    private static async Task WeeklyDungeonInfoAndConfig()
+        {
+            // 1. Verify C782 variable-length padding trim (>32B multi-character request must NOT truncate to 32B)
+            byte[] c782Logical;
+            {
+                using var ms = new MemoryStream();
+                ms.WriteByte(1); // serverGroup
+                ms.WriteByte(31); // pre-bakal
+                ms.WriteByte(5); // 5 characters
+                foreach (string name in new[] { "Archer", "Creator", "GSD", "Exo", "PalaMi" })
+                {
+                    byte[] nb = System.Text.Encoding.ASCII.GetBytes(name);
+                    byte[] len = new byte[4];
+                    BinaryPrimitives.WriteUInt32LittleEndian(len, (uint)nb.Length);
+                    ms.Write(len);
+                    ms.Write(nb);
+                }
+                c782Logical = ms.ToArray();
+            }
+            Check.True(c782Logical.Length > 32, "5-character C782 must exceed 32 bytes");
+            int paddedLen = ((c782Logical.Length + 7) / 8) * 8;
+            byte[] c782Padded = new byte[paddedLen];
+            c782Logical.CopyTo(c782Padded, 0);
+            byte[] c782Trimmed = Client110PacketCodec.TrimKnownC2SPadding(1, Client110WeeklyDungeonPackets.RequestInfoOpcode, c782Padded);
+            Check.Equal(c782Logical.Length, c782Trimmed.Length);
+            var parsedReq = Client110WeeklyDungeonPackets.ReadRequestInfo(c782Trimmed);
+            Check.Equal((byte)1, parsedReq.ServerGroup);
+            Check.Equal((byte)31, parsedReq.DungeonType);
+            Check.Equal(5, parsedReq.CharacterNames.Length);
+            Check.Equal("PalaMi", parsedReq.CharacterNames[4]);
+
+            // 2. Verify C783 5B padding trim (8B -> 5B)
+            byte[] c783Padded = [28, 31, 32, 34, 0xFF, 0, 0, 0];
+            byte[] c783Trimmed = Client110PacketCodec.TrimKnownC2SPadding(1, Client110WeeklyDungeonPackets.SetConfigOpcode, c783Padded);
+            Check.Equal(5, c783Trimmed.Length);
+            var parsedCols = Client110WeeklyDungeonPackets.ReadSetConfig(c783Trimmed);
+            Check.True(parsedCols.SequenceEqual(new byte[] { 28, 31, 32, 34, 0xFF }));
+
+            // 3. Seed an account with a Lv106 and a Lv110 character + StormWrath + AdvancedDungeon usage
+            var now = new DateTimeOffset(2026, 4, 16, 12, 0, 0, TimeSpan.FromHours(8));
+            long weekKey = Client110AdvancedDungeonWeeklyRules.CurrentWeek(now);
+            var stats = new LocalCharacterStats(new Dictionary<string, long>
+            {
+                ["hp_max"] = 1000, ["mp_max"] = 500, ["strength"] = 100, ["vitality"] = 80,
+                ["intelligence"] = 90, ["spirit"] = 70, ["fire_resistance"] = 0, ["water_resistance"] = 0,
+                ["dark_resistance"] = 0, ["light_resistance"] = 0, ["inventory_limit"] = 100,
+                ["hp_regen_speed"] = 10, ["mp_regen_speed"] = 10, ["move_speed"] = 1000,
+                ["attack_speed"] = 1000, ["cast_speed"] = 1000, ["hit_recovery"] = 500,
+                ["jump_power"] = 100, ["weight"] = 10000
+            }.ToImmutableDictionary());
+            var lv106 = new LocalCharacter(101, 0, "Archer", 0, 106, 0, 1, stats, 38, 1, 450, 210, 5, 0, "");
+            var lv110 = new LocalCharacter(102, 1, "Creator", 10, 110, 0, 1, stats, 38, 1, 450, 210, 5, 0, "");
+            var stormWeek = new LocalStormWrathWeek(
+                weekKey,
+                ImmutableArray.Create((ushort)102),
+                ImmutableArray.Create((ushort)102));
+            var advState = LocalAdventureState.Empty with
+            {
+                Name = "TestAdv",
+                CreatedDate = 20260401,
+                StormWrathWeek = stormWeek
+            };
+
+            await using var session = new GameSession(16, new AdventureProfileTestExecutor(null));
+            var account = new LocalAccountSnapshot("cloud:101", session.Id, 1, LocalEntryPhase.TownReady, [lv106, lv110], lv110)
+            {
+                Adventure = advState
+            };
+            await session.SubmitAsync(new AdventureProfileSeedCommand(account, new LocalChannelState(LocalChannelKind.Town)), default);
+
+            var advWeekly = new Client110AdvancedDungeonWeeklyState(
+                weekKey,
+                ImmutableDictionary<ushort, ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>>.Empty.Add(
+                    102,
+                    ImmutableDictionary<uint, Client110AdvancedDungeonUsageEntry>.Empty
+                        .Add(Client110AdvancedDungeonWeeklyRules.DcodDungeonId, new(EntryUsed: 3, RewardUsed: 3))
+                        .Add(Client110AdvancedDungeonWeeklyRules.GaeBolgF1DungeonId, new(EntryUsed: 2, RewardUsed: 1))));
+
+            var probe = new RosterProbe();
+            var routes = Client110WeeklyDungeonModule.Routes(
+                offlineStore: probe,
+                advancedStore: new WeeklyDungeonTestAdvancedStore(advWeekly),
+                clock: () => now).ToDictionary(k => k.Key.Opcode, v => v.Value);
+
+            var sent = new List<WirePacket>();
+            var ctx = new RouteContext(
+                session,
+                (frame, _) =>
+                {
+                    sent.Add(PacketCodec.Decode(frame, TransportKind.Game, PacketDirection.ServerToClient));
+                    return ValueTask.CompletedTask;
+                },
+                (_, _) => ValueTask.CompletedTask)
+            {
+                Client110Bridge = true
+            };
+
+            // 4. Send C783 -> persists WeeklyDungeonConfig to session account snapshot (no ACK)
+            await routes[Client110WeeklyDungeonPackets.SetConfigOpcode].HandleAsync(
+                new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, Client110WeeklyDungeonPackets.SetConfigOpcode, 1, false, c783Trimmed, c783Trimmed),
+                ctx, default);
+            Check.Equal(0, sent.Count);
+            var updatedAccount = session.Snapshot.Get<LocalAccountSnapshot>()!;
+            Check.True(updatedAccount.Adventure.WeeklyDungeonConfig is { IsDefault: false } savedCfg
+                && savedCfg.SequenceEqual(new byte[] { 28, 31, 32, 34, 0xFF }));
+            Check.False(advState.Same(updatedAccount.Adventure));
+
+            // 5. SynchronizeTown110Async pushes N708 with those exact 5 bytes
+            await Client110AccountFlagModule.SynchronizeTown110Async(ctx, updatedAccount, 2, default);
+            var n708 = sent.SingleOrDefault(p => p.Opcode == Client110WeeklyDungeonPackets.ConfigNoticeOpcode);
+            Check.True(n708 is not null, "SynchronizeTown110Async must push N708 when WeeklyDungeonConfig is saved");
+            Check.Equal(5, n708!.Body.Length);
+            Check.True(n708.Body.SequenceEqual(new byte[] { 28, 31, 32, 34, 0xFF }));
+
+            // 6. Send C782 -> receives ACK782([1]) + N706 with both Archer (Lv106) and Creator (Lv110)
+            sent.Clear();
+            byte[] c782Body;
+            {
+                using var ms = new MemoryStream();
+                ms.WriteByte(1);
+                ms.WriteByte(31);
+                ms.WriteByte(2);
+                foreach (string name in new[] { "Archer", "Creator" })
+                {
+                    byte[] nb = System.Text.Encoding.ASCII.GetBytes(name);
+                    byte[] len = new byte[4];
+                    BinaryPrimitives.WriteUInt32LittleEndian(len, (uint)nb.Length);
+                    ms.Write(len);
+                    ms.Write(nb);
+                }
+                c782Body = ms.ToArray();
+            }
+            await routes[Client110WeeklyDungeonPackets.RequestInfoOpcode].HandleAsync(
+                new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, Client110WeeklyDungeonPackets.RequestInfoOpcode, 3, false, c782Body, c782Body),
+                ctx, default);
+            Check.Equal(2, sent.Count);
+            Check.Equal(1,probe.Calls);
+            Check.Equal(Client110WeeklyDungeonPackets.RequestInfoOpcode, sent[0].Opcode);
+            Check.Equal((byte)1, sent[0].Body[0]);
+            Check.Equal(Client110WeeklyDungeonPackets.InfoNoticeOpcode, sent[1].Opcode);
+
+            // Verify N706 wire layout
+            byte[] n706 = sent[1].Body;
+            Check.Equal((byte)1, n706[0]); // serverGroup
+            Check.Equal((byte)2, n706[1]); // 2 characters
+            int pos = 2;
+
+            // Row 0: Archer (Lv106)
+            uint name0Len = BinaryPrimitives.ReadUInt32LittleEndian(n706.AsSpan(pos));
+            pos += 4;
+            Check.Equal("Archer", System.Text.Encoding.ASCII.GetString(n706, pos, (int)name0Len));
+            pos += (int)name0Len;
+            ReadOnlySpan<byte> row0 = n706.AsSpan(pos, Client110WeeklyDungeonPackets.CharacterStructBytes);
+            Check.Equal((byte)1, row0[0x160 + 27]); // Lv106 can enter Ozma (100-cap)
+            Check.Equal((byte)1, row0[0x160 + 15]); // Lv106 can enter Siroco (100-cap)
+            Check.Equal((byte)0, row0[0x160 + 31]); // Lv106 cannot enter Pre-Bakal (110-cap)
+            Check.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(row0[(31 * 4)..])); // NOT -100 sentinel
+            pos += Client110WeeklyDungeonPackets.CharacterStructBytes;
+
+            // Row 1: Creator (Lv110)
+            uint name1Len = BinaryPrimitives.ReadUInt32LittleEndian(n706.AsSpan(pos));
+            pos += 4;
+            Check.Equal("Creator", System.Text.Encoding.ASCII.GetString(n706, pos, (int)name1Len));
+            pos += (int)name1Len;
+            ReadOnlySpan<byte> row1 = n706.AsSpan(pos, Client110WeeklyDungeonPackets.CharacterStructBytes);
+            Check.Equal((byte)1, row1[0x160 + 31]); // Lv110 can enter Pre-Bakal
+            Check.Equal((byte)1, row1[0x160 + 33]); // Lv110 can enter Gaebolg
+            Check.Equal((byte)1, row1[0x160 + 40]); // Lv110 can enter DCOD
+            Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(row1[(30 * 4)..])); // StormWrath weekly cleared = 1
+            Check.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(row1[(40 * 4)..])); // DCOD weekly used = 3
+            Check.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(row1[(33 * 4)..])); // Gaebolg weekly used = 2
+            Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(row1[(0x18C + 33 * 4)..])); // Gaebolg reward used = 1
+            pos += Client110WeeklyDungeonPackets.CharacterStructBytes;
+            Check.Equal(n706.Length, pos);
     }
 }

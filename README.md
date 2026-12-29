@@ -1,5 +1,5 @@
-> **[110CN 参考包 · 2026.12.18-live.2](https://github.com/likingsdee/110cn/releases/tag/110cn-20261218-live2)**
-> 下载 110CN-20261218-live2-full.zip 获得完整 PVF、Linux 服务端、网关、Windows 登录器和源码。首次部署请读 [参考包说明](REFERENCE-110CN.md)。以下为原工程说明，资源路径和版本以参考包为准。
+> **[110CN 参考包 · 2026 年 12 月 29 日](https://github.com/likingsdee/110cn/releases/tag/110cn-20261229-58bab80)**
+> 下载 [完整 ZIP](https://github.com/likingsdee/110cn/releases/download/110cn-20261229-58bab80/110CN-20261229-58bab80-full.zip) 获取服务端、网关、PVF、登录器和构建素材。请先读 [参考包说明](REFERENCE-110CN.md)，了解部署条件和编译方法。
 
 # DNF 110 级服务端（幽暗岛版本）
 
@@ -45,9 +45,14 @@
 # 同时发布 110CN 登录器 (Launcher110) 与 Linux x64 服务端/网关 (CloudServer110)
 .\CloudLauncher\Build-110CN.ps1 -PvfPath "D:\DNF\110CN\Script.pvf"
 
-# 如仅构建 Windows x64 110CN 登录器：
-.\CloudLauncher\Build-110CN.ps1 -LauncherOnly
+# 仅构建登录器，首次可从同一客户端准备图片
+.\CloudLauncher\Build-110CN.ps1 -LauncherOnly -PvfPath "D:\DNF\110CN\Script.pvf"
+
+# 已有七张 PNG 时也可以直接指定目录
+.\CloudLauncher\Build-110CN.ps1 -LauncherOnly -ClientAssets "D:\DNF\LauncherAssets"
 ```
+
+首次构建会从 `Script.pvf` 同目录下的 `TCLS/ui/movie/static` 提取登录器素材，后续复用 `CloudLauncher/UI110/artifacts/ClientAssets`。只有独立 PVF 或使用其他素材时，请加 `-ClientAssets` 指向已准备的目录。图片仅供本机构建使用，不纳入 Git。
 
 若在本机直接运行 `Serve100.Host` 调试 110CN，请在 `Server/config/local.json` 中合并以下配置：
 

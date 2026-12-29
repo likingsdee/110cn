@@ -1,0 +1,253 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4858c20",
+      "name": "character_read_event_value_fe1c",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "返回接收者 +0xfe1c 的 32 位值。太古化身更新和动作比较分支均有调用，与 0x48a88c0 写入处配对。",
+      "related_opcodes": [],
+      "key_offsets": "0x4858c20 8b811cfe0000 0x4858c26 c3 0x1685eb4 e8672d1d03 0x1685eb9 83f802 0x1685ebc 756e 0x1685eca ba02000000 0x1685ed6 e8b5d69802 0x1685f22 ba8d010000 0x1685f27 e8b4a42603 0x48a88c0 89911cfe0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4013590",
+      "name": "skill_buffer_write_dword",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "397 相关调用使用的公共缓冲区操作。按 +0x10 游标向 +8 所指区域写入 EDX，再推进 4 字节。此处不确定线上协议或方向。",
+      "related_opcodes": [],
+      "key_offsets": "0x4013590 4c634110 0x4013594 488b4108 0x4013598 41891400 0x401359c 83411004 0x40135a0 c3 0x1686020 ba02000000 0x168602c e85fd59802 0x1686065 ba8d010000 0x168606a e871a32603 0x16868b3 33d2 0x16868bc e8cfcc9802",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x40132f0",
+      "name": "skill_buffer_read_dword",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "以 +0x20 游标从 +0x18 所指区域读 4 字节到 RDX 所指内存，游标推进 4。太古化身事件中用来读取分支值。",
+      "related_opcodes": [],
+      "key_offsets": "0x40132f0 4c634120 0x40132f4 488b4118 0x40132f8 458b0400 0x40132fc 448902 0x40132ff 83412004 0x4013303 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4013540",
+      "name": "skill_buffer_write_byte",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "按 +0x10 游标向 +8 所指区域写入 DL，游标加一。与 0x4013590 的写入宽度不同。",
+      "related_opcodes": [],
+      "key_offsets": "0x4013540 4c634110 0x4013544 488b4108 0x4013548 41881400 0x401354c ff4110 0x401354f c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1685620",
+      "name": "mage_precencia_form_active",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "检查 +0x260 关联、计数及 +0x268 指针，对后者虚表 +0x178 的返回值作非零判断。任一条件不满足即返回 0，否则返回 1。炫纹簇动作选择会经 0x4f69b00 查询此值。",
+      "related_opcodes": [],
+      "key_offsets": "0x1685624 488b8160020000 0x168562e 7426 0x1685630 83780800 0x1685634 7420 0x1685636 488b8968020000 0x1685640 7414 0x1685645 ff9078010000 0x168564b 84c0 0x168564d 7407 0x168564f b001 0x1685656 32c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f69b00",
+      "name": "mage_precencia_motion_check",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "按 (182,397) 查找，要求结果非空且 0x406cbb0 返回正数，再尾跳到 0x1685620。失败返回 0。此查询参与炫纹簇两组动作的选择。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f69b06 bab6000000 0x4f69b0b 41b88d010000 0x4f69b11 e84ae88eff 0x4f69b19 4885c0 0x4f69b1c 7419 0x4f69b21 e88a3010ff 0x4f69b26 85c0 0x4f69b28 7e0d 0x4f69b32 e9e9ba71fc 0x4f69b37 32c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x40715e0",
+      "name": "skill_select_indexed_motion",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "397 和 321 的虚表 +0x3c8。EDX 编号转 R8D，经虚表 +0x3c0 获取引用后交给 0x4071520。",
+      "related_opcodes": [],
+      "key_offsets": "0x40715ff 448bc2 0x4071602 488d542428 0x4071607 ff90c0030000 0x407160e 488bd0 0x4071614 e807ffffff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x406abe0",
+      "name": "skill_lookup_indexed_motion",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "虚表 +0x3c0。按关联分支使用 +0x178 或 +0x1230 取引用。后者从 +0x68、+0x70 取得接收者，与形态对象自身的 +0x178 不能混用。",
+      "related_opcodes": [],
+      "key_offsets": "0x406abfe 488b8180000000 0x406ac0a 44395008 0x406ac38 ff9078010000 0x406ac40 488b4168 0x406ac49 44395008 0x406ac4f 488b4170 0x406ac53 488d48d0 0x406ac74 ff9030120000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4071520",
+      "name": "skill_apply_motion_reference",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "检查技能虚表 +0x540 的接收者。有效时复制引用并交给接收者虚表 +0x370。不能仅凭此调用断言原动作已经停止。",
+      "related_opcodes": [],
+      "key_offsets": "0x4071541 ff9040050000 0x4071547 4885c0 0x407155c ff9040050000 0x4071562 4c8bc0 0x4071577 f0ff4108 0x4071582 4889442428 0x4071587 48894c2430 0x407158c 498b00 0x407158f 488d542428 0x4071594 498bc8 0x4071597 ff9070030000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f912d0",
+      "name": "mage_motion_reference_dispatch",
+      "class_or_module": "女法师 / 动作",
+      "summary_cn": "女法师候选虚表 0x8a14110 的 +0x370。先将引用交给 0x44985f0，之后另查 (83,247)。后者不是 397 形态检查。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f912ed 488bda 0x4f91317 488b03 0x4f9131a 4889442428 0x4f91324 488d542428 0x4f91329 e8c27250ff 0x4f9132e ba53000000 0x4f91333 41b8f7000000 0x4f9133c e81f708cff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4fad720",
+      "name": "mage_precencia_update_five_slots",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "397 更新的首项为 0 时有分支调用。置接收者 +0x127b8 字节为 1，再以 0 至 4 依次调用 0x4fb0910。未确定各项业务含义。",
+      "related_opcodes": [],
+      "key_offsets": "0x4fad72d c681b827010001 0x4fad734 33db 0x4fad736 8bd3 0x4fad73b e8d0310000 0x4fad740 ffc3 0x4fad742 83fb04 0x4fad745 7eef",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cac70",
+      "name": "mage_chaser_cluster_init",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "登记对 (140,321)，公共初始化后将虚表设为 0x7c5b448。+0x168 选择动作，+0x188 处理输入，+0x2b0 比较动作，+0x468 处理对象相关分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f93e13 ba8c000000 0x4f93e18 41b841010000 0x4f93e21 e8baec8cff 0x4f93e3d 41b841010000 0x4f93e49 e8226e43fd 0x4f93e53 41b941010000 0x4f93e59 41b88c000000 0x4f93e65 e8769b8cff 0x23cac8d e8ae77c901 0x23cac93 488d05ae078905 0x23cac9a 488906",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23caf40",
+      "name": "mage_chaser_cluster_input",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "先以 321 调用 CheckSkillInput，再检查 +0x2268。通过的分支有 0x40740d0 校验，并可转入 (0,1) 调用 0x23cd080。另有直接调用 0x23cb2a0 的分支。不可把所有输入都视为动作 140。",
+      "related_opcodes": [],
+      "key_offsets": "0x23caf6c ba41010000 0x23caf71 e87afb6602 0x23caf76 83f8ff 0x23caf79 0f8409030000 0x23caff3 ba41010000 0x23cafff ff9068220000 0x23cb007 0f8446010000 0x23cb0b4 c745e041010000 0x23cb0bb e81090ca01 0x23cb0c2 757d 0x23cb0cc 83f808 0x23cb0d7 e89419ca01 0x23cb0de 7553 0x23cb113 e888010000 0x23cb133 33d2 0x23cb138 448d4201 0x23cb13c e83f1f0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cd080",
+      "name": "mage_chaser_cluster_action_request",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "条件满足时将 EDX 作为整数参数，原 R8D 转为 R9D，EDX 改为 140，调用 0x40645c0。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cd09c 418bf0 0x23cd09f 8bfa 0x23cd0a4 e82714ca01 0x23cd0a9 3c01 0x23cd0ab 0f85e1000000 0x23cd0e0 89bc2498000000 0x23cd0f3 893a 0x23cd10a e841c4d7fd 0x23cd11e 448bce 0x23cd121 4c8d442448 0x23cd126 ba8c000000 0x23cd12e e88d74c901",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cd1c0",
+      "name": "mage_chaser_cluster_motion_pair",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "首个整数保存到 +0x258。值 0 时按 0x4f69b00 的结果选择 381 或 190，值 1 时选择 382 或 191，均经虚表 +0x3c8。此处选择动作时会查形态，尚未证实能从播放中途继续。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cd1de 488b4b08 0x23cd1f6 8b01 0x23cd1fa 898758020000 0x23cd20c 8b8f58020000 0x23cd212 85c9 0x23cd214 0f84b5000000 0x23cd21a 83f901 0x23cd21d 0f8571010000 0x23cd26f e88cc8b902 0x23cd274 ba7e010000 0x23cd279 3c01 0x23cd27b 7405 0x23cd27d babf000000 0x23cd288 ff90c8030000 0x23cd31d e8dec7b902 0x23cd322 ba7d010000 0x23cd327 3c01 0x23cd329 7405 0x23cd32b babe000000 0x23cd336 ff90c8030000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cbfa0",
+      "name": "mage_chaser_cluster_transition",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "EDX 为 140 且 R8D 不同才进入。用 26788 查关联对象，结果为空时清 +0x2b0 字节。+0x258 为 1 时另有分支可向列表成员请求编号 4。清标志不能推定为销毁所有已生成对象。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cbfc4 418bf8 0x23cbfc7 8bda 0x23cbfd1 81fb8c000000 0x23cbfd7 0f856a010000 0x23cbfdd 3bfb 0x23cbfdf 0f8462010000 0x23cc018 baa4680000 0x23cc020 e89be9c901 0x23cc02a 4839442460 0x23cc02f 7507 0x23cc031 4488b5b0020000 0x23cc038 83bd5802000001 0x23cc03f 0f85a4000000 0x23cc045 c685b002000000 0x23cc04c 488bbd70020000 0x23cc09a ff9018020000 0x23cc0a0 83f804 0x23cc0a5 66c785b00200000001 0x23cc0ca 4533c9 0x23cc0d0 418d5104 0x23cc0d7 ff90a00c0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x406a9c0",
+      "name": "skill_collect_associated_objects",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "遍历 +0x178 关联集合，把对象虚表 +0xe8 返回值与 EDX 指定编号比较，匹配项收集至 R8 所指输出。炫纹簇用 26788 调用。",
+      "related_opcodes": [],
+      "key_offsets": "0x406a9d3 488b8178010000 0x406a9dc 498bf0 0x406a9df 448bfa 0x406aa1f ff90e8000000 0x406aa25 413bc7 0x406aa28 7523 0x406aa2e ffc5 0x406aa36 48893a 0x406aa39 4883461008 0x406aa48 e8c3a615fc 0x406aa9f 493b9e78010000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cb870",
+      "name": "mage_chaser_cluster_object_branch",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "321 虚表 +0x468。包含以 321 调用 0x48f03e0 的分支。另一条件分支按键 14 的检查结果区分 0x23cb2a0 与提交主体 26788 后调用 0x23cb420。未确定生成发生在哪一帧。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cba2b e8002eca01 0x23cba37 e8048d6303 0x23cbaf7 ba41010000 0x23cbafc e8df485202 0x23cbb08 e8338c6303 0x23cbb57 ba0e000000 0x23cbb5f e80c0fca01 0x23cbb6a 3c01 0x23cbb6c 753f 0x23cbba3 e8f8f6ffff 0x23cbba8 e96d010000 0x23cbc6f c745d0a4680000 0x23cbcf0 e87b7b1e02 0x23cbd0a e811f7ffff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cb420",
+      "name": "mage_chaser_cluster_children",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "以 26789 准备子对象。虚表 +0x618 查键 100，正数时据此循环，参数索引从 102 开始每轮加 3，经 0x45b3870 提交。循环次数不能作为实际命中次数。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cb4bf c7442440a5680000 0x23cb4d6 ba64000000 0x23cb4de ff9018060000 0x23cb4e4 85c0 0x23cb4e6 0f8e11010000 0x23cb4ec bf66000000 0x23cb4f1 8be8 0x23cb53a 8bd7 0x23cb53f ff9018060000 0x23cb572 8d5701 0x23cb578 ff9018060000 0x23cb5eb e880821e02 0x23cb5f0 83c703 0x23cb5f3 4883ed01 0x23cb5f7 0f85f6feffff",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x406c990",
+      "name": "skill_parameter_from_receiver",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "321 虚表 +0x618。经 +0x300 检查，查 +0x540 接收者的 +0x7c0 结果后再取 +0x300，恢复原键到 EDX 并转给 0x4a20080。",
+      "related_opcodes": [],
+      "key_offsets": "0x406c99d 8bf2 0x406c9a2 ff9000030000 0x406c9ab 750b 0x406c9c3 ff9040050000 0x406c9cf ff92c0070000 0x406c9de ff9200030000 0x406c9e4 4c8bc3 0x406c9e7 8bd6 0x406c9fb e980369b00",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x23cb2a0",
+      "name": "mage_chaser_cluster_large_object",
+      "class_or_module": "女法师 / 炫纹簇",
+      "summary_cn": "另一分支可向 0x45b3870 提交 109069535，资源中对应该技能的护石对象 ChaserClusterBigOne，不能套用 26789 的循环规则。",
+      "related_opcodes": [],
+      "key_offsets": "0x23cb2d9 e8f231ca01 0x23cb33b c7442440df448006 0x23cb352 ba11000000 0x23cb35a ff9018060000 0x23cb3e5 488d4c2430 0x23cb3ea e881841e02",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a3c980",
+      "name": "mage_flash_smash_init",
+      "class_or_module": "女法师 / 闪击碎霸",
+      "summary_cn": "登记对 (105,117)，公共初始化后将虚表设为 0x7e83e90，+0x188 对应 0x2a3cad0，+0x2b0 对应 0x2a3d180。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f933da ba69000000 0x4f933df 448d420c 0x4f933e6 e8f5f68cff 0x4f93402 41b875000000 0x4f9340e e86d95aafd 0x4f93418 41b975000000 0x4f9341e 458d41f4 0x4f93428 e8b3a58cff 0x2a3c996 e8a55a6201 0x2a3c99c 488d05ed744405 0x2a3c9a3 488903",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a3cad0",
+      "name": "mage_flash_smash_input",
+      "class_or_module": "女法师 / 闪击碎霸",
+      "summary_cn": "117 自身输入依次检查 +0x2268、CheckSkillInput 和 0x40740d0。通过时 R9D=1，EDX=1+0x68 即 105，调用 0x40645c0。此处未处理从 117 施放 397 的许可。",
+      "related_opcodes": [],
+      "key_offsets": "0x2a3cb1f ba75000000 0x2a3cb2b ff9068220000 0x2a3cb33 0f8497000000 0x2a3cb45 4533c9 0x2a3cb53 418d5175 0x2a3cb57 e894dfff01 0x2a3cb5c 83f8ff 0x2a3cb87 c744244075000000 0x2a3cb8f e83c756301 0x2a3cb96 7438 0x2a3cb98 41b901000000 0x2a3cbba 418d5168 0x2a3cbbe e8fd796201",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x2a3d180",
+      "name": "mage_flash_smash_transition",
+      "class_or_module": "女法师 / 闪击碎霸",
+      "summary_cn": "保存 R8D 与 EDX，公共处理后要求 EDX 为 105 且 R8D 不同，再清 +0x259 起的两字节。不能据此推断其他技能的允许列表。",
+      "related_opcodes": [],
+      "key_offsets": "0x2a3d1a7 418bf8 0x2a3d1aa 8bda 0x2a3d1af e8dc196301 0x2a3d1b4 83fb69 0x2a3d1b7 0f8594000000 0x2a3d1bd 3bfb 0x2a3d1bf 0f848c000000 0x2a3d1c5 66c786590200000000",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_motion_and_event",
+      "title": "太古化身的动作请求、形态事件与其他技能",
+      "domain": "skill",
+      "sequence_summary": "397 常规输入在 0x168464d 经 0x40645c0 请求动作 182。+0x540 优先取第二组关联，无效可回落到第一组。若接收者使用 0x8a14110，+0xca0 指向 0x4819990。112 请求 57 所用的 +0x2698 则经 0x448fa10 有条件到达同一入口。397 的 +0x168 更新与 +0x2c0 事件都可写角色 +0xfe1c。更新值 0 时选动作表索引 331，且有写 4 字节零并带 397 调用 0x48f03e0 的分支。事件值 0 时处理形态对象，值 2 走另一分支。",
+      "pitfalls": "不同入口不保证运行时接收者相同。+0x6d8 可改参数，两处 +0xe6c 写入不是实测打断点。未证明动作与事件必然一一对应或事件可以单独触发。内部缓冲区宽度不能外推协议、冷却和队友同步。",
+      "related_opcodes": [],
+      "related_rvas": ["0x16844d0","0x40645c0","0x406b1b0","0x4f7afd0","0x448fa10","0x4819990","0x48c9150","0x1686260","0x4858c20","0x48a88c0","0x4fad720","0x4013590","0x4013540","0x48f03e0","0x1685b30","0x40132f0","0x1682900","0x1682c70"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，三份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F 与 1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。未动态跟踪测试机。"
+    },
+    {
+      "flow_id": "client110_mage_precencia_cluster_motion",
+      "title": "炫纹簇按形态选动作与太古化身动作表索引",
+      "domain": "skill",
+      "sequence_summary": "321 的 +0x168 在两处经 (182,397) 查询形态。满足条件且 +0x268 关联对象的 +0x178 标志非零时，参数 0、1 分别选 381、382，否则选 190、191。397 自身参数 0、1、2 可选 331、412、413。两者都由 +0x3c8 经 +0x3c0 取引用，再交给接收者 +0x370。对应 magecustomdata.chr 的 [etc motion] 从零计数，保留空项。331 为 Precencia_Body，412 为 StrikePose，413 才是 PrecenciaRelease_body。",
+      "pitfalls": "检查时的形态决定该次动作选择，不证明播放中途自动重选。不同动作的帧号、攻击框和对象生成时刻不能直接一一对应。",
+      "related_opcodes": [],
+      "related_rvas": ["0x23cd1c0","0x4f69b00","0x1685620","0x1b2c550","0x1686260","0x40715e0","0x406abe0","0x4071520","0x4f912d0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，三份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F 与 1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。未动态跟踪测试机。"
+    },
+    {
+      "flow_id": "client110_mage_cluster_and_flash_smash",
+      "title": "炫纹簇、闪击碎霸的技能号、动作号和对象路径",
+      "domain": "skill",
+      "sequence_summary": "321 在一个输入分支请求 140，117 在自身输入通过后请求 105。321 的 +0x468 可提交 26788 主体并按键 100 循环提交 26789，另有 109069535 护石对象分支。+0x2b0 对 140 与另一编号不同的情况检查 26788 关联。主体、子对象和护石对象在 list/passiveobject.lst 中分别映射到 ChaserClusterMain、ChaserClusterObject、ChaserClusterBigOne。",
+      "pitfalls": "区分自身施放与施放途中能否使用 397。主体提交、实际存在、爆炸命中是三件事。不能将动作被打断等同于已生成对象一定被清除，也不能从键 100 推断伤害段数。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f92db0","0x23cac70","0x23caf40","0x23cd080","0x23cb870","0x23cb420","0x406c990","0x23cb2a0","0x45b3870","0x23cbfa0","0x406a9c0","0x2a3c980","0x2a3cad0","0x2a3d180","0x40645c0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，三份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6、B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F 与 1DCCD5B9C866BCEFD8A1DB855D02D57EB8EBE34D06BDB4353421806D0534DFEB，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。未动态跟踪测试机。"
+    }
+  ]
+}

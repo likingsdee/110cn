@@ -192,6 +192,20 @@
       ],
       "key_offsets": "0x11d5cf3 488d055e1d5e06 指向 0x77b7a58",
       "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，pefile 2024.8.26 / Capstone 5.0.7 x64，文件静态核对。"
+    },
+    {
+      "rva": "0x1d3ba90",
+      "name": "ApplySelectedGuildTrainerBenefits",
+      "class_or_module": "GuildHall",
+      "domain": "guild",
+      "summary_cn": "训练官状态 2 为已购买，状态 3 才激活。",
+      "key_offsets": "0x1d38548 / 0x1d3ba90。0x1d3d0df..0x1d3d267 按 5001..5016 选择至多 12 个，0x1d3d281 发 C1762 action 6。N70 0x4006ffd..0x400700e 使用 class+3 选择大厅阶段，0x400703a / 0x400708f 状态 1 对已在城镇 8 的角色触发重载。",
+      "related_opcodes": [
+        "N70",
+        "C1762",
+        "N1822"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，静态核对。"
     }
   ],
   "flows": [
@@ -200,7 +214,7 @@
       "domain": "party_p2p",
       "title": "军团频道队伍头像疲劳及周资格",
       "sequence_summary": "N9 kind 0 或 2 的 post 段后读取 U32 配对数与若干 U16/U16。0x3ff526f 的 U8 选择器在 0x3ff67e4 分派。频道 81/84/91 对应选择器 23/28/36，军团号 101/102/103。0x11c1f30 按占用槽位顺序写入成员内的周信息与疲劳。",
-      "pitfalls": "末尾选择器与名册中的 SemiRaidType 分离。漏掉行会导致成员悬停数据缺失。每名领主最多显示 1，本服两次奖励须折算为是否耗尽。",
+      "pitfalls": "末尾选择器与名册中的 SemiRaidType 分离。漏掉行会导致成员悬停数据缺失。原版伊斯大陆头像每名领主最多显示 1。两次上限的配套版本保留各领主实际已领数，同时调整副本提示和头像的减法起点与分母。",
       "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000，pefile 2024.8.26 / Capstone 5.0.7 x64，文件静态核对。 另见 Client110HostPartyTests 与 Client110LegionPreBakalTests。",
       "related_opcodes": [
         "N9"

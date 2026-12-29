@@ -1,0 +1,19 @@
+{
+  "domain": "skill",
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_c10_human_motion_slot",
+      "domain": "skill",
+      "title": "C10 煌龙天临人形动作独立分配与形态终结时机",
+      "sequence_summary": "技能 112 的动作 57 使用阶段参数。原版阶段 0 通过 0x4fa6d39 7534 分到两条路径。形态分支 0x4fa6d3b 41b875010000 选择 373，人形分支 0x4fa6d6f 41b80c000000 选择 12，0x4fa6d75 41ff9130120000 查询对应动作。阶段 3 的 0x4fa7651 41b877010000 与 0x4fa76d1 41b83a000000 分别选择 375、58。C10 在 C9 阶段跳转基础上仅对人形阶段 0 改选槽 57。配套 PVF 的 2978457 记录交换槽 57、58 的动作路径，将 620634 指派给起手、620631 指派给命中，同步后者的 404752 图层。共享的槽 12 保持原样。",
+      "pitfalls": "动作状态 57 和动作列表槽 57 属于不同编号空间。该槽对应旧阶段 2，测试版只验证常规 0 到 3 路径。使用护石或其他入口切入阶段 2 的行为仍需实测。晚期记录 729991 与 729990 为按目录相邻关系和动作内容定位的候选，未验证原版实际分派。角色特效图层只负责显示，三组覆盖框不代表命中次数。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4fa6b60",
+        "0x4f8bb70",
+        "0x4f69b00"
+      ],
+      "verified_source": "110CN 47.0.16.0 SHA-256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000。Capstone 5.0.7，Unicorn 2.1.4，Plugins/BattleMage110/test_battle_ten.py 对 C9 与 C10 进行动作分支回放，形态查询结果由模拟输入提供。Tool/Private110/test_battle_ten_pvf.py 对照 642B7941 和 1CA7FA08 回读动作索引、层路径与数据列。"
+    }
+  ]
+}

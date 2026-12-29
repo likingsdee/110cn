@@ -13,6 +13,11 @@ public sealed record LocalQuestDungeonEvent(string Key,int Dungeon,LocalQuestDun
 {
     // The accepted combat owner supplies the frozen spawn type, never C33.
     public byte MonsterType {get;init;}
+    public short DuskyOperation {get;init;}
+
+    internal static LocalQuestDungeonEvent Cleared(LocalDungeonState run,uint mapId)
+        =>new($"dungeon-clear:{run.RunId:N}",checked((int)run.Definition!.Id),LocalQuestDungeonEventKind.DungeonCleared,
+            MapId:mapId,Difficulty:run.Definition.Difficulty) { DuskyOperation=run.DuskyOperation };
 }
 public sealed record LocalQuestTarget(int Job,int Grow,int Awakening)
 {public bool Matches(LocalCharacter c)=> (Job<0||Job==c.Job)&&(Grow<0||Grow==(c.Gameplay.Progression.GrowType&15))&&(Awakening<0||Awakening==(c.Gameplay.Progression.GrowType>>4));}
@@ -62,6 +67,8 @@ public sealed record LocalQuestDefinition(ushort Id,LocalQuestKind Kind,int Subt
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public uint CreatureEvolutionAward {get;init;}
     public bool AccountStory {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AccountShared {get;init;}
     public byte ExpertTutorialJob {get;init;}
     public bool LegacyUpperAwakening {get;init;}
     public uint GoldAward {get;init;}
@@ -140,9 +147,10 @@ public static partial class LocalQuestsRules
         return (uint)Math.Min(requested,capacity);
     }
 
-    public static string? AcceptanceIssue(LocalCharacter c,LocalQuestDefinition q,ILocalQuestCatalog catalog)
+    public static string? AcceptanceIssue(LocalCharacter c,LocalQuestDefinition q,ILocalQuestCatalog catalog,IReadOnlySet<ushort>? accountCleared=null)
     {
         var state=c.Gameplay.Quests;
+        bool IsCleared(ushort questId)=>state.Cleared.GetValueOrDefault(questId)!=0||accountCleared?.Contains(questId)==true;
         if(!c.Gameplay.Initialized)return "Gameplay is not initialized";
         if(q.UnsupportedReason is {} unsupported)return unsupported;
         if(q.HasUnsupportedEligibility)return UnsupportedEligibilityReason;
@@ -155,7 +163,7 @@ public static partial class LocalQuestsRules
             return "Quest NPC range target has no frozen resource owner";
         if(q.Kind==LocalQuestKind.UseItemAndMeetNpc&&!LocalCommunicatorRules.Supported(q))return "Communicator resources are not frozen";
         if(q.Kind==LocalQuestKind.Question&&!LocalQuestQuestions.Supported(q))return "Question has no frozen NPC choice owner";
-        if(state.Cleared.GetValueOrDefault(q.Id)!=0)return "Quest is already cleared";
+        if(IsCleared(q.Id))return "Quest is already cleared";
         if(c.Level<q.MinimumLevel || c.Level>q.MaximumLevel || q.Job>=0&&q.Job!=c.Job
             || q.Grow>=0&&q.Grow!=(c.Gameplay.Progression.GrowType&15))return "Quest level or character branch does not match";
         if(LocalExpertJobRules.AcceptanceIssue(c,q) is {} expertIssue)return expertIssue;
@@ -172,10 +180,10 @@ public static partial class LocalQuestsRules
         if(!retiredUpper&&!q.Required.IsEmpty
             &&!(q.Client110Verified&&!anyCatalogRequired)
             &&!q.Required.Any(group=>(!q.Client110Verified||group.Any(id=>catalog.Get(id) is not null))
-                &&group.All(id=>catalog.Get(id) is null?q.Client110Verified:state.Cleared.GetValueOrDefault(id)!=0)))
+                &&group.All(id=>catalog.Get(id) is null?q.Client110Verified:IsCleared(id))))
             return "Quest prerequisite is not cleared";
         if(q.Answers.Any(a=>state.Cleared.GetValueOrDefault(a.Quest)!=a.Answer+1))return "Quest answer branch does not match";
-        if(q.Collisions.Any(id=>state.Cleared.GetValueOrDefault(id)!=0 || state.Active.ContainsKey(id)))return "Quest collision is active or cleared";
+        if(q.Collisions.Any(id=>IsCleared(id) || state.Active.ContainsKey(id)))return "Quest collision is active or cleared";
         if(q.Parent!=0)
         {
             var parent=catalog.Get(q.Parent);int at=parent?.Children.IndexOf(q.Id)??-1;
@@ -284,6 +292,37 @@ public static partial class LocalQuestsRules
         =>q.Client110Verified&&q.Grade=="110lv growth guide"&&q.Kind==LocalQuestKind.ClientAction
             &&q.ObjectiveType is "new clear quest" or "awakening";
 
+    public const uint BeginnerWeaponOrbCardId = 10327798;
+    public static bool IsClient110GuideAction(LocalQuestDefinition? q, string objectiveType)
+        => q is { Client110Verified: true, Kind: LocalQuestKind.ClientAction,
+            UnsupportedReason: null, HasUnsupportedEligibility: false }
+            && q.ObjectiveType == objectiveType;
+    public static bool IsClient110EnchantQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "enchant");
+    public static bool IsClient110UpgradeItemQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "upgrade item");
+    public static bool IsClient110UpgradeItemSeparateQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "upgrade item separate");
+    public static bool IsClient110ChangeEquipmentTextureQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "change equipment texture");
+    public static bool IsClient110OptionUpgradeQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "use option upgrade");
+    public static bool IsClient110MainMissionQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "clear main mission");
+    public static bool IsClient110UseMonsterPieceQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "use monster piece");
+    public static bool IsClient110EncyclopediaBookmarkQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "encyclopedia bookmark");
+    public static bool IsClient110EquippedSwitchItemQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "equipped switch item index");
+    public static bool IsClient110EquippedItemIndexQuest(LocalQuestDefinition? q) => IsClient110GuideAction(q, "equipped item index");
+    public static bool IsClient110EquipmentSystemQuest(LocalQuestDefinition? q, int subtype)
+        => IsClient110GuideAction(q, "equipment system") && q!.Subtype == subtype;
+
+    public static bool HasWornTalisman(LocalCharacter c)
+        => c.Gameplay.SpecialAssets.Items.Any(i => i.Location == 3 && i.Template.Kind == LocalSpecialItemKind.RuneTotem);
+    public static bool HasSocketedRune(LocalCharacter c)
+        => c.Gameplay.SpecialAssets.Items.Any(i => i.Location == 46 && i.Slot is >= 320 and <= 328 && i.Template.Kind == LocalSpecialItemKind.RuneStone);
+    private static bool HasActiveContract(LocalCharacter c, LocalAssetsSnapshot assets)
+    {
+        if (c.Gameplay.CrystalContractSelection <= 5) return true;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var p = assets.Premium;
+        return p.CrystalExpiresAt > now || p.ConquerorExpiresAt > now || p.SkillMasterExpiresAt > now
+            || p.GrowthExpiresAt > now || p.BlackDiamondExpiresAt > now;
+    }
+
     internal static bool IsSatisfiedClientStateObjective(LocalCharacter c,LocalQuestDefinition q,ILocalQuestCatalog catalog)
     {
         if(!q.Client110Verified||q.Kind!=LocalQuestKind.ClientAction)return false;
@@ -310,8 +349,7 @@ public static partial class LocalQuestsRules
             :q.Kind==LocalQuestKind.ClearDungeonIndex
                 ?(q.Client110Verified&&q.Subtype==2?[1u]:q.Data.Length>=2&&q.Data[1]>1?[checked((uint)Math.Min(q.Data[1],511))]:[1u])
             :q.Kind==LocalQuestKind.LegionContentClear
-                ?(q.ObjectiveType=="legion operation clear"&&!q.Data.IsEmpty&&q.Data[^1]>1?[checked((uint)Math.Min(q.Data[^1],511))]
-                    :q.Data.Length>=2&&q.Data[1]>1?[checked((uint)Math.Min(q.Data[1],511))]:[1u])
+                ?[LegionRequiredCount(q)]
             :[checked((uint)(q.Kind==LocalQuestKind.ClearCondition&&q.Subtype is 6 or 11&&q.Data.Length==3&&q.Data[2] is >1 and <=511?q.Data[2]:1))];
         var receipts=q.Kind==LocalQuestKind.DuelTraining?ImmutableHashSet.Create("duel-accept:"+Guid.NewGuid().ToString("N"))
             :q.Kind==LocalQuestKind.ExpertTutorial?ImmutableHashSet.Create("expert-accept:"+Guid.NewGuid().ToString("N")):ImmutableHashSet<string>.Empty;
@@ -336,7 +374,7 @@ public static partial class LocalQuestsRules
         if(q.Kind==LocalQuestKind.UseItemAndMeetNpc)return active.Remaining[0]|(active.NpcMet||LocalCommunicatorRules.Client110UseOnly(q)?0u:1u<<9);
         if(q.Kind is LocalQuestKind.Seeking or LocalQuestKind.SeekAndMeetNpc)
         {
-            var held=Held(assets);uint mask=0;var requirements=Requirements(q.Materials);
+            var held=Held(assets,q);uint mask=0;var requirements=Requirements(q.Materials);
             if(q.Kind==LocalQuestKind.SeekAndMeetNpc)
             {ulong missing=0;foreach(var r in requirements)missing+=r.Value-Math.Min(r.Value,held.GetValueOrDefault(r.Key));return (uint)Math.Min(511UL,missing)|(active.NpcMet?0u:1u<<9);}
             for(int i=0;i<q.Materials.Length;i++)if(held.GetValueOrDefault(q.Materials[i].Template)<requirements[q.Materials[i].Template])mask|=1u<<i;
@@ -374,11 +412,31 @@ public static partial class LocalQuestsRules
             return LocalGrowthGuideEquipmentRules.Complete(c,assets,q,active,catalog)?0u:1u;
         if(q.Kind==LocalQuestKind.ClientAction)
         {
+            if(active.Remaining[0]!=0)
+            {
+                if(IsClient110EnchantQuest(q)
+                    &&LocalItemRules.All(assets).Any(row=>row.Attributes.Enchantment==BeginnerWeaponOrbCardId))
+                    return 0u;
+                if(IsClient110EquippedSwitchItemQuest(q)
+                    &&c.Gameplay.BuffRegistration is {Items.Count:>0})
+                    return 0u;
+                if(IsClient110EquippedItemIndexQuest(q)&&q.Subtype==2
+                    &&(q.Id==21343?HasSocketedRune(c):HasWornTalisman(c)))
+                    return 0u;
+                if(IsClient110GuideAction(q,"contract")&&HasActiveContract(c,assets))
+                    return 0u;
+                if(IsClient110EquipmentSystemQuest(q,14)
+                    &&!q.Data.IsDefaultOrEmpty&&q.Data[0]>0
+                    &&LocalItemRules.All(assets).Any(row=>row.Template.TemplateId==(uint)q.Data[0]))
+                    return 0u;
+            }
             bool satisfied=IsSatisfiedClientStateObjective(c,q,catalog);
             // Older active quests can have zero stored from a client callback. These
             // guide objectives read the character's saved facts on every projection.
             if(satisfied||ReadsGrowthGuideProgress(q))return satisfied?0u:1u;
         }
+        // Old operation quests stored the operation id as the count when the required count was one.
+        if(q.Kind==LocalQuestKind.LegionContentClear)return Math.Min(active.Remaining[0],LegionRequiredCount(q));
         return active.Remaining[0];
     }
     // NPC dialogue and the narrowly supported native movie-end callback are
@@ -493,7 +551,8 @@ public static partial class LocalQuestsRules
         }
         else if(q.Kind==LocalQuestKind.SeekAndMeetNpc&&trigger is 0 or 0x10 or 0x20)
         {
-            if(Requirements(q.Materials).Any(r=>Held(assets).GetValueOrDefault(r.Key)<r.Value))throw new InvalidDataException("NPC hand-in materials are missing");
+            var held=Held(assets,q);
+            if(Requirements(q.Materials).Any(r=>held.GetValueOrDefault(r.Key)<r.Value))throw new InvalidDataException("NPC hand-in materials are missing");
             if(active.NpcMet)return c;
             active=active with {NpcMet=true};
         }
@@ -534,6 +593,23 @@ public static partial class LocalQuestsRules
     public static bool IsDungeonObjective(LocalQuestDefinition q)=>q.Kind is LocalQuestKind.ClearMap
         or LocalQuestKind.HuntEnemy or LocalQuestKind.HuntMonster or LocalQuestKind.ClearCondition
         or LocalQuestKind.ClearDungeonIndex or LocalQuestKind.LegionContentClear;
+    private static uint LegionRequiredCount(LocalQuestDefinition quest)
+        =>quest.Data.Length<2?1u:(uint)Math.Clamp(quest.ObjectiveType=="legion operation clear"?quest.Data[^1]:quest.Data[1],1,511);
+
+    private static bool MatchesLegionClear(LocalQuestDefinition q,LocalQuestDungeonEvent evidence)
+    {
+        if(q.Data.IsEmpty)return false;
+        if(q.ObjectiveType=="legion operation clear" && q.Data.Length>=3 && q.Data[0]==103)
+        {
+            // Dusky Island proof 22544 requires operation 17 in the final dungeon.
+            // A kill in an earlier room, a different tier or a client hint is not proof.
+            return q.Data.Length==3 && evidence.Dungeon is >=100003431 and <=100003433
+                && evidence.DuskyOperation>0 && evidence.DuskyOperation==q.Data[1]
+                && (q.Data[1]!=17 || evidence.Dungeon==100003433);
+        }
+        return MatchesClient110LegionDungeon(q.Data[0],evidence.Dungeon);
+    }
+
     internal static bool MatchesClient110LegionDungeon(int legionId,int dungeonId)=>legionId switch
     {
         0=>dungeonId is 100002985 or 100002986 or 100002987 or 100002988 or 100003223,
@@ -542,8 +618,14 @@ public static partial class LocalQuestsRules
         3 or 103=>dungeonId is 100003382 or 100003383 or 100003384 or 100003385 or 100003431 or 100003432 or 100003433 or 100003434,
         _=>dungeonId is 100002985 or 100002986 or 100002987 or 100002988 or 100003180 or 100003185 or 100003190 or 100003195 or 100003200 or 100003213 or 100003223 or 100003382 or 100003383 or 100003384 or 100003385 or 100003431 or 100003432 or 100003433 or 100003434
     };
+    private static bool MatchesClearMapDestination(LocalQuestDefinition q,uint dungeon,int difficulty)
+        =>(q.DestinationDungeons.IsEmpty||q.DestinationDungeons.Any(id=>id==dungeon))
+            &&(!q.Client110Verified||q.DestinationRequirements.IsDefaultOrEmpty
+                ||q.DestinationRequirements.Any(row=>row.Dungeon==dungeon&&LocalQuestDrops.MeetsDifficulty(row.MinimumDifficulty,difficulty,9)));
     internal static bool MatchesClearDungeonIndex(LocalQuestDefinition q,int dungeonId)
-        =>q.Client110Verified&&q.Subtype==2?q.Data.Contains(dungeonId):q.Data.Length>=2&&q.Data[0]==dungeonId;
+        =>q.Client110Verified&&q.Subtype==2?q.Data.Contains(dungeonId)
+            :q.Data.Length>=2&&(q.Data[0]==dungeonId
+                ||q.Client110Verified&&q.Data[0]==100000386&&dungeonId is 100000381 or 100002668);
     private static bool MatchesClearConditionDungeon(LocalQuestDefinition q,int dungeonId,int? difficulty=null)
     {
         if(q.Client110Verified)
@@ -577,20 +659,28 @@ public static partial class LocalQuestsRules
                     {
                         if(row/5>=active.Remaining.Length||active.Remaining[row/5]==0)continue;
                         int dungeon=quest.Data[row],code=quest.Data[row+2],kind=quest.Data[row+3];
-                        if(dungeon!=-1&&dungeon!=definition.Id)continue;
-                        if(kind==3?room.PassiveObjectCodes.Contains((uint)code):room.Monsters.Any(monster=>monster.Code==(uint)code))return true;
+                        if(dungeon!=-1&&dungeon!=definition.Id||quest.Data[row+1]>definition.Difficulty)continue;
+                        if(kind==3
+                            ?code>0&&room.PassiveObjectCodes.Contains((uint)code)
+                            :room.Monsters.Any(monster=>MatchesHuntRoomTarget(quest,code,kind,monster)))return true;
                     }
                     break;
                 case LocalQuestKind.HuntMonster:
-                    for(int row=0;row+3<quest.Data.Length;row+=4)
+                    int stride=HuntStride(quest);
+                    for(int row=0;row+stride<=quest.Data.Length;row+=stride)
                     {
-                        if(row/4>=active.Remaining.Length||active.Remaining[row/4]==0)continue;
-                        int dungeon=quest.Data[row],code=quest.Data[row+2];
-                        if((dungeon==-1||dungeon==definition.Id)&&room.Monsters.Any(monster=>monster.Code==(uint)code))return true;
+                        if(row/stride>=active.Remaining.Length||active.Remaining[row/stride]==0)continue;
+                        int dungeon=quest.Data[row];
+                        bool regional=stride==5&&dungeon is -2 or -4;
+                        if(regional?(!quest.DestinationDungeons.IsEmpty&&!quest.DestinationDungeons.Any(id=>id==definition.Id))
+                            :dungeon!=-1&&dungeon!=definition.Id)continue;
+                        int minimum=quest.Data[row+(regional?2:1)],code=quest.Data[row+(regional?3:2)];
+                        if(minimum<=definition.Difficulty&&room.Monsters.Any(monster=>MatchesHuntRoomTarget(quest,code,1,monster)))return true;
                     }
                     break;
                 case LocalQuestKind.ClearMap:
                     if(active.Remaining.Length>0&&active.Remaining[0]!=0&&quest.Data.Length>0&&!roomMaps.IsDefault
+                        &&MatchesClearMapDestination(quest,definition.Id,definition.Difficulty)
                         &&roomMaps.Contains(checked((uint)quest.Data[0])))return true;
                     break;
                 case LocalQuestKind.ClearCondition:
@@ -640,7 +730,7 @@ public static partial class LocalQuestsRules
         bool matches=q.Kind switch
         {
             LocalQuestKind.ClearMap=>(q.Data.Length==1||q.Data.Length==2&&q.Data[1]==-1)&&q.Data[0]>0
-                &&(q.DestinationDungeons.IsEmpty||q.DestinationDungeons.Any(id=>id==definition.Id))
+                &&MatchesClearMapDestination(q,definition.Id,definition.Difficulty)
                 &&ClearMapObjectiveRooms(definition).Any(room=>MatchesClearMapRoom(definition,room,(uint)q.Data[0])),
             LocalQuestKind.HuntMonster when LocalDailyHuntQuestRules.Regional(q)=>q.DestinationDungeons.Contains(checked((int)definition.Id)),
             LocalQuestKind.HuntMonster when q.Client110Verified&&stride==5&&q.Data[0] is -2 or -4=>q.DestinationDungeons.IsEmpty||q.DestinationDungeons.Contains(checked((int)definition.Id)),
@@ -756,14 +846,20 @@ public static partial class LocalQuestsRules
             if(c.Gameplay.Quests.Cleared.GetValueOrDefault(childId)!=0)continue;
             if(!c.Gameplay.Quests.Active.ContainsKey(childId)||catalog.Get(childId) is not {HasUnsupportedEligibility:false} child)continue;
             if(child.Kind is not (LocalQuestKind.Seeking or LocalQuestKind.ClearMap)||!child.Materials.IsEmpty
-                ||!child.Rewards.IsEmpty||child.GoldAward!=0||child.TpAward!=0||child.AwakeningAward is not null)continue;
+                ||child.GoldAward!=0||child.GoldRequirement!=0||child.PercentExperienceAward!=0||child.TpAward!=0
+                ||child.AwakeningAward is not null||child.ExpertJobAward!=0||child.CreatureEvolutionAward!=0
+                ||!child.SkillEffects.IsEmpty||!child.CascadeClear.IsEmpty)continue;
             uint remaining;
-            try{remaining=Remaining(c,assets,child,catalog);}
+            try
+            {
+                remaining=Remaining(c,assets,child,catalog);
+                // Match normal claims: a choice for another job does not require this character to choose.
+                if(remaining==0&&!Rewards(c,child).IsEmpty)continue;
+            }
             catch(InvalidDataException){continue;}
             if(remaining!=0)continue;
-            // Rewarded hidden children must use the existing ordinary child
-            // claim path, which saves their wallet change and permanent receipt.
-            if(catalog.GoldReward(child,c.Level)!=0)continue;
+            // Only a separate child claim applies level-dependent rewards and saves their receipt.
+            if(catalog.GoldReward(child,c.Level)!=0||catalog.ExperienceReward(child,c.Level)!=0)continue;
             c=MarkCompleted(c,child);
         }
         return c;
@@ -807,8 +903,10 @@ public static partial class LocalQuestsRules
     {
         if(run.Definition is not {} definition||room.Monsters.IsDefaultOrEmpty)return false;
         ushort first=LocalDungeonNavigation.ActorBase(run with {Room=room});
-        bool Alive(uint code)=>room.Monsters.Select((monster,index)=>(monster,index)).Any(row=>row.monster.Code==code
-            &&!run.DeadActors.Contains(checked((ushort)(first+row.index))));
+        bool AliveMatch(LocalQuestDefinition quest,int targetCode,int targetKind)
+            =>room.Monsters.Select((monster,index)=>(monster,index)).Any(row=>
+                MatchesHuntRoomTarget(quest,targetCode,targetKind,row.monster)
+                &&!run.DeadActors.Contains(checked((ushort)(first+row.index))));
         foreach(var (id,active) in c.Gameplay.Quests.Active)
         {
             if(quests.Get(id) is not {} quest||active.Remaining.IsDefault||LocalDailyHuntQuestRules.Supported(quest)
@@ -818,7 +916,7 @@ public static partial class LocalQuestsRules
                 for(int row=0;row<quest.Data.Length/4&&row<active.Remaining.Length;row++)
                     if(active.Remaining[row]>0&&(quest.Data[row*4]==-1||quest.Data[row*4]==definition.Id)
                         &&(quest.Data[row*4+1]==-1||quest.Data[row*4+1]==definition.Difficulty)
-                        &&Alive(checked((uint)quest.Data[row*4+2])))return true;
+                        &&AliveMatch(quest,quest.Data[row*4+2],1))return true;
             }
             else if(quest.Kind==LocalQuestKind.HuntEnemy&&quest.Client110Verified)
             {
@@ -826,7 +924,7 @@ public static partial class LocalQuestsRules
                     if(active.Remaining[row]>0&&quest.Data[row*5+3]==1
                         &&(quest.Data[row*5]==-1||quest.Data[row*5]==definition.Id)
                         &&(quest.Data[row*5+1]==-1||quest.Data[row*5+1]==definition.Difficulty)
-                        &&Alive(checked((uint)quest.Data[row*5+2])))return true;
+                        &&AliveMatch(quest,quest.Data[row*5+2],1))return true;
             }
         }
         return false;
@@ -844,7 +942,7 @@ public static partial class LocalQuestsRules
                 for(int row=0;row<quest.Data.Length/4&&row<active.Remaining.Length;row++)
                     if(active.Remaining[row]>0&&(quest.Data[row*4]==-1||quest.Data[row*4]==definition.Id)
                         &&(quest.Data[row*4+1]==-1||quest.Data[row*4+1]==definition.Difficulty)
-                        &&quest.Data[row*4+2]==(int)code)return true;
+                        &&MatchesHuntKillCode(quest,quest.Data[row*4+2],1,code))return true;
             }
             else if(quest.Kind==LocalQuestKind.HuntEnemy&&quest.Client110Verified)
             {
@@ -852,7 +950,7 @@ public static partial class LocalQuestsRules
                     if(active.Remaining[row]>0&&quest.Data[row*5+3]==1
                         &&(quest.Data[row*5]==-1||quest.Data[row*5]==definition.Id)
                         &&(quest.Data[row*5+1]==-1||quest.Data[row*5+1]==definition.Difficulty)
-                        &&quest.Data[row*5+2]==(int)code)return true;
+                        &&MatchesHuntKillCode(quest,quest.Data[row*5+2],1,code))return true;
             }
         }
         return false;
@@ -871,8 +969,8 @@ public static partial class LocalQuestsRules
                 {
                     if(active.Remaining[row]<=0||(quest.Data[row*4]!=-1&&quest.Data[row*4]!=definition.Id))continue;
                     if(quest.Data[row*4+1]!=-1&&quest.Data[row*4+1]!=definition.Difficulty)continue;
-                    uint target=checked((uint)quest.Data[row*4+2]);
-                    if(target!=code||!room.Monsters.Any(m=>m.Code==target))continue;
+                    int target=quest.Data[row*4+2];
+                    if(!MatchesHuntKillCode(quest,target,1,code)||!room.Monsters.Any(m=>MatchesHuntRoomTarget(quest,target,1,m)))continue;
                     if(active.Remaining[row]>1)continue;
                     matched=true;
                 }
@@ -883,8 +981,8 @@ public static partial class LocalQuestsRules
                 {
                     if(active.Remaining[row]<=0||quest.Data[row*5+3]!=1||(quest.Data[row*5]!=-1&&quest.Data[row*5]!=definition.Id))continue;
                     if(quest.Data[row*5+1]!=-1&&quest.Data[row*5+1]!=definition.Difficulty)continue;
-                    uint target=checked((uint)quest.Data[row*5+2]);
-                    if(target!=code||!room.Monsters.Any(m=>m.Code==target))continue;
+                    int target=quest.Data[row*5+2];
+                    if(!MatchesHuntKillCode(quest,target,1,code)||!room.Monsters.Any(m=>MatchesHuntRoomTarget(quest,target,1,m)))continue;
                     if(active.Remaining[row]>1)continue;
                     matched=true;
                 }
@@ -945,7 +1043,9 @@ public static partial class LocalQuestsRules
                     var result=JsonSerializer.Deserialize<LocalDungeonPassiveDeathReceiptResult>(receipt.Result);
                     if(!PermanentSource(receipt,key,assets)||JsonSerializer.Serialize(input)!=receipt.Input||result is null
                         ||JsonSerializer.Serialize(result)!=receipt.Result||input.Source!=LocalDungeonCombatRules.Source
-                        ||input.Version!=LocalDungeonCombatRules.PassiveSourceVersion(input.Code)||input.Account!=account.Account
+                        ||input.Version!=LocalDungeonCombatRules.PassiveSourceVersion(input.Code)
+                            &&input.Version!=LocalDungeonCombatRules.PassiveSourceVersion(input.Code,nativeObject:true)
+                        ||input.Account!=account.Account
                         ||input.OwnerGuid==Guid.Empty||input.Epoch<=0||input.Character!=c.Id||input.RunId==Guid.Empty
                         ||input.Dungeon is 0 or >int.MaxValue||q.Data[at]!=-1&&input.Dungeon!=q.Data[at]
                         ||!q.Client110Verified&&(!q.DestinationDungeons.Contains(checked((int)input.Dungeon))||q.Data[at+1]!=-1)
@@ -1172,7 +1272,7 @@ public static partial class LocalQuestsRules
             throw new InvalidDataException("Dungeon hunt callback does not name the first current task target");
         ValidateActive(q,active);
         if(active.Remaining[target]!=0)throw new InvalidDataException("Passive hunt target is not complete");
-        uint code=checked((uint)q.Data[at+2]);
+        int targetCode=q.Data[at+2];
         if(q.Data[at+3]==1)
         {
             // 普通目标：进度必须已由击杀owner提交；这里只核对当前run确有该spawn的
@@ -1182,7 +1282,7 @@ public static partial class LocalQuestsRules
                 ushort first=LocalDungeonNavigation.ActorBase(run with {Room=room});
                 for(int i=0;i<room.Monsters.Length;i++)
                 {
-                    if(room.Monsters[i].Code!=code)continue;
+                    if(!MatchesHuntRoomTarget(q,targetCode,1,room.Monsters[i]))continue;
                     ushort actor=checked((ushort)(first+i));
                     if(!run.DeadActors.Contains(actor))continue;
                     LocalDungeonCombatRules.ReadCommittedDeath(account,assets,run,room,actor);
@@ -1191,6 +1291,8 @@ public static partial class LocalQuestsRules
             }
             throw new InvalidDataException("Dungeon hunt confirmation has no committed current-run spawn death");
         }
+        if(targetCode<=0)throw new InvalidDataException("Dungeon hunt confirmation has no committed current-run spawn death");
+        uint code=checked((uint)targetCode);
         foreach(var room in LocalDungeonNavigation.OrderedRooms(definition).Where(room=>room.PassiveObjectCodes.Contains(code)))
         {
             string key=LocalDungeonCombatRules.PassiveKey(run,room,code);
@@ -1274,7 +1376,8 @@ public static partial class LocalQuestsRules
                 &&!LocalWeiyangStory.Layer(definition,room)
                 &&!LocalStormLaneStory.Layer(definition,room)&&!LocalSkyTowerOpeningStory.Layer(definition,room)&&!LocalSkyTowerFinaleStory.Layer(definition,room)
                 &&LocalDungeonNavigation.SkyTowerCombatLayer(definition,room) is null)
-            ||!room.ExtraCinematicLayers.IsDefaultOrEmpty&&room.ExtraCinematicLayers.Any(extra=>extra.MapId==mapId);
+            ||!room.ExtraCinematicLayers.IsDefaultOrEmpty&&room.ExtraCinematicLayers.Any(extra=>extra.MapId==mapId)
+                &&!LocalDungeonCinematicClear.EndingOwnedByBattleLayer(definition,room,mapId);
     private static IEnumerable<LocalDungeonRoom> ClearMapObjectiveRooms(LocalDungeonDefinition definition)
         =>LocalDungeonCinematicClear.EvidenceRooms(definition).SelectMany(room=>
             LocalDungeonNavigation.SkyTowerCombatLayer(definition,room) is {} layer?new[]{room,layer}:new[]{room});
@@ -1382,6 +1485,13 @@ public static partial class LocalQuestsRules
         }
         return false;
     }
+    static int HuntSpawnKind(LocalDungeonMonster monster)=>monster.AiScriptIndex is null?1:2;
+    static bool MatchesHuntKillCode(LocalQuestDefinition quest,int targetCode,int targetKind,uint monsterCode,int monsterKind=1,byte monsterType=0)
+        =>monsterCode>0&&monsterCode<=int.MaxValue
+            &&MatchesHuntCodeAndKind(quest,targetCode,targetKind,
+                new("",1,LocalQuestDungeonEventKind.MonsterKilled,(int)monsterCode,monsterKind){MonsterType=monsterType});
+    static bool MatchesHuntRoomTarget(LocalQuestDefinition quest,int targetCode,int targetKind,LocalDungeonMonster monster)
+        =>MatchesHuntKillCode(quest,targetCode,targetKind,monster.Code,HuntSpawnKind(monster),monster.Type);
     private static bool MatchesHuntCodeAndKind(LocalQuestDefinition q,int targetCode,int targetKind,LocalQuestDungeonEvent evidence)
     {
         if(targetCode>0)return targetCode==evidence.MonsterCode&&(targetKind==evidence.MonsterKind||q.Client110Verified&&targetKind==10&&evidence.MonsterKind==1);
@@ -1443,15 +1553,20 @@ public static partial class LocalQuestsRules
             }
             // [clear map] names a room map, whereas hunt/clear-condition rows
             // name a dungeon. Only a server-confirmed cleared room owns it.
-            else if(q.Kind==LocalQuestKind.ClearMap&&evidence.Kind==LocalQuestDungeonEventKind.RoomCleared&&q.Data[0]==evidence.MapId
-                &&(q.DestinationDungeons.IsEmpty||q.DestinationDungeons.Contains(evidence.Dungeon))&&next[0]>0){next[0]=0;changed=true;}
+            // Q7924 (暗精灵特工的背后) 在 110CN PVF 中指向已移除的旧地图 655956 (D36 暗黑城入口)，
+            // 改为通关 D36 即可推进。
+            else if(q.Kind==LocalQuestKind.ClearMap&&next[0]>0
+                &&(evidence.Kind==LocalQuestDungeonEventKind.RoomCleared&&q.Data[0]==evidence.MapId
+                    &&MatchesClearMapDestination(q,(uint)evidence.Dungeon,evidence.Difficulty)
+                    ||q.Client110Verified&&q.Id==7924&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&evidence.Dungeon==36))
+            {next[0]=0;changed=true;}
             else if(q.Kind==LocalQuestKind.ClearCondition&&MatchesClearConditionDungeon(q,evidence.Dungeon,evidence.Difficulty)&&next[0]>0
                 &&(q.Subtype==11&&q.Data.Length==3&&q.Data[2]>1?evidence.Kind==LocalQuestDungeonEventKind.RoomCleared:evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared))
             {next[0]--;changed=true;}
             else if(q.Kind==LocalQuestKind.ClearDungeonIndex&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&MatchesClearDungeonIndex(q,evidence.Dungeon)&&next[0]>0)
             {next[0]--;changed=true;}
-            else if(q.Kind==LocalQuestKind.LegionContentClear&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&!q.Data.IsEmpty&&MatchesClient110LegionDungeon(q.Data[0],evidence.Dungeon)&&next[0]>0)
-            {next[0]--;changed=true;}
+            else if(q.Kind==LocalQuestKind.LegionContentClear&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&MatchesLegionClear(q,evidence)&&next[0]>0)
+            {next[0]=Math.Min(next[0],LegionRequiredCount(q))-1;changed=true;}
             else if(q.Client110Verified&&q.Kind==LocalQuestKind.RaidPhaseClear&&q.Id!=8746&&evidence.Kind==LocalQuestDungeonEventKind.DungeonCleared&&next[0]>0)
             {next[0]--;changed=true;}
             if(changed)c=Set(c,q.Id,active with {Remaining=next.ToImmutableArray(),Receipts=active.Receipts.Add(evidence.Key)});
@@ -1482,15 +1597,35 @@ public static partial class LocalQuestsRules
     }
     public static ImmutableArray<LocalAssetDebit> Materials(LocalAssetsSnapshot assets,LocalQuestDefinition q)
     {
+        if(q.Materials.IsEmpty)return [];
+        var candidates=HandInRows(assets,q);
         var debits=ImmutableArray.CreateBuilder<LocalAssetDebit>();
         foreach(var requirement in Requirements(q.Materials))
         {
             ulong left=requirement.Value;
-            foreach(var row in LocalItemRules.All(assets).Where(r=>r.Location==0&&r.Template.TemplateId==requirement.Key).OrderBy(r=>r.Slot))
+            foreach(var row in candidates.Where(r=>r.Template.TemplateId==requirement.Key).OrderBy(r=>r.Slot))
             {uint take=(uint)Math.Min(left,row.Count);if(take>0)debits.Add(new(row.InstanceId,take,row));left-=take;if(left==0)break;}
             if(left!=0)throw new InvalidDataException("Quest materials are missing");
         }
         return debits.ToImmutable();
+    }
+    // 110CN [use stackable] 的进度由使用成功写入。客户端只在物品确认标记通过时才发 C33，
+    // 属性药这条路径不会上报，所以扣药事务直接把列出该模板的进行中目标记为完成。
+    public static LocalCharacter RecordClient110StackableUse(LocalCharacter c,ILocalQuestCatalog catalog,uint templateId)
+    {
+        if(templateId==0||catalog is null)return c;
+        foreach(var (id,active) in c.Gameplay.Quests.Active)
+        {
+            if(catalog.Get(id) is not {Client110Verified:true,Kind:LocalQuestKind.ClientAction,ObjectiveType:"use stackable"} quest)continue;
+            if(quest.Data.IsDefaultOrEmpty||!quest.Data.Any(id=>id>0&&(uint)id==templateId))continue;
+            if(active.Remaining.IsDefaultOrEmpty||active.Remaining.Length!=1||active.Remaining[0]==0)continue;
+            c=Set(c,id,active with
+            {
+                Remaining=[0],
+                Receipts=(active.Receipts??ImmutableHashSet<string>.Empty).Add("stackable-use:"+templateId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            });
+        }
+        return c;
     }
     public static LocalCharacter MarkCompleted(LocalCharacter c,LocalQuestDefinition q)
     {
@@ -1505,7 +1640,9 @@ public static partial class LocalQuestsRules
         foreach(ushort linked in q.CascadeClear)
         {
             if(linked==0||linked>=maxCascadeId||linked==q.Id)throw new InvalidDataException("Invalid cascade-clear quest identity");
-            cleared=cleared.SetItem(linked,1);active=active.Remove(linked);
+            // A completed question stores answer + 1. Replacing it invalidates its permanent receipt.
+            if(cleared.GetValueOrDefault(linked)==0)cleared=cleared.SetItem(linked,1);
+            active=active.Remove(linked);
         }
         var profile=c.Gameplay with {Progression=c.Gameplay.Progression with {GrowType=grow},
             Quests=c.Gameplay.Quests with {Active=active,Cleared=cleared}};
@@ -1514,7 +1651,19 @@ public static partial class LocalQuestsRules
         return c with {Gameplay=profile};
     }
     private static LocalCharacter Set(LocalCharacter c,ushort id,LocalActiveQuest active)=>c with {Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with {Active=c.Gameplay.Quests.Active.SetItem(id,active)}}};
-    private static ImmutableDictionary<uint,ulong> Held(LocalAssetsSnapshot assets)=>LocalItemRules.All(assets).Where(r=>r.Location==0).GroupBy(r=>r.Template.TemplateId).ToImmutableDictionary(g=>g.Key,g=>g.Aggregate(0UL,(n,r)=>checked(n+r.Count)));
+    // Progress, NPC dialogue and the eventual hand-in must agree on spendable stacks.
+    // Drop caps still count physical ownership, so locking an item cannot create a second drop.
+    private static IEnumerable<LocalItemAsset> HandInRows(LocalAssetsSnapshot assets,LocalQuestDefinition q)
+    {
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return LocalItemRules.All(assets).Where(r=>r.Location==0
+            &&(!q.Client110Verified||!r.Attributes.Locked&&!LocalFixedExpirationPolicy.IsExpired(r,now)
+                &&(r.Template.Kind!=LocalItemKind.Stackable
+                    ||(LocalItemQuickSlots.OpenInventory(r,assets)||LocalSharedMaterialRules.IsShared(r))
+                        &&LocalItemRules.OrdinaryUsable(r))));
+    }
+    private static ImmutableDictionary<uint,ulong> Held(LocalAssetsSnapshot assets,LocalQuestDefinition q)
+        =>HandInRows(assets,q).GroupBy(r=>r.Template.TemplateId).ToImmutableDictionary(g=>g.Key,g=>g.Aggregate(0UL,(n,r)=>checked(n+r.Count)));
     private static ImmutableDictionary<uint,ulong> Requirements(ImmutableArray<LocalQuestItemRequirement> rows)=>rows.GroupBy(r=>r.Template).ToImmutableDictionary(g=>g.Key,g=>g.Aggregate(0UL,(n,r)=>checked(n+r.Count)));
     private static bool SupportedCinematic(LocalQuestDefinition q)=>(q.Subtype==-1||q.Client110Verified)&&q.Data.Length==1
         &&q.TownCinematicTarget is {} target&&q.Data[0]>0&&target.Movie==q.Data[0]&&q.DestinationDungeons.IsEmpty;
@@ -1545,9 +1694,9 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
 {
     public async ValueTask<CommandEffect> ExecuteAsync(SessionCommand command,CommandContext context,CancellationToken token)
     {
-        if(command is LocalPastQuestsCommand past)return await LocalPastQuestsExecutor.ExecuteAsync(past,context,store,quests,token);
-        if(command is LocalQuestSkipByButtonCommand skipBtn)return await LocalPastQuestsExecutor.ExecuteSkipByButtonAsync(skipBtn,context,store,quests,token);
-        if(command is LocalGmQuestChapterCommand chapter)return await LocalPastQuestsExecutor.ExecuteChapterAsync(chapter,context,store,quests,token);
+        if(command is LocalPastQuestsCommand past)return await LocalPastQuestsExecutor.ExecuteAsync(past,context,store,quests,token,items);
+        if(command is LocalQuestSkipByButtonCommand skipBtn)return await LocalPastQuestsExecutor.ExecuteSkipByButtonAsync(skipBtn,context,store,quests,token,items);
+        if(command is LocalGmQuestChapterCommand chapter)return await LocalPastQuestsExecutor.ExecuteChapterAsync(chapter,context,store,quests,token,items);
         if(command is LocalImageCommunicationCommand imageComm)
         {
             var commAccount=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
@@ -1595,6 +1744,10 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
             {
                 var profile=LocalDailyQuestRules.Refresh(dailyCharacter.Gameplay,quests,clock?.Invoke()??DateTimeOffset.UtcNow);
                 var character=ReferenceEquals(profile,dailyCharacter.Gameplay)?dailyCharacter:dailyCharacter with {Gameplay=profile};
+                var accountCleared=LocalAccountQuestRules.CollectClearedIds(account,quests);
+                bool needsAccountSync=!accountCleared.IsEmpty&&LocalAccountQuestRules.NeedsSync(account,accountCleared);
+                if(!accountCleared.IsEmpty)
+                    character=LocalAccountQuestRules.ApplyToCharacter(character,accountCleared);
                 if(quests.TolerateCrossVersionActive)
                 {
                     character=LocalQuestsRules.RebindCrossVersionActive(character,quests);
@@ -1602,10 +1755,29 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                 }
                 if(refresh.CheckRaid&&character.Gameplay.Quests.Active.ContainsKey(8746)&&quests.Get(8746) is {Kind:LocalQuestKind.RaidPhaseClear} raidQuest)
                     character=await LocalSirocoQuestRules.Refresh(store,account,character,raidQuest,token);
-                if(ReferenceEquals(character,dailyCharacter))return Result(LocalGameplayStatus.Unchanged);
+                if(ReferenceEquals(character,dailyCharacter)&&!needsAccountSync)return Result(LocalGameplayStatus.Unchanged);
                 var candidate=old?.BelongsTo(account)==true?old:null;
                 var assets=await store.ReadAssetsAsync(account,candidate,token);
                 token.ThrowIfCancellationRequested();LocalAssetsRules.Validate(assets,account);
+                if(needsAccountSync&&store is ILocalAccountQuestStore accountQuests)
+                {
+                    var syncPlan=new LocalAccountQuestSyncPlan(accountCleared,character,assets);
+                    LocalAccountQuestRules.ValidateSyncPlan(account,assets,syncPlan);
+                    var sharedWrite=await accountQuests.PrepareAccountQuestSyncAsync(account,assets,syncPlan,token);
+                    try
+                    {
+                        var planned=LocalBattlePassGameplayProgress.Normalize(sharedWrite,account,assets,character,assets);
+                        var expected=LocalAccountQuestRules.ProposedSync(account,assets,character,sharedWrite.ProposedAssets,accountCleared);
+                        if(!LocalAssetsRules.SameAccountFacts(expected,sharedWrite.ProposedAccount)
+                            ||!LocalAssetsRules.MatchesMaterialization(assets,planned,sharedWrite.ProposedAssets))
+                            throw new InvalidDataException("Account quest sync writer changed unrelated account or asset facts");
+                        var success=new CommandEffect("LocalQuests",new LocalGameplayOutcome(LocalGameplayStatus.Initialized,
+                            sharedWrite.ProposedAccount,sharedWrite.ProposedAssets,Apply:true));
+                        return new("LocalQuests",Prepared:new LocalDungeonPreparedEffect(sharedWrite,success,Result(LocalGameplayStatus.PersistenceFailure)));
+                    }
+                    catch{sharedWrite.Dispose();throw;}
+                }
+                if(ReferenceEquals(character,dailyCharacter))return Result(LocalGameplayStatus.Unchanged);
                 var write=await store.PrepareGameplayChangeAsync(account,assets,character,assets,token);
                 try{return new("LocalQuests",Prepared:new LocalGameplayPrepared(write,account,assets,character,assets,
                     (next,committed)=>new LocalGameplayOutcome(LocalGameplayStatus.Initialized,next,committed,Apply:true)));}
@@ -1674,6 +1846,15 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
                     ?story!.Character==account.Selected!.Id:before.Receipts.ContainsKey("quest:"+id));
                 if(!originalReplay&&(sharedClaim||account.Characters.Any(c=>c.Id!=account.Selected!.Id&&c.Gameplay.Quests.Cleared.GetValueOrDefault(id)!=0)))
                     throw new InvalidDataException("Account story is already completed by this account");
+            }
+            if(q.AccountShared&&command is not LocalQuestAbandonCommand)
+            {
+                bool sharedCleared=account.Adventure.AccountClearedQuests.Contains(id)
+                    ||account.Characters.Any(c=>c.Id!=account.Selected!.Id&&c.Gameplay.Quests.Cleared.GetValueOrDefault(id)!=0);
+                bool originalReplay=command is LocalQuestCompleteCommand
+                    &&before.Receipts.ContainsKey(LocalDailyQuestRules.CompletionKey(account.Selected!.Gameplay,q));
+                if(!originalReplay&&sharedCleared)
+                    throw new InvalidDataException("Account quest is already completed by this account");
             }
             if(q.HasUnsupportedEligibility&&command is not LocalQuestAbandonCommand)
                 throw new InvalidDataException(LocalQuestsRules.UnsupportedEligibilityReason);
@@ -1973,6 +2154,29 @@ public sealed class LocalQuestsExecutor(ILocalAssetsStore store,ILocalQuestCatal
             LocalContractGrantProof? questContractGrant=null;
             if(status==LocalGameplayStatus.Completed)
                 (next,questContractGrant)=LocalContractActivation.ActivateNewInventoryContracts(before,next,clock?.Invoke()??DateTimeOffset.UtcNow);
+            if(q.AccountShared&&status==LocalGameplayStatus.Completed&&store is ILocalAccountQuestStore accountQuestStore)
+            {
+                var plan=new LocalAccountQuestCompletionPlan(q,character,next,questContractGrant);
+                LocalAccountQuestRules.ValidateCompletionPlan(account,before,plan);
+                var sharedWrite=await accountQuestStore.PrepareAccountQuestCompletionAsync(account,before,plan,token);
+                try
+                {
+                    var planned=LocalBattlePassGameplayProgress.Normalize(sharedWrite,account,before,character,next);
+                    var expected=LocalAccountQuestRules.ProposedCompletion(account,before,character,sharedWrite.ProposedAssets,q);
+                    if(!LocalAssetsRules.SameAccountFacts(expected,sharedWrite.ProposedAccount)
+                        ||!LocalAssetsRules.MatchesMaterialization(before,planned,sharedWrite.ProposedAssets))
+                        throw new InvalidDataException("Account quest writer changed unrelated account or reward facts");
+                    var success=new CommandEffect("LocalQuests",new LocalGameplayOutcome(status,sharedWrite.ProposedAccount,sharedWrite.ProposedAssets,
+                        QuestId:id,Remaining:0,ExperienceAward:experience,Apply:true)
+                    {
+                        QuestReplay=replay,
+                        QuestReply=LocalQuestReply.FullProjection,
+                        PremiumChanged=sharedWrite.ProposedAccount.Premium!=account.Premium
+                    });
+                    return new("LocalQuests",Prepared:new LocalDungeonPreparedEffect(sharedWrite,success,Result(LocalGameplayStatus.PersistenceFailure)));
+                }
+                catch{sharedWrite.Dispose();throw;}
+            }
             // Q8717 opens its [clear] illustration when the NPC objective reaches zero.
             // ACK33 updates that objective in place while the client handles the dialogue.
             bool illustratedHandIn = remaining == 0 && q is

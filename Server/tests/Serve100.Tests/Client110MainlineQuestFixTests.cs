@@ -22,6 +22,23 @@ public static class Client110MainlineQuestFixTests
         yield return ("110CN Non-blocking cinematic layer advances clear-map quest on base clear while blocking combat layer stays gated", NonBlockingCinematicLayerAdvancesClearMapQuest);
         yield return ("110CN Seon boss base dummy must not prematurely settle when layered combat boss exists", SeonCombatLayerBlocksPrematureBaseSettlement);
         yield return ("110CN Quest skip button C1726 codec, SkipEpicChapter & C1758 op9 tutorial report", QuestSkipButtonC1726AndReturnOp9);
+        yield return ("110CN Past quests skip auto-grants missing chain quest items (e.g. Q3180 -> 10165054 -> Q21029)", PastQuestsSkipMissingChainQuestItems);
+        yield return ("110CN B35 quest nested alternative rolls back provisional clears before trying another branch", ChapterNestedRoute);
+        yield return ("110CN B35 quest Northmyre skips only common story when a class has no past awakening route", ChapterNorthmyre);
+        yield return ("110CN B35 quest chapter selects the route permitted by the saved answer", () => ChapterAnswerRoute(false));
+        yield return ("110CN B35 quest chapter respects an active answer before committing prerequisites", () => ChapterAnswerRoute(true));
+        yield return ("110CN B35 quest chapter skips ineligible job and collision alternatives", ChapterCharacterRoute);
+        yield return ("110CN B35 quest chapter rejects impossible alternatives without marking a partial route", ChapterImpossibleRoute);
+        yield return ("110CN B35 quest chapter preserves a completed alternative and does not clear unused quests", ChapterExistingRoute);
+        yield return ("110CN B30 quest button honors a repeated prerequisite with a nondefault answer", ChapterAnswerButton);
+        yield return ("110CN B30 quest GM resolves answer after past quest defaults", ChapterAnswerGm);
+        yield return ("110CN B30 quest skip keeps a saved active choice and rejects a conflicting branch", ChapterSavedChoice);
+        yield return ("110CN B30 quest inconsistent answer requirements cannot commit", ChapterConflictingAnswers);
+        yield return ("110CN B23 quest skip fills the entire chain deficit over multiple stacks", SkipChainSplit);
+        yield return ("110CN B23 quest skip cannot commit a partial grant when only one slot remains", SkipChainCapacity);
+        yield return ("110CN B23 quest skip ignores incompatible and permanently closed story branches", SkipChainBranches);
+        yield return ("110CN B23 quest skip preserves future choices and counts held locked items", SkipChainFuture);
+        yield return ("110CN B23 quest skip excludes expired holdings and timed rewards", SkipChainExpiry);
     }
 
     private sealed class StubQuestCatalog(bool tolerateCrossVersion, params LocalQuestDefinition[] definitions) : ILocalQuestCatalog
@@ -928,6 +945,320 @@ public static class Client110MainlineQuestFixTests
         Check.True(!skipped.Gameplay.Quests.Active.ContainsKey(21173));
 
         Check.Equal(9, (int)Client110ReturnOperation.ReportTutorial);
+        return Task.CompletedTask;
+    }
+
+    private static (LocalCharacter Hero, LocalPastQuestDefinition Question, LocalPastQuestDefinition End) ChapterWithQuestion()
+    {
+        string hash = new('A', 64);
+        var hero = new LocalCharacter(7, 0, "Chapter", 0, 110, 0, 1, new(ImmutableDictionary<string, long>.Empty),
+            38, 0, 100, 100, 0, 0, hash) { Gameplay = LocalGameplayProfile.Empty with { Initialized = true } };
+        var question = new LocalPastQuestDefinition(21171, 109, -1, -1, -1, true, 0, [], [], [], [], [], [], hash)
+            { QuestionChoices = 2 };
+        var end = new LocalPastQuestDefinition(21186, 110, -1, -1, -1, true, 0, [], [[21171]], [(21171, 1)], [], [], [], hash);
+        return (hero, question, end);
+    }
+
+    private static Task ChapterNestedRoute()
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var firstAnswer = end with { Id = 3870, Required = [], Answers = [(question.Id, 0)] };
+        var secondAnswer = end with { Id = 3871, Required = [] };
+        var unused = end with { Id = 3923, Required = [], Answers = [] };
+        var blocked = unused with { Id = 3926, Required = [[3870]] };
+        var wrong = unused with { Id = 4866, Required = [[3923, 3926]] };
+        var right = unused with { Id = 4867, Required = [[3871]] };
+        var fork = unused with { Id = 4869, Required = [[4866], [4867]] };
+        var last = unused with { Id = 12165, Required = [[4869, 3871]] };
+        ImmutableArray<LocalPastQuestDefinition> catalog =
+            [question, firstAnswer, secondAnswer, unused, blocked, wrong, right, fork, last];
+        var flags = LocalPastQuestsRules.SkipEpicChapter(hero, catalog, 0, last.Id, default).Gameplay.Quests.Cleared;
+        Check.True(flags[question.Id] == 2 && flags.ContainsKey(secondAnswer.Id) && flags.ContainsKey(right.Id));
+        Check.True(flags.ContainsKey(fork.Id) && flags.ContainsKey(last.Id));
+        Check.True(!flags.ContainsKey(unused.Id) && !flags.ContainsKey(firstAnswer.Id));
+        Check.True(!flags.ContainsKey(blocked.Id) && !flags.ContainsKey(wrong.Id));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterNorthmyre()
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var archer = hero with { Job = 16 };
+        var previous = end with { Id = 3355, Required = [], Answers = [] };
+        var ordinary = previous with { Id = 3357, Job = 11, Required = [[3355]] };
+        var join = previous with { Id = 21095, Required = [[3357], [21096]] };
+        ImmutableArray<LocalPastQuestDefinition> catalog = [previous, ordinary, join];
+        var flags = LocalPastQuestsRules.SkipEpicChapter(archer, catalog, 0, join.Id, default).Gameplay.Quests.Cleared;
+        Check.True(flags.ContainsKey(previous.Id) && flags.ContainsKey(join.Id));
+        Check.True(!flags.ContainsKey(ordinary.Id) && !flags.ContainsKey(21096));
+        var other = LocalPastQuestsRules.AdvanceToChapter(hero with { Job = 11 }, catalog, join.Id, default);
+        Check.True(other.Gameplay.Quests.Cleared.ContainsKey(ordinary.Id));
+        var unrelated = join with { Id = 21094 };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(archer, [previous, ordinary, unrelated], 0, unrelated.Id, default));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterAnswerRoute(bool active)
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var state = hero.Gameplay.Quests;
+        state = active
+            ? state with { Active = state.Active.Add(question.Id, new(question.Hash, [1], ImmutableHashSet<string>.Empty, Answer: 1)) }
+            : state with { Cleared = state.Cleared.Add(question.Id, 2) };
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = state } };
+        var first = end with { Id = 3870, Required = [], Answers = [(question.Id, 0)] };
+        var second = end with { Id = 3871, Required = [] };
+        var merge = end with { Id = 3875, Required = [[3870], [3871]], Answers = [] };
+        ImmutableArray<LocalPastQuestDefinition> catalog = [question, first, second, merge];
+        var result = LocalPastQuestsRules.SkipEpicChapter(hero, catalog, 0, merge.Id, default);
+        var flags = result.Gameplay.Quests.Cleared;
+        Check.True(!flags.ContainsKey(first.Id) && flags[second.Id] == 1 && flags[merge.Id] == 1);
+        Check.True(flags[question.Id] == 2 && result.Gameplay.Quests.Active.IsEmpty);
+        var repeated = LocalPastQuestsRules.SkipEpicChapter(result, catalog, 0, merge.Id, default);
+        Check.True(!repeated.Gameplay.Quests.Cleared.ContainsKey(first.Id));
+        var gm = LocalPastQuestsRules.AdvanceToChapter(hero, catalog, merge.Id, default);
+        Check.True(!gm.Gameplay.Quests.Cleared.ContainsKey(first.Id) && gm.Gameplay.Quests.Cleared[second.Id] == 1);
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterCharacterRoute()
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var root = end with { Id = 3100, Required = [], Answers = [] };
+        var wrong = root with { Id = 3101, Job = 6 };
+        var conflict = root with { Id = 3102, Collisions = [3100] };
+        var valid = root with { Id = 3103, Job = 0 };
+        var merge = root with { Id = 3104, Required = [[3101], [3102], [3100, 3103]] };
+        var result = LocalPastQuestsRules.SkipEpicChapter(hero, [root, wrong, conflict, valid, merge], root.Id, merge.Id, default);
+        var flags = result.Gameplay.Quests.Cleared;
+        Check.True(flags.ContainsKey(valid.Id) && flags.ContainsKey(root.Id) && flags.ContainsKey(merge.Id));
+        Check.True(!flags.ContainsKey(wrong.Id) && !flags.ContainsKey(conflict.Id));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterImpossibleRoute()
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var state = hero.Gameplay.Quests;
+        state = state with { Active = state.Active.Add(3200, new(end.Hash, [1], ImmutableHashSet<string>.Empty)) };
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = state } };
+        var wrong = end with { Id = 3201, Job = 6, Required = [], Answers = [] };
+        var conflict = wrong with { Id = 3202, Job = -1, Collisions = [3200] };
+        var merge = end with { Required = [[3201], [3202]], Answers = [] };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(hero, [wrong, conflict, merge], 0, merge.Id, default));
+        Check.True(hero.Gameplay.Quests.Cleared.IsEmpty && hero.Gameplay.Quests.Active.ContainsKey(3200));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterExistingRoute()
+    {
+        var (hero, _, end) = ChapterWithQuestion();
+        var first = end with { Id = 3301, Required = [], Answers = [] };
+        var second = first with { Id = 3302 };
+        var merge = first with { Id = 3303, Required = [[3301], [3302]] };
+        var state = hero.Gameplay.Quests;
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = state with { Cleared = state.Cleared.Add(3302, 1) } } };
+        var result = LocalPastQuestsRules.SkipEpicChapter(hero, [first, second, merge], 0, merge.Id, default);
+        var flags = result.Gameplay.Quests.Cleared;
+        Check.True(!flags.ContainsKey(first.Id) && flags[second.Id] == 1 && flags[merge.Id] == 1);
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterAnswerButton()
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var skipped = LocalPastQuestsRules.SkipEpicChapter(hero, [question, end], question.Id, end.Id, default);
+        Check.Equal((byte)2, skipped.Gameplay.Quests.Cleared[question.Id]);
+        Check.Equal((byte)1, skipped.Gameplay.Quests.Cleared[end.Id]);
+        var repeated = LocalPastQuestsRules.SkipEpicChapter(skipped, [question, end], question.Id, end.Id, default);
+        Check.Equal((byte)2, repeated.Gameplay.Quests.Cleared[question.Id]);
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterAnswerGm()
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var advanced = LocalPastQuestsRules.AdvanceToChapter(hero, [question, end], end.Id, default);
+        Check.Equal((byte)2, advanced.Gameplay.Quests.Cleared[question.Id]);
+        var other = end with { Answers = [(question.Id, 0)] };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.AdvanceToChapter(advanced, [question, other], end.Id, default));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterSavedChoice()
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var state = hero.Gameplay.Quests;
+        state = state with { Active = state.Active.Add(question.Id, new(question.Hash, [1], ImmutableHashSet<string>.Empty, Answer: 1)) };
+        hero = hero with { Gameplay = hero.Gameplay with { Quests = state } };
+        var skipped = LocalPastQuestsRules.SkipEpicChapter(hero, [question], 0, question.Id, default);
+        Check.Equal((byte)2, skipped.Gameplay.Quests.Cleared[question.Id]);
+        Check.True(skipped.Gameplay.Quests.Active.IsEmpty);
+        var other = end with { Answers = [(question.Id, 0)] };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(hero, [question, other], 0, end.Id, default));
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(skipped, [question, other], 0, end.Id, default));
+        Check.True(hero.Gameplay.Quests.Cleared.IsEmpty && hero.Gameplay.Quests.Active.ContainsKey(question.Id));
+        return Task.CompletedTask;
+    }
+
+    private static Task ChapterConflictingAnswers()
+    {
+        var (hero, question, end) = ChapterWithQuestion();
+        var first = end with { Id = 21173, Answers = [(question.Id, 0)] };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(hero, [question, first, end], first.Id, end.Id, default));
+        var unavailable = end with { Answers = [(question.Id, 2)] };
+        Check.Throws<InvalidDataException>(() => LocalPastQuestsRules.SkipEpicChapter(hero, [question, unavailable], 0, end.Id, default));
+        Check.True(hero.Gameplay.Quests.Cleared.IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private sealed class SyntheticPastQuestCatalog(LocalQuestDefinition[] regular) : ILocalQuestCatalog
+    {
+        public LocalQuestDefinition? Get(ushort id) => regular.FirstOrDefault(q => q.Id == id);
+        public ImmutableArray<LocalQuestDefinition> All => [.. regular];
+        public uint ExperienceReward(LocalQuestDefinition quest, byte level) => 0;
+    }
+
+    // Synthetic chain with five pieces required, a stack limit of two, and a previously answered question.
+    private sealed class SkipChain
+    {
+        private const uint Item = 10165054;
+        private static readonly string Hash = new('A', 64);
+        public readonly LocalItemTemplate Template = new(Item, LocalItemKind.Stackable, 177, 232, ushort.MaxValue, 2, 0, 1, ushort.MaxValue, Hash);
+        public readonly LocalAssetsSnapshot Bag = new(Guid.NewGuid(), 1, 7, 1, []);
+        public readonly LocalCharacter Before = new(7, 0, "SkipChain", 0, 22, 0, 1, new(ImmutableDictionary<string, long>.Empty), 38, 0, 100, 100, 0, 0, Hash)
+        {
+            Gameplay = LocalGameplayProfile.Empty with { Initialized = true }
+        };
+        public readonly LocalQuestDefinition Reward = new(100, LocalQuestKind.MeetNpc, -1, [5], Hash, 18, 255, -1, -1, -1,
+            "epic", 0, [], [], [], [], [], [], [], [new(Item, 5)], null) { Client110Verified = true };
+        public readonly LocalQuestDefinition Next = new(101, LocalQuestKind.SeekAndMeetNpc, -1, [(int)Item, 5, 12], Hash, 22, 255, -1, -1, -1,
+            "epic", 0, [[100]], [], [], [], [], [], [new(Item, 5)], [], null) { Client110Verified = true };
+        public LocalAccountSnapshot Account => new("skipchain", Bag.Owner, 1, LocalEntryPhase.TownReady, [Before], Before);
+        public LocalCharacter After => Before with { Gameplay = Before.Gameplay with
+            { Quests = Before.Gameplay.Quests with { Cleared = Before.Gameplay.Quests.Cleared.Add(100, 1) } } };
+        public LocalItemAsset Stack(ushort slot, uint count) =>
+            new(Guid.NewGuid(), Template, count, 0, slot, new(0, 0), [.. new byte[119]], []);
+        public ImmutableArray<LocalAssetGrant> Grants(LocalAssetsSnapshot bag, LocalQuestDefinition? next = null, LocalItemTemplate? template = null) =>
+            LocalPastQuestsRules.PlanSkippedChainQuestItemGrants(Before, After, bag, new SyntheticPastQuestCatalog([Reward, next ?? Next]),
+                id => id == Item ? template ?? Template : null);
+    }
+
+    private static Task SkipChainSplit()
+    {
+        var f = new SkipChain();
+        var bag = f.Bag with { Items = [f.Stack(177, 1)] };
+        var planned = LocalAssetMutations.PlanChange(f.Account, bag, [], f.Grants(bag), new(), nextCharacter: f.After);
+        Check.True(planned.Items.OrderBy(i => i.Slot).Select(i => i.Count).SequenceEqual(new uint[] { 2, 2, 1 }));
+        Check.Equal(bag.Items[0].InstanceId, planned.Items.Single(i => i.Slot == 177).InstanceId);
+        Check.Equal(5L, LocalQuestsRules.Materials(planned, f.Next).Sum(d => (long)d.Count));
+        Check.True(f.Grants(planned).IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipChainCapacity()
+    {
+        var f = new SkipChain();
+        var other = f.Template with { TemplateId = 10165043 };
+        var bag = f.Bag with { Items = [.. Enumerable.Range(177, 55).Select(slot => f.Stack((ushort)slot, 2) with { Template = other })] };
+        var grants = f.Grants(bag);
+        Check.Throws<InvalidDataException>(() => LocalAssetMutations.PlanChange(f.Account, bag, [], grants, new(), nextCharacter: f.After));
+        Check.True(bag.Items.All(i => i.Template == other) && f.Before.Gameplay.Quests.Cleared.IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipChainBranches()
+    {
+        var f = new SkipChain();
+        Check.True(f.Grants(f.Bag, f.Next with { Answers = [(100, 1)] }).IsEmpty);
+        Check.True(f.Grants(f.Bag, f.Next with { Collisions = [100] }).IsEmpty);
+        Check.True(f.Grants(f.Bag, f.Next with { Grade = "sub", Parent = 100 }).IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipChainFuture()
+    {
+        var f = new SkipChain();
+        var held = f.Stack(177, 1);
+        var bag = f.Bag with { Items = [held with { Attributes = held.Attributes with { Locked = true } }] };
+        var next = f.Next with { Materials = [new(f.Template.TemplateId, 2)] };
+        Check.Equal(1u, f.Grants(bag, next with { Answers = [(100, 0)] }).Single().Count);
+        Check.Equal(1u, f.Grants(bag, next with { Answers = [(102, 1)] }).Single().Count);
+        return Task.CompletedTask;
+    }
+
+    private static Task SkipChainExpiry()
+    {
+        var f = new SkipChain();
+        var held = f.Stack(177, 1);
+        var expired = held with { Attributes = held.Attributes with { ExpiresAt = 1 } };
+        var next = f.Next with { Materials = [new(f.Template.TemplateId, 1)] };
+        var bag = f.Bag with { Items = [expired] };
+        Check.Equal(LocalFixedExpirationPolicy.DisableAllItemExpirations ? 0 : 1, f.Grants(bag, next).Length);
+        var timed = f.Template with { PvfGiftItem = true, RelativeLifetimeSeconds = 60 };
+        Check.True(LocalItemRules.ValidTemplate(timed));
+        Check.True(f.Grants(f.Bag, next, timed).IsEmpty);
+        Check.True(f.Grants(f.Bag, next, f.Template with { PvfGiftItem = true, DailyDeletion = true }).IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task PastQuestsSkipMissingChainQuestItems()
+    {
+        string h = new('F', 64);
+        var crystalPolluted = new LocalItemTemplate(10165043, LocalItemKind.Stackable, 177, 232, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, h);
+        var crystalPurified = new LocalItemTemplate(10165054, LocalItemKind.Stackable, 177, 232, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, h);
+        var ordinaryMaterial = new LocalItemTemplate(10000001, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, h);
+        LocalItemTemplate? Lookup(uint id) => id switch
+        {
+            10165043 => crystalPolluted,
+            10165054 => crystalPurified,
+            10000001 => ordinaryMaterial,
+            _ => null
+        };
+
+        // 模拟：合作(3176, Lv18)给 10165043 + 普通材料 10000001 -> 水晶净化(3180, Lv19)消耗 10165043 给 10165054 -> 莎兰的建议(21029, Lv22)消耗 10165054 + 普通材料 10000001
+        var qCoop = new LocalQuestDefinition(3176, LocalQuestKind.ClearMap, -1, [57943], h, 18, 255, -1, -1, -1, "epic", 0, [], [], [], [], [], [],
+            [], [new(10165043, 1), new(10000001, 2)], null);
+        var qPurify = new LocalQuestDefinition(3180, LocalQuestKind.SeekAndMeetNpc, -1, [10165043, 1, 5], h, 19, 255, -1, -1, -1, "epic", 0, [[3176]], [], [], [], [], [],
+            [new(10165043, 1)], [new(10165054, 1)], null);
+        var qSharan = new LocalQuestDefinition(21029, LocalQuestKind.SeekAndMeetNpc, -1, [10165054, 1, 12], h, 22, 255, -1, -1, -1, "epic", 0, [[3180]], [], [], [], [], [],
+            [new(10165054, 1), new(10000001, 2)], [], null);
+        var catalog = new SyntheticPastQuestCatalog([qCoop, qPurify, qSharan]);
+        var pastDefs = ImmutableArray.Create(
+            new LocalPastQuestDefinition(3176, 18, -1, -1, -1, true, 0, [], [], [], [], [], [], h),
+            new LocalPastQuestDefinition(3180, 19, -1, -1, -1, true, 0, [], [[3176]], [], [], [], [], h),
+            new LocalPastQuestDefinition(21029, 22, -1, -1, -1, true, 0, [], [[3180]], [], [], [], [], h));
+
+        var owner = Guid.NewGuid();
+        var ch22 = new LocalCharacter(1, 0, "TestLv22", 0, 22, 0, 0, new(ImmutableDictionary<string, long>.Empty), 38, 0, 100, 100, 0, 0, h, 0)
+        {
+            Gameplay = LocalGameplayProfile.Empty with { Initialized = true }
+        };
+        var emptyAssets = new LocalAssetsSnapshot(owner, 1, 1, 1, []);
+
+        // 1. 22级跳过：3176 和 3180 被跳过，21029 未跳过 -> 仅补发 1 个 10165054（不补发 10165043，也不补发非任务栏材料 10000001）
+        var after22 = LocalPastQuestsRules.Complete(ch22, pastDefs, default);
+        Check.Equal((byte)1, after22.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)3176));
+        Check.Equal((byte)1, after22.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)3180));
+        Check.Equal((byte)0, after22.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)21029));
+        var grants22 = LocalPastQuestsRules.PlanSkippedChainQuestItemGrants(ch22, after22, emptyAssets, catalog, Lookup);
+        Check.Equal(1, grants22.Length);
+        Check.Equal(10165054u, grants22[0].Template.TemplateId);
+        Check.Equal(1u, grants22[0].Count);
+
+        // 2. 背包已持有 1 个 10165054 时跳过 -> 不重复补发
+        var heldItem = new LocalItemAsset(Guid.NewGuid(), crystalPurified, 1, 0, 177, new(0, 0), [], []);
+        var assetsWithPurified = emptyAssets with { Items = [heldItem] };
+        var grantsAlreadyHeld = LocalPastQuestsRules.PlanSkippedChainQuestItemGrants(ch22, after22, assetsWithPurified, catalog, Lookup);
+        Check.True(grantsAlreadyHeld.IsEmpty);
+
+        // 3. 23级跳过：21029 也被一并跳过 -> 净产出为 0，不补发任何道具
+        var ch23 = ch22 with { Level = 23 };
+        var after23 = LocalPastQuestsRules.Complete(ch23, pastDefs, default);
+        Check.Equal((byte)1, after23.Gameplay.Quests.Cleared.GetValueOrDefault((ushort)21029));
+        var grants23 = LocalPastQuestsRules.PlanSkippedChainQuestItemGrants(ch23, after23, emptyAssets, catalog, Lookup);
+        Check.True(grants23.IsEmpty);
+
         return Task.CompletedTask;
     }
 }

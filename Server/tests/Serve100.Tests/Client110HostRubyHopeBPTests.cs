@@ -38,6 +38,8 @@ public static class Client110HostRubyHopeBPTests
             RubyCompoundC1875Client110AndLegacy100);
         yield return ("110CN Ruby C1719 20B claim emits 188B N14 + N1738 + ACK1719 while 100-cap preserves 153B N14",
             RubyTreasureClaimC1719Emits188ByteN14);
+        yield return ("110CN Ruby C1719 direct claim after town return and sequential claim without empty query",
+            RubyTreasureClaimC1719DirectAfterTownReturnWithoutQuery);
         yield return ("110CN Ruby Gate=180 C15 selector, C16 entry, C39 boss clear and next-floor emit N1736/N1737/N1738 + 0B N31",
             RubyGate180SelectorEntryClearAndContinuation);
         yield return ("110CN Operation Hope (Gate=77) and Black Purgatory Daily (Gate=162) routing, N35 cards, N537/N1734 and 188B N14/N13",
@@ -275,6 +277,48 @@ public static class Client110HostRubyHopeBPTests
         Check.Bytes([1], claim100Sent[2].Body);
     }
 
+    private static async Task RubyTreasureClaimC1719DirectAfterTownReturnWithoutQuery()
+    {
+        byte[] claimSlot0 = RubyExtensionTests.Selection(0);
+        await using var host = await HostHarness.CreateAsync(
+            initialArea: 2, // Gate 180
+            dungeons: new RubyExtensionTests.Catalog(),
+            itemTemplates: new RubyExtensionTests.Templates(),
+            level: 100);
+
+        ushort seq = 1;
+        Check.Equal("LocalDungeonSelectorOpened", (await host.SendAsync(15, BuildSelectorBody(0), seq++)).Result.Outcome);
+
+        for (int step = 0; step < 15 && LocalRubyTreasure.VisibleSlots(LocalRubyTreasure.Read(host.Assets, DateTimeOffset.UtcNow).Boxes).Length < 2; step++)
+            seq = await ClearOneRubyFloorAsync(host, seq);
+
+        var earned = LocalRubyTreasure.Read(host.Assets, DateTimeOffset.UtcNow);
+        Check.True(LocalRubyTreasure.VisibleSlots(earned.Boxes).Length >= 2, "Must earn at least 2 Ruby boxes before claiming");
+
+        // Return to town (resets LocalDungeonState to Idle with null RubyTreasureView).
+        Check.Equal("LocalRevivalReturned", (await host.SendAsync(72, [1, 2, 1], seq++)).Result.Outcome);
+        Check.Equal(LocalDungeonPhase.Idle, host.Run.Phase);
+        Check.True(host.Run.RubyTreasureView is null);
+        Check.Equal("LocalEntryPositionSaved", (await host.SendAsync(35, BuildPositionBody(84, 249, 5), seq++)).Result.Outcome);
+
+        // 100-cap (client110Bridge=false) still rejects claiming without an explicit query view.
+        var (legacyRejected, legacySent) = await host.SendAsync(1719, claimSlot0, seq++, client110Bridge: false);
+        Check.Equal("LocalRubyTreasureRejected", legacyRejected.Outcome);
+        Check.Bytes([0, 0, 0], legacySent.Single().Body);
+
+        // 110CN (client110Bridge=true) claims directly without an empty C1719 query.
+        var (firstRes, firstSent) = await host.SendAsync(1719, claimSlot0, seq++, client110Bridge: true);
+        Check.Equal("LocalRubyTreasureClaimed", firstRes.Outcome);
+        Check.True(firstSent.Select(p => (p.Class, p.Opcode)).SequenceEqual(new (byte, ushort)[] { (0, 14), (0, 1738), (1, 1719) }));
+        Check.Equal((byte)1, LocalRubyTreasure.Read(host.Assets, DateTimeOffset.UtcNow).Claimed);
+
+        // 110CN immediately claims a second box from the updated N1738 list without re-querying.
+        var (secondRes, secondSent) = await host.SendAsync(1719, claimSlot0, seq++, client110Bridge: true);
+        Check.Equal("LocalRubyTreasureClaimed", secondRes.Outcome);
+        Check.True(secondSent.Select(p => (p.Class, p.Opcode)).SequenceEqual(new (byte, ushort)[] { (0, 14), (0, 1738), (1, 1719) }));
+        Check.Equal((byte)2, LocalRubyTreasure.Read(host.Assets, DateTimeOffset.UtcNow).Claimed);
+    }
+
     // -------------------------------------------------------------------------
     // Case 3: Ruby Gate=180 Selector (C15) -> Entry (C16) -> Boss Clear (C39) -> Next Floor (C16)
     // -------------------------------------------------------------------------
@@ -317,7 +361,7 @@ public static class Client110HostRubyHopeBPTests
         Check.True(ent1736 >= 0 && ent1737 == ent1736 + 1 && ent1738 == ent1737 + 1 && entAck16 > ent1738,
             "Ruby Gate=180 C16 must emit N1736, N1737, N1738 before ACK16");
         Check.Equal(41, entSent.Single(p => p.Class == 0 && p.Opcode == 28).Body.Length);
-        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body.Length);
+        Client110M2Tests.AssertOrdinaryWornRestore(entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body);
 
         Check.Equal("LocalDungeonLoaded", (await host.SendAsync(37, new byte[8], seq++)).Result.Outcome);
 
@@ -405,7 +449,7 @@ public static class Client110HostRubyHopeBPTests
             Check.Bytes(LocalEvildomWarPackets.Counters(LocalOperationHopeLayout.Dungeon, 1, 5),
                 entSent.Single(p => p.Class == 0 && p.Opcode == LocalEvildomWarPackets.CountersOpcode).Body);
             Check.Equal(41, entSent.Single(p => p.Class == 0 && p.Opcode == 28).Body.Length);
-            Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body.Length);
+            Client110M2Tests.AssertOrdinaryWornRestore(entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body);
 
             var (loadRes, loadSent) = await hopeHost.SendAsync(37, new byte[8], seq++);
             Check.Equal("LocalDungeonLoaded", loadRes.Outcome);
@@ -494,7 +538,7 @@ public static class Client110HostRubyHopeBPTests
             var (entRes, entSent) = await bpHost.SendAsync(16, BuildEnterBody(100000522u, difficulty: 0), seq++);
             Check.Equal("LocalDungeonEntryStarted", entRes.Outcome);
             Check.Equal(41, entSent.Single(p => p.Class == 0 && p.Opcode == 28).Body.Length);
-            Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body.Length);
+            Client110M2Tests.AssertOrdinaryWornRestore(entSent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body);
 
             Check.Equal("LocalDungeonLoaded", (await bpHost.SendAsync(37, new byte[8], seq++)).Result.Outcome);
             ushort bossActor = LocalDungeonNavigation.ActorBase(bpHost.Run);

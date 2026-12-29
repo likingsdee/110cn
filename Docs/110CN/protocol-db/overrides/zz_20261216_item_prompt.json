@@ -1,0 +1,158 @@
+{
+  "domain": "item",
+  "functions": [
+    {
+      "rva": "0x1b32320",
+      "name": "disjoint_confirm_select",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "两处分解判断分别调用 0x1b319a0 和 0x1b31890。普通高价值分支在 0x1b32a5b 调窗口 0x649，来源 0x648，附加消息为空。定制属性提示可传入 101033804 或 101033577。",
+      "key_offsets": "0x1b328cc e8cff0ffff 0x1b328e1 e8aaefffff 0x1b329e2 e8b9efffff 0x1b329f7 e894eeffff 0x1b32a5b 4533c0 0x1b32a5e 41b948060000 0x1b32a64 418d5101 0x1b32a68 e853cc7003"
+    },
+    {
+      "rva": "0x1b319a0",
+      "name": "disjoint_mistgear_prompt",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "星辰百变专用弹窗组装。在 0x1b31a48 取 101033856 星辰百变装备分解，写入第二字符串。窗口 0x694，参数含回调对象。此处没有直接读 74078。",
+      "key_offsets": "0x1b319cc 48833de474960900 0x1b31a48 b980a70506 0x1b31a4d e81eb72304 0x1b31a62 488d4c2460 0x1b31a67 e8947f66fe 0x1b31a74 ba94060000 0x1b31a80 e83bdc7003"
+    },
+    {
+      "rva": "0x1b31890",
+      "name": "disjoint_custom_prompt",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "相邻分解弹窗同用窗口 0x694，传入的是数字标志，回调对象与星辰百变不同。",
+      "key_offsets": "0x1b318ef 488d05328af005 0x1b3193a 89bc2488000000 0x1b3194d ba94060000 0x1b31959 e862dd7003"
+    },
+    {
+      "rva": "0x1b317d0",
+      "name": "disjoint_mistgear_callback",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "星辰百变弹窗回调表 0x7a3a298 的首项。EDX 为零时与通用确认框来源 0x648 对应相同的两个后续处理调用。",
+      "key_offsets": "0x1b317fd 85db 0x1b317ff 755c 0x1b31809 e862107803 0x1b31815 e8860b7903 0x1b3181f ba48060000 0x1b31858 e8531a2502"
+    },
+    {
+      "rva": "0x3d83f40",
+      "name": "inventory_confirmation_text",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "窗口 0x649 依据来源选择文字。来源 0x648 附带指针为空时使用 31160 存在价值较高的物品。批量出售来源 0x996 用附加数据 +4 展示输入控件 +0x450，并引用 74078。",
+      "key_offsets": "0x3d84077 3d96090000 0x3d8409c 410fb65704 0x3d84100 b95e210100 0x3d8423a 3d48060000 0x3d84241 4d85ff 0x3d84244 7449 0x3d8428f b9b8790000"
+    },
+    {
+      "rva": "0x3d843e0",
+      "name": "inventory_confirmation_actions",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "按确定后，分解来源 0x648 会进入 0x52c23a0 或 0x3d832b0。批售输入框存在独立 74078 比较路径。",
+      "key_offsets": "0x3d844b4 488b8e28040000 0x3d844bb e890bdcc01 0x3d84564 81f948060000 0x3d84593 e808de5301 0x3d845da e8d1ecffff 0x3d846e6 81f996090000 0x3d8486b b95e210100"
+    },
+    {
+      "rva": "0xaf8c80",
+      "name": "options_sell_warning_init",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "设置窗口将选项 0xfc 的值读到 +0x977，对应系统页控件 420 和文本 OptionWindow_notice_sell，说明仅谈商店出售。",
+      "key_offsets": "0xafc8da 41b8a4010000 0xafc923 bafc000000 0xafc928 e8d3687803 0xafc933 889777090000 0xafc940 e85b3cb404"
+    },
+    {
+      "rva": "0x4283200",
+      "name": "options_read_short",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "设置读路径，EDX 输入选项号。对照系统页和出售调用方，0xfc 是出售提示开关。",
+      "key_offsets": "0x428320f 8bda 0x4283219 81fbfd000000 0x4283232 39581c"
+    },
+    {
+      "rva": "0x53a3d2b",
+      "name": "multi_sell_prompt_fragment",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "批量出售路径的异常表片段。读取选项 0xfc，决定是否要求输入。传入窗口 0x649 和来源 0x996。",
+      "key_offsets": "0x53a3d7d bafc000000 0x53a3d82 e879f4edfe 0x53a3d97 c644246c01 0x53a3d9c 41b996090000 0x53a3da7 ba49060000 0x53a3db3 e808b9e9ff"
+    },
+    {
+      "rva": "0x53a4440",
+      "name": "single_sell_notice",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "单件出售读取选项 0xfc，高价值提示分别使用 74075 和 74078。",
+      "key_offsets": "0x53a49a5 bafc000000 0x53a49aa e851e8edfe 0x53a49ff b95b210100 0x53a4b9d b95e210100"
+    },
+    {
+      "rva": "0x53a4fc0",
+      "name": "single_sell_text_match_fragment",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "单件出售输入文字比较片段。读取 74078 后按 UTF-16 码元比较。",
+      "key_offsets": "0x53a4fc8 ff9008020000 0x53a4fce b95e210100 0x53a4fe7 2bd1 0x53a5002 85d2"
+    },
+    {
+      "rva": "0x53989c0",
+      "name": "discard_item_notice",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "丢弃高价值物品提示使用 74077、74078。",
+      "key_offsets": "0x5398f21 b95d210100 0x53990d0 b95e210100"
+    },
+    {
+      "rva": "0x539921c",
+      "name": "discard_text_match_fragment",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "丢弃输入比较片段使用 74078。",
+      "key_offsets": "0x539922a b95e210100 0x5399247 2bd1"
+    },
+    {
+      "rva": "0x1588bd0",
+      "name": "avatar_auction_phrase_usage",
+      "class_or_module": "物品操作与确认界面",
+      "domain": "item",
+      "related_opcodes": [],
+      "summary_cn": "装扮拍卖相关窗口也使用 74078。不要据此推断所有高价值装备分解都走同一个确认框。",
+      "key_offsets": "0x158903e b95e210100 0x158917b b95e210100"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_disjoint_confirm_windows",
+      "title": "高价值分解、星辰百变和商店出售确认框",
+      "domain": "item",
+      "sequence_summary": "分解列表在 0x1b32320 选择窗口。普通确认走 0x649 与来源 0x648。星辰百变与特殊属性两条路径走 0x694，布局中有独立 edit、confirmButton 和 cancelButton。",
+      "pitfalls": "设置控件 420 对应出售。74078 立即执行是多个窗口的共享文字。仅凭词典有 74076，不能判定本版普通史诗分解需要输入该词。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x1b32320",
+        "0x1b319a0",
+        "0x1b31890",
+        "0x1b317d0",
+        "0x3d83f40",
+        "0x3d843e0",
+        "0xaf8c80",
+        "0x4283200",
+        "0x53a3d2b",
+        "0x53a4440",
+        "0x53a4fc0",
+        "0x53989c0",
+        "0x539921c",
+        "0x1588bd0"
+      ],
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 8369dd5b5a0fb25d6f740a69540bf7e5d0168b097dce4fbf8670537756249bd6，ImageBase 0x140000000。PE 异常目录、Capstone 5.0.7 x64 静态调用和原始字节，对照 dstr.dat 及本版 ui/itemtoolwindow/disjoint、ui/optionwindowver3。未做客户端交互验收。"
+    }
+  ]
+}

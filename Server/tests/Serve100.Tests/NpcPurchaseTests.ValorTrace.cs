@@ -61,7 +61,9 @@ internal static partial class NpcPurchaseTests
         return catalog ?? throw new InvalidOperationException("Valor trace fixture did not prepare");
     }
 
-    private static async Task ValorTraceShop(bool useMySql)
+    internal static Task ValorTraceSlot()=>ValorTraceShop(false,checkCapacity:true);
+
+    private static async Task ValorTraceShop(bool useMySql, bool fullStack = false, bool? historicalGold = null, bool checkCapacity = false)
     {
         var ready = ValorTraceCatalog(10);
         var now = DateTimeOffset.UtcNow;
@@ -77,7 +79,56 @@ internal static partial class NpcPurchaseTests
             fixture.Account = seed.ProposedAccount;
             fixture.Assets = seed.ProposedAssets;
         }
+        if(checkCapacity)
+        {
+            var traceRow=fixture.Assets.Items.Single(item=>item.Template.TemplateId==10);
+            var closed=traceRow with {Slot=checked((ushort)(traceRow.Template.FirstBagSlot+32))};
+            var before=fixture.Assets with {BagExpansion=0,Items=fixture.Assets.Items.Replace(traceRow,closed)};
+            LocalAssetsRules.Validate(before,fixture.Account);
+            var proof=new LocalValorTraceGoldProof(new LocalSellCommand(41,1,uint.MaxValue,[new(0,closed.Slot,2)]),now,null);
+            var expanded=LocalValorTraceTrade.PlanGold(fixture.Account,before with {BagExpansion=8},proof,ready);
+            Check.Equal(before.Gold+150000L,expanded.Assets.Gold);
+            Check.Throws<InvalidDataException>(()=>LocalValorTraceTrade.PlanGold(fixture.Account,before,proof,ready));
+            Check.Equal((ushort)0,ready.ValorTraceTrade!.Counts(before,now).GoldUsed);
+            return;
+        }
         var executor = new LocalCommerceExecutor(fixture.AssetsStore,ready,new Items(medalOffer),new FoundationExecutor(),clock:()=>now);
+        if(historicalGold is {} exchangeGold)
+        {
+            var original=fixture.Assets.Items.Single(item=>item.Template.TemplateId==10);
+            long originalGold=fixture.Assets.Gold;
+            now=DateTimeOffset.FromUnixTimeSeconds(original.Attributes.ExpiresAt!.Value);
+            LocalCommerceCommand command=exchangeGold
+                ?new LocalSellCommand(48,1,uint.MaxValue,[new(0,original.Slot,2)])
+                :new LocalNpcBuyCommand(48,12,2,1,uint.MaxValue);
+            bool oldAll=LocalFixedExpirationPolicy.DisableAllItemExpirations,oldFixed=LocalFixedExpirationPolicy.DisableFixedExpirations;
+            try
+            {
+                // A fixed-date exemption alone cannot revive weekly items.
+                LocalFixedExpirationPolicy.DisableFixedExpirations=true;
+                LocalFixedExpirationPolicy.DisableAllItemExpirations=false;
+                var expired=await executor.ExecuteAsync(command,fixture.Context(),default);
+                Check.True(expired.Prepared is null&&expired.Outcome is LocalCommerceOutcome {Result:LocalCommerceStatus.Rejected});
+                LocalFixedExpirationPolicy.DisableAllItemExpirations=true;
+                var pending=await executor.ExecuteAsync(command,fixture.Context(),default);
+                using(var write=pending.Prepared)
+                {
+                    Check.True(write is not null,(pending.Outcome as LocalCommerceOutcome)?.Reason??"Valor trace did not prepare");
+                    Check.True(write!.Commit() is null);
+                }
+                await fixture.Reconnect(Guid.NewGuid());
+                var remaining=fixture.Assets.Items.Single(item=>item.Template.TemplateId==10);
+                Check.Equal(original.InstanceId,remaining.InstanceId);
+                Check.Equal(38u,remaining.Count);
+                Check.Equal(originalGold+(exchangeGold?150000:0),fixture.Assets.Gold);
+                Check.Equal(exchangeGold?0:2,fixture.Assets.Items.Where(item=>item.Template.TemplateId==12).Sum(item=>(int)item.Count));
+                var used=ready.ValorTraceTrade!.Counts(fixture.Assets,now);
+                Check.Equal((ushort)(exchangeGold?2:0),used.GoldUsed);
+                Check.Equal((ushort)(exchangeGold?0:2),used.MedalsUsed);
+            }
+            finally{LocalFixedExpirationPolicy.DisableFixedExpirations=oldFixed;LocalFixedExpirationPolicy.DisableAllItemExpirations=oldAll;}
+            return;
+        }
         var purchase = await executor.ExecuteAsync(new LocalNpcBuyCommand(40,12,5,1,uint.MaxValue),fixture.Context(),default);
         using (var buying = purchase.Prepared ?? throw new InvalidOperationException("Valor trace purchase did not prepare: "+(purchase.Outcome as LocalCommerceOutcome)?.Reason))
         {
@@ -106,9 +157,38 @@ internal static partial class NpcPurchaseTests
         fixture.Account = sold.Account;
         fixture.Assets = sold.Assets;
 
+        if (fullStack)
+        {
+            var last = new LocalSellCommand(42, 1, 15, [new(0, source.Slot, 31)]);
+            var commit = await executor.ExecuteAsync(last, fixture.Context(), default);
+            using var final = commit.Prepared ?? throw new InvalidOperationException("Expected a full-stack exchange");
+            Check.True(final.Commit() is null);
+            var done = (LocalCommerceOutcome)final.Success.Outcome!;
+            Check.Equal(LocalCommerceStatus.Sold, done.Result);
+            Check.Equal((ushort)35, done.ValorTraceCounts!.GoldUsed);
+            Check.True(LocalItemRules.All(done.Assets!).All(i => i.Template.TemplateId != 10));
+            fixture.Account = done.Account;
+            fixture.Assets = done.Assets!;
+            var retry = fixture.Context();
+            retry = retry with { Snapshot = retry.Snapshot with
+            {
+                Modules = retry.Snapshot.Modules!.SetItem(typeof(LocalCommerceReplay), done.Replay!)
+            } };
+            var replay = await executor.ExecuteAsync(last, retry, default);
+            Check.True(replay.Prepared is null && replay.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.Replayed } seen
+                && seen.ValorTraceCounts == done.ValorTraceCounts && LocalItemRules.SameAssets(seen.Assets!, done.Assets!));
+            foreach (var changed in new[] { last with { Seq = 43 }, last with { Shop = 2 }, last with { Npc = 2 } })
+            {
+                var denied = await executor.ExecuteAsync(changed, retry, default);
+                Check.True(denied.Prepared is null && denied.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.Rejected });
+            }
+            Check.True(LocalItemRules.SameAssets(fixture.Assets, await fixture.AssetsStore.ReadAssetsAsync(fixture.Account, default)));
+            return;
+        }
+
         // 实机坑点回归：客户端 UI 0x18e 打开过任意 NPC 商店后，C22 会携带残留 ShopId（如本 NPC 奖章商店 2 或赛丽亚商店 15）而非 uint.MaxValue；
         // 必须仍路由至光迹兑金并正常加金币与计入周限额，严禁跌落普通出售按 0 金币吞材料！
-        foreach (uint residualShop in new uint[] { 2u, 15u })
+        foreach (uint residualShop in new uint[] { 2u, 15u, 1005u, 1006u, 1007u })
         {
             long beforeResidualGold = fixture.Assets.Gold;
             ushort beforeResidualUsed = ready.ValorTraceTrade.Counts(fixture.Assets, now).GoldUsed;
@@ -125,7 +205,27 @@ internal static partial class NpcPurchaseTests
             Check.Equal(beforeResidualCount - 2, LocalItemRules.All(residualSold.Assets).Single(item => item.Template.TemplateId == 10).Count);
             fixture.Account = residualSold.Account;
             fixture.Assets = residualSold.Assets;
+            var retry = fixture.Context();
+            retry = retry with { Snapshot = retry.Snapshot with
+            {
+                Modules = retry.Snapshot.Modules!.SetItem(typeof(LocalCommerceReplay), residualSold.Replay!)
+            } };
+            var repeated = await executor.ExecuteAsync(residualSale, retry, default);
+            Check.True(repeated.Prepared is null && repeated.Outcome is LocalCommerceOutcome
+                { Result: LocalCommerceStatus.Replayed, ValorTraceCounts: not null } replayed
+                && replayed.ValorTraceCounts == residualSold.ValorTraceCounts
+                && LocalItemRules.SameAssets(replayed.Assets!, fixture.Assets));
         }
+
+        // A residual shop ID alone never authorizes an ordinary sale or a gold exchange.
+        var medalItem = LocalItemRules.All(fixture.Assets).Single(item => item.Template.TemplateId == 12);
+        foreach (uint shop in new uint[] { 1005, 1006, 1007 })
+        {
+            var invalid = await executor.ExecuteAsync(new LocalSellCommand(63, 1, shop,
+                [new(0, medalItem.Slot, 1)]), fixture.Context(), default);
+            Check.True(invalid.Prepared is null && invalid.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.Rejected });
+        }
+        Check.True(LocalItemRules.SameAssets(fixture.Assets, await fixture.AssetsStore.ReadAssetsAsync(fixture.Account, default)));
 
         // 无期限（ExpiresAt == null）勇者光迹同样允许兑金，已过期光迹拒绝
         var timelessTrace = LocalItemRules.All(fixture.Assets).Single(item => item.Template.TemplateId == 10) with
@@ -166,6 +266,35 @@ internal static partial class NpcPurchaseTests
         var shopLimit = ready.ResolveNpc(sold.Account.Selected!,1,2,13).Purchase!.Limit!;
         Check.Equal(2u,LocalNpcPurchaseRules.Window(sold.Account.Selected!,week,13,shopLimit,monday).Used);
         Check.Equal(0u,LocalNpcPurchaseRules.Window(sold.Account.Selected!,week,13,shopLimit,thursdayReset).Used);
+    }
+
+    private static Task ValorTraceFutureQuotas()
+    {
+        var trade=new LocalValorTraceTrade(1,ImmutableHashSet.Create(1u),ImmutableDictionary<uint,uint>.Empty,180,60);
+        var reset=new DateTimeOffset(2026,12,17,6,0,0,TimeSpan.FromHours(8));
+        var earlier=reset.AddSeconds(-1);
+        long prior=reset.AddDays(-7).ToUnixTimeSeconds(),current=reset.ToUnixTimeSeconds();
+        uint gold=LocalNpcPurchaseRules.Counter(LocalValorTraceTrade.GoldQuotaProduct);
+        uint medal=LocalNpcPurchaseRules.Counter(LocalValorTraceTrade.MedalQuotaProduct);
+        var assets=new LocalAssetsSnapshot(Guid.NewGuid(),1,1,0,[]);
+        LocalAssetsSnapshot Ledger(long goldStart,long medalStart)=>assets with
+        {
+            CashPurchases=assets.CashPurchases.SetItem(gold,new(goldStart,7)).SetItem(medal,new(medalStart,42))
+        };
+        var goldAhead=Ledger(current,prior);
+        Check.True(LocalValorTraceTrade.Window(goldAhead,LocalValorTraceTrade.GoldQuotaProduct,earlier).Future);
+        Check.Equal(new LocalValorTraceCounts(1,60,42),trade.Counts(goldAhead,earlier));
+        Check.Equal(new LocalValorTraceCounts(1,7,0),trade.Counts(goldAhead,reset));
+        Check.Equal(new LocalValorTraceCounts(1,7,180),trade.Counts(Ledger(prior,current),earlier));
+        var bothAhead=Ledger(current,current);
+        var adjusted=trade with {GoldLimit=37,MedalLimit=120};
+        var closed=adjusted.Counts(bothAhead,earlier);
+        Check.Equal(new LocalValorTraceCounts(1,37,120),closed);
+        Check.True(Client110CommercePackets.ValorTraceCounts(closed.Npc,closed.GoldUsed,closed.MedalsUsed)
+            .AsSpan(16).SequenceEqual(new byte[]{120,0,37,0}));
+        Check.Equal(new LocalValorTraceCounts(1,7,42),trade.Counts(bothAhead,reset));
+        Check.Equal(new LocalValorTraceCounts(1,0,0),trade.Counts(bothAhead,reset.AddDays(7)));
+        return Task.CompletedTask;
     }
 
     private sealed class TraceSession : ICommandExecutor,IConnectionLifecycle

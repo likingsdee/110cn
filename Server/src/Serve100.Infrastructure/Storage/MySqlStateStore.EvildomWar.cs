@@ -23,7 +23,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomWarStore
                 member.Validate();var prepared=await PrepareGameplayChangeCore(member.Expected,member.Before,member.Character,member.Assets,null,token,sharedWrite:write);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.MoveToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {
@@ -53,7 +53,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomWarStore
                     member.Run,member.Slot,member.SelectionGeneration);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.MoveToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {
@@ -84,7 +84,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomWarStore
                 member.FinalRewards?.ValidateMaterialized(prepared.ProposedAccount,prepared.ProposedAssets);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.MoveToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {
@@ -121,7 +121,7 @@ internal sealed partial class MySqlStateStore : ILocalEvildomWarStore
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
             token.ThrowIfCancellationRequested();
-            return new PartyDungeonWrite(write,proposed.MoveToImmutable());
+            return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {

@@ -1,0 +1,134 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x1682900",
+      "name": "mage_precencia_form_object",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "397 的技能事件处理在读值为 0 时调用。+0x260 的关联无效或 +0x268 为空可用 385 调用对象工厂。返回项经临时结构保存，+0x268 的指针作为接收者传入 0x3f0c8b0，另传 182 和 397。已存在有效对象时可进入后段，不保证每次都重新创建。",
+      "related_opcodes": [],
+      "key_offsets": "0x1685b5b 81fb8d010000 0x1685bab 8b542468 0x1685baf e80c2d2203 0x1685bb4 8b442468 0x1685bb8 85c0 0x1685bba 7515 0x1685bbf e83ccdffff 0x1685bc7 e8a4d0ffff 0x1682921 488b8160020000 0x168292e 7413 0x1682930 44397008 0x1682934 740d 0x1682936 4c39b168020000 0x168293d 0f8551010000 0x1682943 b981010000 0x1682948 e8837d1902 0x1682958 e8c3253904 0x16829b2 48899660020000 0x16829d3 488b842498000000 0x16829db 48898668020000 0x1682a39 488bbe68020000 0x1682a50 c74424288d010000 0x1682a58 c7442420b6000000 0x1682a67 488bcf 0x1682a6a e8419e8802",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1682c70",
+      "name": "mage_precencia_after_form_object",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "检查 +0x260、+0x268，关联有效时取 +0x268 接收者的虚表 +0x178。返回 0 在此处跳离，非零继续处理 +0x278 等。此处与输入分支要求的返回值方向不同。",
+      "related_opcodes": [],
+      "key_offsets": "0x1682ca2 488b8160020000 0x1682cac 0f84a4080000 0x1682cb2 83780800 0x1682cb6 0f849a080000 0x1682cbc 488b8968020000 0x1682cc6 0f848a080000 0x1682ccf ff9078010000 0x1682cd5 84c0 0x1682cd7 0f8479080000 0x1682cdd 498b8778020000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x381a6d0",
+      "name": "character_effect_factory_385",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "ECX 减 1 后作无符号范围检查，表 RVA 0x382384c。参数 385 对应 0x3823e4c 的四字节 RVA 0x381e259，该分支申请 0x460 字节，非空则把原参数传给 0x3f0bd80。仅核对这一项。",
+      "related_opcodes": [],
+      "key_offsets": "0x381a6ee 448bf1 0x381a6fb 418d46ff 0x381a6ff 3d93030000 0x381a704 0f87be900000 0x381a70c 488d0ded587efc 0x381a713 8b94814c388203 0x381a71d ffe2 0x381e259 b960040000 0x381e25e e85d581e02 0x381e267 4885c0 0x381e26c 418bd6 0x381e272 e809db6e00 0x381e27e e9a7550000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x3f0bd80",
+      "name": "mage_precencia_object_init",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "对象工厂 385 分支调用。初始化后首指针设为虚表 RVA 0x84a0bb8，+0x170 与 +0x178 分别是字节写与读。这里的 385 是工厂参数，与技能号无直接等价关系。",
+      "related_opcodes": [],
+      "key_offsets": "0x3f0bd96 e8d5abb600 0x3f0bd9c 488d05154e5904 0x3f0bda3 488903 0x3f0bda6 48c7833804000000000000 0x3f0bdb1 c78330040000ffffffff 0x3f0bdbb c6835c04000001",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x3f0c8b0",
+      "name": "mage_precencia_object_params",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "0x1682a6a 的两个栈参数 182 和 397，在此依次写至接收者的 +0x454 与 +0x458。另保存 R8、R9D。只确认内部调用。",
+      "related_opcodes": [],
+      "key_offsets": "0x1682a50 c74424288d010000 0x1682a58 c7442420b6000000 0x1682a6a e8419e8802 0x3f0c8b5 57 0x3f0c8b6 4883ec20 0x3f0c8ba 8b442450 0x3f0c8c1 898154040000 0x3f0c8ca 8b442458 0x3f0c8ce 898158040000 0x3f0c8d4 4c898140040000 0x3f0c8e6 44898950040000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1b2c550",
+      "name": "effect_read_flag_dc",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "虚表 0x84a0bb8 的 +0x178，零扩展读取接收者 +0xdc 的一个字节。397 输入路径对有效的 +0x268 对象调用该槽，非零则转返回假分支。尚未动态确认玩家当时的对象及标志值。",
+      "related_opcodes": [],
+      "key_offsets": "0x1b2c550 0fb681dc000000 0x1b2c557 c3 0x1684590 488b8f68020000 0x168459f ff9078010000 0x16845a5 84c0 0x16845a7 0f8502010000 0x16846af 488bcf 0x16846b2 e8a92facfe 0x147660 32c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4a814a0",
+      "name": "effect_write_flag_dc",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "虚表 0x84a0bb8 的 +0x170，把 DL 写至接收者 +0xdc。397 事件的值 2 路径先判断同一对象的 +0x178，非零时可用 EDX=0 调用 +0x170。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a814a0 8891dc000000 0x4a814a6 c3 0x1685bd1 83f802 0x1685bd4 0f855a020000 0x1685beb 488b8f68020000 0x1685bfa ff9078010000 0x1685c00 84c0 0x1685c02 7428 0x1685c15 488b8f68020000 0x1685c24 33d2 0x1685c26 ff9070010000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48a88c0",
+      "name": "character_set_event_value_fe1c",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "保存 EDX 至接收者 +0xfe1c。397 事件分支在 0x1685bab 将读出的整数置入 EDX，随后对该整数区分 0 和 2。不能将此字段与对象内部 +0xdc 的单字节混用。",
+      "related_opcodes": [],
+      "key_offsets": "0x1685b82 e869d79802 0x1685bab 8b542468 0x1685baf e80c2d2203 0x1685bb4 8b442468 0x1685bd1 83f802 0x48a88c0 89911cfe0000 0x48a88c6 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48589d0",
+      "name": "character_skill_input_context",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "返回 RCX+0xf8d0。397 输入路径在状态判断通过后调用，并经 RBX 把该地址作为 R8 传给 CheckSkillInput。",
+      "related_opcodes": [],
+      "key_offsets": "0x168451c ff9068220000 0x1684522 84c0 0x1684524 0f8485010000 0x168454c e87f441d03 0x1684551 488bd8 0x168456b 4c8bc3 0x1684571 e87a653b03 0x48589d0 488d81d0f80000 0x48589d7 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x406ceb0",
+      "name": "skill_input_receiver",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "397 主虚表 0x78fb558 的 +0x318。检查 +0x68 及其计数和 +0x70 关联，后者经减 0x30 处理后转虚表 +0x2188，失败返回空。397 路径把返回值作为 CheckSkillInput 的 RCX。",
+      "related_opcodes": [],
+      "key_offsets": "0x168455a ff9218030000 0x1684560 488bc8 0x168456e 8b5758 0x1684571 e87a653b03 0x406ceb0 488b4168 0x406ceb9 83780800 0x406cebf 488b4170 0x406cec9 488d50d0 0x406ced4 7415 0x406ced9 488d48d0 0x406cee4 48ffa088210000 0x406ceeb 33c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4858b00",
+      "name": "character_input_receiver_or_default",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "女法师候选表 0x8a14110 的 +0x2188。优先用 +0xfac8 的非空指针，另有全局缓存及传 0x200 至 0x4a36f40 的后备分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x4858b0d 488b81c8fa0000 0x4858b14 4885c0 0x4858b17 7535 0x4858b19 488b0598ffc306 0x4858b23 7529 0x4858b39 ba00020000 0x4858b41 e8fae31d00 0x4858b47 4889056affc306 0x4858b52 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x4f695f0",
+      "name": "mage_skill_input_special_case",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "CheckSkillInput 中一条条件分支可把原技能号传入此处。以 491 调 0x4858400，经类型判断后可能用保存的技能号进入 0x13bed80。若返回 1，调用方可提前返回 1。不能断言 397 必经这条分支。",
+      "related_opcodes": [],
+      "key_offsets": "0x4a3aaf0 89542410 0x4a3aaff 488d6c24e1 0x4a3ac7f e820fc5002 0x4a3ac89 8b5567 0x4a3ac8f e85ce95200 0x4a3ac94 3c01 0x4a3ac98 b801000000 0x4a3ac9d e93c050000 0x4f695f6 8bda 0x4f695f8 baeb010000 0x4f695fd e8feed8eff 0x4f6961d e88212fe01 0x4f69627 8bd3 0x4f6962c e84f5745fc 0x4f69631 3c01 0x4f6963b 32c0",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x13bed80",
+      "name": "skill_input_special_case_match",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "以 0 调 0x406ca70，随后可遍历 +0x268 中的链表，检查节点 +0x28 是否等于目标整数。匹配后检查本对象 +0x2e8 是否为 3。此对象与太古化身技能对象不同，同名偏移不能复用。",
+      "related_opcodes": [],
+      "key_offsets": "0x13bed8a 8bda 0x13bed8f 33d2 0x13bed91 e8dadcca02 0x13bed98 7423 0x13bed9a 4c8b8768020000 0x13bedb0 395828 0x13bedb3 7415 0x13bedbd 32c0 0x13bedca 83bfe802000003 0x13bedd6 0f94c0",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_precencia_form_object_input",
+      "title": "397 的形态对象与中途变身判断边界",
+      "domain": "skill",
+      "sequence_summary": "状态检查和 CheckSkillInput 之后、请求包装之前，397 能通过 +0x260、+0x268 关联检查对象虚表 +0x178，非零则返回假。397 事件值 0 可按工厂号 385 创建对象并传 182、397，值 2 可经 +0x170 清除一个字节。构造表上该对虚调用访问对象的 +0xdc。",
+      "pitfalls": "这条路径指向 397 自身关联的对象，不能直接当成通用前一技能的打断开关。修改可执行技能表不改变这条判断，也不保证原动作继续。未观察实际回调、状态值、是否进入该分支及变身时刻。",
+      "related_opcodes": [],
+      "related_rvas": ["0x16844d0","0x48589d0","0x406ceb0","0x4858b00","0x4a3aaf0","0x4f695f0","0x13bed80","0x1685b30","0x48a88c0","0x1682900","0x1682c70","0x381a6d0","0x3f0bd80","0x3f0c8b0","0x1b2c550","0x4a814a0","0x40740d0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，两份本地构建 SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6 与 B243A6FD8B49D3A05CD61E49C9274E00A015B3AF330E8304FB22D15565BCBB5F，ImageBase 0x140000000。pefile 2024.8.26 和 Capstone 5.0.7，x64 静态核对所列指令、表项的字节相同。未动态跟踪测试机。"
+    }
+  ]
+}

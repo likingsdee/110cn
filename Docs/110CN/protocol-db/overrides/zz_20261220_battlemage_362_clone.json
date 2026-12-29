@@ -1,0 +1,167 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x53dd60",
+      "name": "skill_copy_actor_animation_to_scene",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "旧端通用替身创建的现成调用路径。调用者状态持有 +0x2f0 集合和 1500ms 固定时长，不能直接当作三觉的单目标替身状态。",
+      "key_offsets": "0x53dd8a 检查主人，0x53dd9a 转活动对象，虚槽 +0x11e0、+0x11d0、+0x378 逐级取动画。0x53df2d 到 0x53df6a 创建并复制动画。0x53e04d 设时长，0x53e096 登记，0x53e0a4 关联，0x53e0c7 建立弱引用。对照 34.3.6.2 的 0x1e84f20，新版三觉另有两个目标条件，省略固定时长并保存单引用。"
+    },
+    {
+      "rva": "0x4069f10",
+      "name": "skill_select_priority_candidate",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "从原始指针向量挑一个有效目标。低序号优先，同级先检查可选比较器，再比较有符号 64 位值，保留较大者。",
+      "key_offsets": "RCX 为状态，RDX 为候选向量。0x4069f74、0x4069f8b、0x4069fcd 检查 +0x7f0、+0x7d8、+0xa18。0x4069feb 调 0x406dd90。同级 0x406a02e 调 +0x7e0，0x406a043 和 0x406a052 调 +0xb68。398 虚表 0x78f21e8 的 +0x7d8 和 +0x7e0 均为 0x147660，故同级行为对应 34.3.6.2 的 0x49377f0 模式 0。"
+    },
+    {
+      "rva": "0x406dd90",
+      "name": "skill_candidate_priority_class",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "把候选目标映射到选择优先级，返回整数 0、1、3、4 或 5。",
+      "key_offsets": "RDX 为对象，0x406ddb1 做运行时类型转换。+0x1860 真返回 0，+0x1868 或 +0x1858 真返回 1，0x47aa880 真返回 3，+0x1870 真返回 4，否则返回 5。"
+    },
+    {
+      "rva": "0x4948ce0",
+      "name": "scene_candidates_in_radius",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "按坐标、半径、角色关系筛出活动对象。返回带 16 字节迭代器代理的非持有型指针向量。",
+      "key_offsets": "RCX 地图，RDX 输出向量，R8D、R9D 坐标，栈依次是半径、角色、两个标志。0x4948d15 清空向量，+8/+16/+24 为首指针、末指针和容量边界。0x4948d3f 遍历地图 +0x1e0，0x4948e33 调 0x4722e50，0x4948e54 调角色 +0xa18。"
+    },
+    {
+      "rva": "0x5a14f20",
+      "name": "object_create_weak_reference",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "从对象的 +0x30 子对象建立 24 字节弱引用。新引用从空白构造，重用之前需释放原控制块。",
+      "key_offsets": "RCX 输出，RDX 子对象。0x5a14f74 读控制块，0x5a14f80 至 0x5a14fc4 合计增加一份弱引用，0x5a14fd2 写入 +0x10。输出 +8 为控制块。0x1e58e0 查控制块 +8 的有效计数，通过则用输出 +0x10 减 0x30 还原对象。"
+    },
+    {
+      "rva": "0x3de36f0",
+      "name": "object_as_active_type17",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "空指针或对象虚表 +0x80 不承认类型 17 时返回空，否则原样返回对象。",
+      "key_offsets": "0x3de3701 令 EDX=0x11，0x3de3706 调虚表 +0x80，0x3de3710 返回输入。场景过滤 0x4948daa 与动画复制 0x53dd9a 共用。"
+    },
+    {
+      "rva": "0x34a5f20",
+      "name": "animation_make_shared_for_copy",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "为复制创建一份动画共享引用。",
+      "key_offsets": "0x53df2d 传 RCX 为 16 字节输出，0x53df66 使用首指针调用 0x56c7e80，0x53e0fe 释放第二个指针持有的强引用。"
+    },
+    {
+      "rva": "0x56c7e80",
+      "name": "animation_copy_from_shared",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "从源动画的共享引用复制到新动画，返回临时共享引用。",
+      "key_offsets": "0x53df43 至 0x53df6a 在调用前增加输入引用的强计数。RCX 为目标动画，RDX 为临时输出，R8 为按值传入的源共享引用，R9B=1。0x53df6f 开始释放临时输出。"
+    },
+    {
+      "rva": "0x4711d70",
+      "name": "scene_copy_actor_ctor",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "从动画共享引用构造场景演出对象，旧端对象大小为 0x768。",
+      "key_offsets": "0x53dfa1 申请 0x768 字节，0x53dfd5 复制动画引用，0x53dfe7 调用构造，RCX 对象、RDX 动画、R8D 和 R9D 均为 0。虚表 0x863cc08，+0x78 返回对象 +0x138，+0x1b8 接收位置，+0x2c8 设方向，+0x590 为退出路径。"
+    },
+    {
+      "rva": "0x4720d70",
+      "name": "scene_read_world_xyz",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "把角色当前位置按 X、Y、Z 三个 32 位值写入输出，RAX 返回输出地址。",
+      "key_offsets": "RCX 为对象，RDX 为输出。读取对象 +0x148，依次用索引 2、1、0 调 0x496cb70。0x4720dc4、0x4720dca、0x4720dd3 写出。0x53e031 取值后交给复制对象 +0x1b8。"
+    },
+    {
+      "rva": "0x472aae0",
+      "name": "scene_set_flag_375",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "设置演出对象 +0x375 字节，活动对象还转交 0x47c4520。",
+      "key_offsets": "0x472aae9 写入 DL，0x472aaef 调 0x3de36f0。复制路径 0x53e058 传 1。对应 34.3.6.2 的 0x50500d0。"
+    },
+    {
+      "rva": "0x472a9d0",
+      "name": "scene_set_flag_cd",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "设置演出对象 +0xcd 字节。",
+      "key_offsets": "0x472a9d0 将 DL 写到对象 +0xcd 后返回。34.3.6.2 的三觉复制路径 0x1e8523b 调对应的 0x504ffb0，传 1。"
+    },
+    {
+      "rva": "0x49492b0",
+      "name": "scene_register_visual_object",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "场景对象登记调用。替身使用图层参数 2 和两个布尔标志 0、1。",
+      "key_offsets": "0x53e069 先取场景。0x53e096 调用，RCX 场景，RDX 角色，R8D=2，R9D=0，栈参数依次为复制对象、0、0、1。对应 34.3.6.2 的 0x527b610。"
+    },
+    {
+      "rva": "0x40734c0",
+      "name": "skill_state_link_visual_object",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "复制演出在地图登记后关联到技能状态。",
+      "key_offsets": "0x53e09b 到 0x53e0a4 传 RCX 状态，RDX 演出对象，R8B=1。之后调对象虚表 +0x460，参数 1、-1、0。对应 34.3.6.2 的 0x49418d0。"
+    },
+    {
+      "rva": "0x406b540",
+      "name": "skill_context_scene",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "通过状态 +0x540 获取上下文对象，再调用该对象虚表 +0x130 取场景。",
+      "key_offsets": "0x406b54c 检查上下文非空，0x406b56f 尾转 +0x130。调用见 0x53df1b 与 0x53e06c。"
+    },
+    {
+      "rva": "0x406dcd0",
+      "name": "skill_context_world_x",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "取技能上下文的 X 坐标。",
+      "key_offsets": "0x406dcdc 检查状态虚表 +0x540 返回值，0x406dcfb 尾转 0x4721600。"
+    },
+    {
+      "rva": "0x406dd10",
+      "name": "skill_context_world_y",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "取技能上下文的 Y 坐标。",
+      "key_offsets": "0x406dd1c 检查状态虚表 +0x540 返回值，0x406dd3b 尾转 0x47216c0。"
+    },
+    {
+      "rva": "0x147660",
+      "name": "constant_false_al",
+      "domain": "skill",
+      "class_or_module": "三觉演出 / 场景目标与动画副本",
+      "related_opcodes": [],
+      "summary_cn": "布尔虚槽的通用固定否返回值。",
+      "key_offsets": "0x147660 为 32 c0 c3，只清 AL。398 状态虚表 0x78f21e8 的 +0x7d8、+0x7e0 均指向此处，调用方检查 AL。"
+    }
+  ]
+}

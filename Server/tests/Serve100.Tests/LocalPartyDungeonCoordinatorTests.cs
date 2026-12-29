@@ -10,12 +10,99 @@ namespace Serve100.Tests;
 
 internal static partial class LocalPartyDungeonCoordinatorTests
 {
+    private static Task ProtocolIsolation()
+    {
+        var legacy=PartyDungeonWire.Client100;
+        var bridge=PartyDungeonWire.Client110;
+        Check.Bytes([0,4],legacy.SelectFailure());
+        Check.Bytes([0,4,0],bridge.SelectFailure());
+        var enter=new byte[21];
+        BinaryPrimitives.WriteUInt32LittleEndian(enter,100003126);
+        enter[5]=61;
+        Check.True(bridge.Enter(enter) is LocalDungeonEnterCommand {NormalOptions:true,ChallengeStage:61});
+        Check.True(legacy.Enter(enter) is LocalDungeonEnterCommand {NormalOptions:false});
+        foreach(int length in new[]{64,100,118})
+        {
+            var body=new byte[length];
+            body[0]=3;body[1]=4;body[10]=1;
+            var packet=PacketCodec.Decode(PacketCodec.EncodeGame(PacketDirection.ClientToServer,1,45,77,body),
+                TransportKind.Game,PacketDirection.ClientToServer);
+            var valid=length==118?bridge:legacy;
+            var other=length==118?legacy:bridge;
+            Check.True(valid.Move(packet) is LocalDungeonMoveCommand {X:3,Y:4,Layer:true,Sequence:77});
+            Check.Throws<ProtocolException>(()=>other.Move(packet));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static async Task PartyReceiptHistory()
+    {
+        await using var f=await Fixture.Create(2);
+        var account=f.Players[0].Account;
+        var character=account.Selected!;
+        var history=Enumerable.Range(1,18325).ToImmutableDictionary(i=>"old:"+i,
+            i=>new LocalRewardReceipt("old:"+i,"input","result",1));
+        var before=f.Store.Accounts[account.Account].Assets with {Receipts=history};
+        var next=LocalReceiptChanges.Add(LocalReceiptChanges.Add(before,new("one","a","ok")),new("two","b","ok"));
+        var capture=new LocalPartyDungeonPlanningStore(f.Store);
+        using var write=await capture.PrepareGameplayChangeAsync(account,before,character,next,default);
+        var proposed=write.ProposedAssets;
+        LocalPreparedGameplayProof.Validate(write,account,before,character,next);
+        Check.True(LocalReceiptChanges.TryGet(before,proposed,out var delta));
+        Check.Equal(2,delta.Length);
+        Check.True(delta.All(receipt=>receipt.Revision==before.Revision+1));
+        Check.True(ReferenceEquals(history,proposed.ReceiptDelta!.Base));
+        Check.True(ReferenceEquals(history["old:1"],proposed.Receipts["old:1"]));
+        Check.Equal(0L,next.Receipts["one"].Revision);
+        Check.Equal(18325,before.Receipts.Count);
+        using var unchanged=await new LocalPartyDungeonPlanningStore(f.Store)
+            .PrepareGameplayChangeAsync(account,before,character,before,default);
+        Check.True(ReferenceEquals(history,unchanged.ProposedAssets.Receipts));
+        LocalPreparedGameplayProof.Validate(unchanged,account,before,character,before);
+
+        var rewritten=proposed.Receipts.SetItem("old:1",history["old:1"] with {Result="rewritten"});
+        var forged=LocalReceiptChanges.MapNewReceipts(before,next,r=>r with {Revision=before.Revision+2});
+        foreach(var altered in new[]{proposed with {Receipts=rewritten},proposed with {Receipts=proposed.Receipts.Remove("two")},
+            proposed with {Receipts=proposed.Receipts.SetItem("two",proposed.Receipts["two"] with {Input="different"})},
+            forged with {Revision=proposed.Revision}})
+        {
+            using var invalid=new AlteredPartyDraft((ILocalPreparedGameplayPlan)write,write.ProposedAccount,altered);
+            Check.Throws<InvalidDataException>(()=>LocalPreparedGameplayProof.Validate(invalid,account,before,character,next));
+        }
+    }
+
+    private sealed class AlteredPartyDraft(ILocalPreparedGameplayPlan draft,LocalAccountSnapshot account,LocalAssetsSnapshot assets)
+        :IPreparedLocalAssetsWrite,ILocalPreparedGameplayPlan
+    {
+        public LocalAccountSnapshot Expected=>draft.Expected;
+        public LocalAssetsSnapshot Before=>draft.Before;
+        public LocalCharacter Character=>draft.Character;
+        public LocalAssetsSnapshot Planned=>draft.Planned;
+        public LocalPetGrowthPlan? PetGrowth=>draft.PetGrowth;
+        public LocalAccountSnapshot ProposedAccount=>account;
+        public LocalAssetsSnapshot ProposedAssets=>assets;
+        public void Commit()=>throw new NotSupportedException();
+        public void Dispose(){}
+    }
+
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return ("Party gameplay drafts keep large receipt histories shared and reject forged deltas",PartyReceiptHistory);
+        yield return ("Party 100 and 110 selectors, entry options and movement lengths stay isolated",ProtocolIsolation);
+        yield return ("Ordinary party rollback never leaks a draft kill or rerolls a frozen settlement",()=>OrdinaryCombat(4,rollback:true));
+        yield return ("Party load two teams share the world but never kills, loot or settlement",()=>MeasureTeams(2,1));
+        yield return ("Party dungeon equal count coordinate drift cannot advance loading",RejectCoordinateDrift);
+        yield return ("Ordinary party simultaneous death and settlement replays keep one shared world",()=>OrdinaryCombat(4,raceReports:true));
         yield return ("110CN Wisdom gate350 party admission preserves personal tickets shared reward plans and replay",()=>WisdomAdmission(LocalWisdomRules.Client110Gate));
         yield return ("Ordinary party combat shares deaths drops and settlement without special dungeon identity",()=>OrdinaryCombat(2));
         yield return ("Grandine gate 19 admits a pair and shares each broken ore before personal pickup and settlement",()=>OrdinaryCombat(2,grandine:true));
         yield return ("Grandine four-player party shares the ordinary boss and retains separate card claims",()=>OrdinaryCombat(4,grandine:true));
+        yield return ("Arbitrator party validates each mist payment and settles both pillar phases once",()=>ArbitratorParty(350,2));
+        yield return ("Arbitrator party drains an early pillar and confirmation on another member's kill",()=>ArbitratorParty(350,2,reversed:true));
+        yield return ("Arbitrator four-player party keeps each gauge independent",()=>ArbitratorParty(351,4));
+        if(Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is {Length:>0} path
+            &&Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is {Length:>0} profile)
+            yield return ("Arbitrator actual PVF party selectors, material cost and shared entry",()=>ArbitratorPartyResources(path,profile));
         yield return ("Party dungeon Storm Wrath normal variants preserve member fame costs and shared loading",StormWrathParty);
         yield return ("Party dungeon Storm Wrath early peer score waits for boss confirmation without notice or duplicate settlement",()=>OrdinaryCombat(2,storm:true));
         yield return ("Ordinary party combat captain disconnect releases loading and survivor keeps card and loot rights",()=>OrdinaryCombat(2,departure:true));
@@ -530,7 +617,8 @@ internal static partial class LocalPartyDungeonCoordinatorTests
 
     internal sealed class Fixture : IAsyncDisposable
     {
-        public LocalPartyWorld World {get;}=new();
+        public LocalPartyWorld World {get;}
+        private readonly bool _ownsWorld;
         public MemoryStore Store {get;}=new();
         public DungeonCatalog Catalog {get;}=new();
         public ManualClock Clock {get;}=new();
@@ -538,11 +626,17 @@ internal static partial class LocalPartyDungeonCoordinatorTests
         public bool PeerReady {get;set;}=true;
         public LocalPartyIdentity Leader=>Players[0].Identity;
         public LocalPartyDungeonCoordinator Coordinator {get;}
-        private Fixture()=>Coordinator=new(World,Store,Store,Store,new Towns(),Catalog,peerReady:_=>PeerReady,timeProvider:Clock);
-        public static async Task<Fixture> Create(int count,int channel=1,Func<MemoryStore,ICommandExecutor,ICommandExecutor>? decorate=null)
+        private Fixture(LocalPartyWorld? world)
         {
-            var fixture=new Fixture();
-            for(int i=1;i<=count;i++)fixture.Players.Add(await Player.Create(i,fixture.Store,channel,
+            _ownsWorld=world is null;
+            World=world??new();
+            Coordinator=new(World,Store,Store,Store,new Towns(),Catalog,peerReady:_=>PeerReady,timeProvider:Clock);
+        }
+        public static async Task<Fixture> Create(int count,int channel=1,Func<MemoryStore,ICommandExecutor,ICommandExecutor>? decorate=null,
+            LocalPartyWorld? world=null,int idOffset=0)
+        {
+            var fixture=new Fixture(world);
+            for(int i=1;i<=count;i++)fixture.Players.Add(await Player.Create(i+idOffset,fixture.Store,channel,
                 decorate is null?null:inner=>decorate(fixture.Store,inner)));
             foreach(var player in fixture.Players.Skip(1))
             {
@@ -555,7 +649,7 @@ internal static partial class LocalPartyDungeonCoordinatorTests
         public async Task<LocalPartyDungeonResult> Enter()
         {var selected=await Select();Check.True(selected.Accepted,selected.Reason??"selector failed");return await Coordinator.ExecuteAsync(Leader,new LocalDungeonEnterCommand(42,true,0));}
         public async Task Load(){foreach(var player in Players)Check.True((await Coordinator.ExecuteAsync(player.Identity,new LocalDungeonLoadedCommand())).Accepted);}
-        public async ValueTask DisposeAsync(){foreach(var player in Players)await player.Session.DisposeAsync();await World.DisposeAsync();}
+        public async ValueTask DisposeAsync(){foreach(var player in Players)await player.Session.DisposeAsync();if(_ownsWorld)await World.DisposeAsync();}
     }
     internal sealed class Player(GameSession session,int channel=1)
     {
@@ -603,13 +697,13 @@ internal static partial class LocalPartyDungeonCoordinatorTests
         public LocalDungeonDefinition? GetForCharacter(int gate,uint id,LocalCharacter character,uint hint,ImmutableArray<ushort> eligible)
             =>Divergent&&character.Id==2?Definition with {ResourceVariant=99}:Get(gate,id,character.Level);
     }
-    internal sealed class Towns(int gate=1) : ILocalTownRoutes
+    internal sealed class Towns(int gate=1,ushort gateTown=1) : ILocalTownRoutes
     {
         public bool IsRoom(ushort town,ushort area)=>false;
         public bool AllowsPosition(ushort town,ushort area,byte level,ushort x,ushort y)=>true;
         public bool AllowsTransition(LocalTownPoint from,LocalTownPoint to,byte level)=>true;
         public LocalTownPoint? RoomExit(ushort town,ushort area,byte level)=>null;
-        public int? DungeonGate(ushort town,ushort area)=>town==1&&area==0?gate:null;
+        public int? DungeonGate(ushort town,ushort area)=>town==gateTown&&area==0?gate:null;
     }
     internal sealed class ManualClock : TimeProvider
     {
@@ -636,6 +730,12 @@ internal static partial class LocalPartyDungeonCoordinatorTests
         }
         public async Task<LocalAssetsSnapshot> ReadAssetsAsync(LocalAccountSnapshot expected,CancellationToken token)
         {await ValidateLocalCharacterAsync(expected,token);return Accounts[expected.Account].Assets;}
+        public ValueTask<IPreparedLocalPartyDungeonWrite> PreparePartyEndgameEntryAsync(Client110PartyEndgameAdmission admission,
+            ImmutableArray<LocalPartyDungeonMemberCommit> members,CancellationToken token)
+        {
+            admission.Validate(members);
+            return PreparePartyDungeonAsync(members,token);
+        }
         public ValueTask<IPreparedLocalPartyDungeonWrite> PrepareSharedPartyGameplayAsync(LocalPartyRoster roster,SessionCommand command,
             ImmutableArray<LocalGuildPartyDungeonMemberCommit> members,CancellationToken token)
         {

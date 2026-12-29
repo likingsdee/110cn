@@ -1,0 +1,44 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x4d66dc0",
+      "name": "mage_chaser_motion_state_dispatch",
+      "class_or_module": "战斗法师 / 炫纹动作",
+      "domain": "skill",
+      "related_opcodes": [],
+      "summary_cn": "入口保留 RCX 对象与 EDX 状态。0x4d690a0 按状态减二索引，状态 3 指向 0x4d6714d，读取目标并在 +0x2a9c 为零的分支由动作表第 2 项选择飞行。+0x29c8 等于 2 或 +0x29cc 非零时另检查第 7 项。这里的编号均从零开始。",
+      "key_offsets": "0x4d66e54 8d43fe，0x4d672ae 498b8ef0010000 与 0x4d672b5 498b86f8010000 分别读取 +0x1f0 和 +0x1f8。间距 16 字节，+0x20 和 +0x28 为对象与计数控制块，0x4d672fc 调 +0x370。0x4d67302 4183bec829000002。"
+    },
+    {
+      "rva": "0x4d60970",
+      "name": "mage_chaser_motion_contact_tick",
+      "domain": "skill",
+      "class_or_module": "战斗法师 / 炫纹碰撞显示",
+      "related_opcodes": [],
+      "summary_cn": "炫纹对象的更新分支检查 +0x2a44 所记时间和 +0x2a48 标志。标志为零时进入 +0x1f0 动作表第 3 项，按现有引用计数交给 +0x370。另一个分支使用不同图位。这里不能单独证明每种对象命中都会经过该路径。",
+      "key_offsets": "0x4d6124c 检查 +0x2a48，0x4d61347 498b8ef0010000，0x4d6134e 498b86f8010000，0x4d6135c 4883f803，0x4d6136e 488b4138，0x4d6137b 488b4130，0x4d61395 调用 +0x370。"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_battlemage_stage_motion",
+      "domain": "skill",
+      "title": "战法演出与护石更新的本地飞行与命中动作选择",
+      "sequence_summary": "Final 本地 PvE 入口 0x4f4ce91 的正值第五参标记超级炫纹，同一普通对象复用或重新初始化清标记。仅为六个已有对象追加两项，显示分支按成对的附加项取图，保留原生取引用与调用。天临的两件护石复用原技能 112，辅助列数值等于 2 时启用储存计时。",
+      "pitfalls": "配套 PVF F27E9273。实际对端显示、非标准分支与装备词条应用未进图验证。原本只有六个动作的化身球追加两项后必须排除把新增末项误作暗属性的额外挂接。计时通过离线模拟，无额外协议或数据库变更。",
+      "related_opcodes": [],
+      "related_rvas": [
+        "0x4d60970",
+        "0x4d66dc0",
+        "0x4f4c9b0",
+        "0x4d5e5b8",
+        "0x4d672ae",
+        "0x4d61347",
+        "0x4d67302",
+        "0xde17a00"
+      ],
+      "verified_source": "用户 110CN 隔离 Final 参考 EXE 2b4e1075d3300c162b49b8e7b5a884ade9b363ecf5e90829844dd37acb12ba23，基址 0x140000000。当前工作区缺少 REA.bat，采用 Capstone 5 x64 静态定点核对、Unicorn 2.1.4 回放，未做 Ghidra 全量或游戏联机验证。见 Tool/Private110/test_battle_stage.py、Plugins/BattleMage110/battle_stage_chaser.asm。"
+    }
+  ]
+}

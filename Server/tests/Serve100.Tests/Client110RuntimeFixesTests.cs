@@ -17,6 +17,7 @@ public static class Client110RuntimeFixesTests
             CodecTrimsLiveCapturedC283C469C684AndPreservesInvalidShapes);
         yield return ("110CN bridge routes observe C283/C469 silently and handle C684 name check while keeping 100-cap C692",
             BridgeRoutesObserveC283C469AndHandleC684NameCheckWhileKeeping100CapC692);
+        yield return ("110CN C197 growth effects update N343 and actor Mode0 for self, peers and relog", GrowthEffectAsync);
         yield return ("110CN C197 506B game options persist across restart, ignore all-zero, defer quick-chat restore and stay isolated from 100-cap 372B",
             Client110GameOptions506BPersistAcrossRestartAndStayIsolatedFrom100Cap372B);
         yield return ("110CN options schema defines isolated 506B table under format version 10 without changing 100-cap 372B column",
@@ -251,6 +252,85 @@ public static class Client110RuntimeFixesTests
             Check.Equal((ushort)692, freeReply692.Opcode);
             Check.Bytes([1], freeReply692.Body);
         }
+    }
+
+    private static async Task GrowthEffectAsync()
+    {
+        var store = new InMemoryRuntimeStore();
+        // Use the public town. Area 38/1 is a private room and must not broadcast.
+        var actor = new LocalCharacter(14, 0, "Effect", 0, 110, 1, 1, MinimalFullStats(), 38, 0, 561, 234, 5, 0, "")
+        {
+            Gameplay = LocalGameplayProfile.Empty with
+            {
+                Initialized = true,
+                Progression = LocalProgressionState.Empty with { GrowType = 0x33, Hp = 10000, Mp = 5000 }
+            }
+        };
+        store.SeedCharacter(actor);
+        var view = LocalEntryModule.View(actor);
+        byte[] options = new byte[506];
+        Check.Equal((byte)7, Client110PreferencePackets.GrowthEffectFlags(options, 0x33));
+        options[0] = 1;
+        options[2] = 3;
+        Check.Equal((byte)0x25, Client110PreferencePackets.GrowthEffectFlags(options, 0x23));
+        Check.Equal((byte)7, Client110PreferencePackets.GrowthEffectFlags(options, 0x13));
+        Check.Equal((byte)5, Client110PreferencePackets.GrowthEffectFlags(options, 0));
+        options[3] = 1;
+        Check.Equal((byte)7, Client110PreferencePackets.GrowthEffectFlags(options, 0x33));
+        options[3] = 0;
+        byte[] Save() => new PacketWriter(510).U32(506).Raw(options).Bytes();
+        var other = new InMemoryRuntimeStore();
+        other.SeedCharacter(actor with { Id = 15, Name = "Viewer" });
+        await using var viewer = new EntryHarness(other, client110Bridge: true);
+        async Task EnterTown(EntryHarness harness)
+        {
+            await harness.LoginAndOpenRosterAsync();
+            await harness.DispatchAsync(4, [0, 0]);
+            await harness.Session.SubmitAsync(new LocalTownSyncCommand(), CancellationToken.None);
+            await harness.Session.SubmitAsync(new LocalTownSyncCommand(), CancellationToken.None);
+            Check.True(LocalPartyIdentity.Capture(harness.Session, 19) != null);
+        }
+        await EnterTown(viewer);
+        var received = new List<WirePacket>();
+        var peer = viewer.Context with { TrySendBatch = (frames, current) =>
+        {
+            Check.True(current());
+            received.Add(PacketCodec.Decode(frames.Single(), TransportKind.Game, PacketDirection.ServerToClient));
+            return true;
+        }};
+        await using (var h = new EntryHarness(store, client110Bridge: true))
+        {
+            await EnterTown(h);
+            var context = h.Context with { OnlinePeers = () => [peer, peer with { ChannelId = 18 }] };
+            Check.True(h.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected?.Id == 14);
+            var initial = LocalActorProjection.Mode0(h.Context, view);
+            Check.Equal((byte)7, initial[^34]);
+            foreach ((byte stage, byte flags) in new (byte,byte)[] { (3,0x45), (0,5), (1,7), (2,0x25), (3,0x45), (0,5) })
+            {
+                options[2] = stage;
+                h.Sent.Clear();
+                received.Clear();
+                Check.Equal("LocalEntryOptionsSaved", (await h.DispatchAsync(197, Save(), context)).Outcome);
+                Check.Bytes([14, 0, flags], h.Sent.Single(p => p.Class == 0 && p.Opcode == 343).Body);
+                Check.Bytes([14, 0, flags], received.Single(p => p.Class == 0 && p.Opcode == 343).Body);
+                Check.Bytes(options, store.Account.Client110GameOptions.ToArray());
+                initial[^34] = flags;
+                Check.Bytes(initial, LocalActorProjection.Mode0(h.Context, view));
+                Check.Equal(flags, LocalActorProjection.Mode0(viewer.Context, h.Session.Snapshot, view)[^34]);
+                Check.Equal(flags, LocalActorProjection.Client110Mode0(viewer.Context, h.Session.Snapshot, view)[^34]);
+                Check.Equal((byte)7, LocalActorProjection.Mode0(h.Context, view with { Id = 15 })[^34]);
+            }
+            h.Sent.Clear();
+            options[10] = 1;
+            await h.DispatchAsync(197, Save());
+            Array.Clear(options);
+            await h.DispatchAsync(197, Save());
+            Check.True(!h.Sent.Any(p => p.Opcode == 343));
+        }
+        await using var again = new EntryHarness(store, client110Bridge: true);
+        await again.LoginAndOpenRosterAsync();
+        await again.DispatchAsync(4, [0, 0]);
+        Check.Equal((byte)5, LocalActorProjection.Mode0(again.Context, view)[^34]);
     }
 
     private static async Task Client110GameOptions506BPersistAcrossRestartAndStayIsolatedFrom100Cap372B()
@@ -933,7 +1013,10 @@ public static class Client110RuntimeFixesTests
         Check.True(!routes.AllowsSeriaWarp(char110, source, destination, 6));
         Check.True(!routes.AllowsSeriaWarp(char110 with { Level = 109 }, source, destination, guideKind));
         Check.True(!routes.AllowsSeriaWarp(char110 with { Town = 78, Area = 0 }, destination, source, guideKind));
-        Check.True(!routes.AllowsSeriaWarp(char110, source with { Area = 0 }, destination, guideKind));
+        Check.True(routes.AllowsSeriaWarp(char110, source with { Area = 0 }, destination, guideKind),
+            "The guide can move a character from another valid town area");
+        Check.True(!routes.AllowsSeriaWarp(char110, source with { Area = 2 }, destination, guideKind),
+            "The guide cannot move a character from an unknown town area");
         routes.RelaxedClient110QuestGates = false;
         Check.True(!routes.AllowsSeriaWarp(char110, source, destination, guideKind));
         var qualifiedGuideCharacter = char110 with
@@ -1254,7 +1337,7 @@ public static class Client110RuntimeFixesTests
             Check.True(notices.Select(packet => packet.Opcode).SequenceEqual(new ushort[] { 561, 21, 342 }),
                 "Empty N561 clears the native completed lookup; N342 must restore it after the other quest lists");
             Check.Bytes(new byte[12], notices[0].Body);
-            Check.Bytes(new byte[] { 1, 0, 0, 0, 0x53, 0x0c, 0, 0 }, notices[2].Body);
+            Check.Bytes(new PacketWriter(12).U32(2).U32(3155).U32(8734).Bytes(), notices[2].Body);
             // Independent bounded consumer model from DNF.exe 3fcbc40/3c36240:
             // the first empty list clears QuestManager+1b0, and N342 repopulates it.
             var nativeCleared = new HashSet<uint>();
@@ -1728,13 +1811,13 @@ public static class Client110RuntimeFixesTests
             await DispatchAsync(8, [255, 255, 2]);
         }
 
-        public async Task<RouteResult> DispatchAsync(ushort opcode, byte[] body)
+        public async Task<RouteResult> DispatchAsync(ushort opcode, byte[] body, RouteContext? context = null)
         {
             var key = new RouteKey(TransportKind.Game, PacketDirection.ClientToServer, 1, opcode);
             Check.True(_registry.TryGet(key, out var handler), $"Route op={opcode} must be registered");
             byte[] raw = PacketCodec.EncodeGame(PacketDirection.ClientToServer, 1, opcode, _seq++, body);
             var packet = PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ClientToServer);
-            return await handler.HandleAsync(packet, Context, CancellationToken.None);
+            return await handler.HandleAsync(packet, context ?? Context, CancellationToken.None);
         }
 
         public async ValueTask DisposeAsync()
@@ -3015,6 +3098,61 @@ public static class Client110RuntimeFixesTests
             Check.Equal(0u, f.Account.Selected!.Gameplay.Quests.Active[13128].Remaining[0]);
         }
 
+        // Q13128: the blocking cinematic NPC is reported first, then the real boss.
+        {
+            var q = LocalQuestCatalog.Parse(13128,
+                "[grade]\n`[episode]`\n[job]\n`[all]`\n[level]\n110 10000\n[type]\n`[clear map]`\n[sub type]\n-1\n[int data]\n100005059\n[/int data]\n[dungeon info]\n100002781 -1\n[/dungeon info]",
+                retainUnsupportedEligibility: false, isClient110: true);
+            var quests = new StaticQuestCatalog([q]);
+            var layer = new LocalDungeonRoom(4, 0, 100005059,
+                [new(109013494, 103, 0, true), new(109013496, 103, 0, false), new(109013488, 103, 3, true)], 0);
+            var baseRoom = new LocalDungeonRoom(4, 0, 100004785,
+                [new(109014032, 103, 3, false){ Dummy=true }, new(109013496, 103, 0, false),
+                 new(109013494, 103, 0, false), new(63821, 103, 3, false){ Dummy=true }], 0) { CinematicLayer=layer };
+            var def = new LocalDungeonDefinition(100002781, 110, 0, 4, 0, baseRoom)
+            { Rooms=[baseRoom], QuestConnections=ImmutableHashSet.Create((ushort)13128), ResourceHash=hash,
+              BasisLevel=110, DisableDrops=true, Client110RelaxedStory=true };
+            var (f, nav, combat) = await SetupRun("q13128-zelle-deferred-layer-cleanup", def, quests, q);
+            await using var fixture = f;
+            f.Apply(await nav.ExecuteAsync(new LocalDungeonLoadedCommand(), f.Context, default));
+            var layerMove=(LocalDungeonOutcome)f.Apply(await nav.ExecuteAsync(new LocalDungeonMoveCommand(4,0){Layer=true,Sequence=31},f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonStatus.RoomStarted,layerMove.Result);
+            var ready=(LocalDungeonOutcome)f.Apply(await nav.ExecuteAsync(new LocalDungeonLoadedCommand(),f.Context,default)).Outcome!;
+            ushort npc=LocalDungeonNavigation.SceneActorBase(ready.Run), boss=checked((ushort)(npc+2));
+            var queued=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(LocalDungeonSettlementTests.Report(npc,ushort.MaxValue,7),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonCombatStatus.Deferred,queued.Result);
+            Check.Equal(100005059u,queued.Run.PendingBossCleanup[npc].MapId);
+            var premature=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(new LocalDungeonDrainCleanupCommand(queued.Run.RunId,npc),f.Context,default)).Outcome!;
+            Check.True(premature.Result!=LocalDungeonCombatStatus.Accepted && !premature.Run.DungeonCleared);
+            var settle=new LocalDungeonSettlementExecutor(f.Store,f.Store,new FoundationExecutor());
+            var confirmation=(LocalDungeonSettlementOutcome)f.Apply(await settle.ExecuteAsync(
+                LocalDungeonSettlementTests.Confirmation(boss,f.Account.Selected!.Id),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonSettlementStatus.PendingConfirmation,confirmation.Result);
+            Check.True(confirmation.PendingConfirmation is not null);
+            var kill=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(LocalDungeonSettlementTests.Report(boss,ushort.MaxValue,0),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonCombatStatus.Accepted,kill.Result);
+            Check.True(kill.Run.DeadActors.Contains(boss) && !kill.Run.DungeonCleared);
+            Check.Equal(1u,f.Account.Selected!.Gameplay.Quests.Active[13128].Remaining[0]);
+            var wrong=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(new LocalDungeonDrainCleanupCommand(Guid.NewGuid(),npc),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonCombatStatus.Rejected,wrong.Result);
+            var drained=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(new LocalDungeonDrainCleanupCommand(kill.Run.RunId,npc),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonCombatStatus.Accepted,drained.Result);
+            Check.True(drained.Run.DungeonCleared && drained.Run.PendingBossCleanup.IsEmpty);
+            Check.Equal(0u,f.Account.Selected!.Gameplay.Quests.Active[13128].Remaining[0]);
+            Check.Equal(0u,drained.ExperienceAward);
+            Check.True(drained.Drops.IsEmpty);
+            var finished=f.Context;
+            finished=finished with { Snapshot=finished.Snapshot with { Modules=finished.Snapshot.Modules!.Add(
+                typeof(LocalDungeonPendingConfirmationState),confirmation.PendingConfirmation!) } };
+            var settled=(LocalDungeonSettlementOutcome)f.Apply(await settle.ExecuteAsync(
+                new LocalDungeonTryConfirmPendingCommand(),finished,default)).Outcome!;
+            Check.True(settled.Result==LocalDungeonSettlementStatus.Entered,settled.Reason??"Expected cached confirmation to enter settlement");
+            Check.True(f.Assets.Receipts.ContainsKey(LocalDungeonSettlementRules.EntryKey(drained.Run)));
+            var repeat=(LocalDungeonCombatOutcome)f.Apply(await combat.ExecuteAsync(new LocalDungeonDrainCleanupCommand(kill.Run.RunId,npc),f.Context,default)).Outcome!;
+            Check.Equal(LocalDungeonCombatStatus.Rejected,repeat.Result);
+            Check.Equal(0u,f.Account.Selected!.Gameplay.Quests.Active[13128].Remaining[0]);
+        }
+
         // Case 3: Empty-base Boss room with purely non-blocking cutscene layer (100002877 shape) -> still clears on base Loaded
         {
             var quests = new StaticQuestCatalog([]);
@@ -3877,6 +4015,17 @@ public static class Client110RuntimeFixesTests
         fastStore.InvalidateCommittedSnapshot("cloud:1", 6);
         Check.True(!fastStore.HasCommittedSnapshot("cloud:1", 6), "Invalidation must immediately evict cached snapshot");
 
+        var ally=ch with {Id=7};
+        var second=new LocalAccountSnapshot("cloud:2",ownerId,2,LocalEntryPhase.TownReady,[ally],ally,1);
+        var peerAssets=assets with {CharacterId=7,ReceiptStoreSnapshot=receiptMemo with {CharacterId=7}};
+        fastStore.RememberCommittedParty([new(acc,assets),new(second,peerAssets)]);
+        Check.True(ReferenceEquals(assets,fastStore.PeekCommittedSnapshotAssets("cloud:1",6))
+            &&ReferenceEquals(peerAssets,fastStore.PeekCommittedSnapshotAssets("cloud:2",7)));
+        fastStore.InvalidateCommittedSnapshot("cloud:1",6);
+        fastStore.InvalidateCommittedSnapshot("cloud:2",7);
+        fastStore.RememberCommittedParty([new(acc,assets with {Revision=9}),new(second,peerAssets with {ReceiptStoreSnapshot=null})]);
+        Check.True(!fastStore.HasCommittedSnapshot("cloud:1",6)&&!fastStore.HasCommittedSnapshot("cloud:2",7));
+
         // 复现线上 C19 移动物品后紧接 C1015 切换收集箱 223 次失败：
         // 快路径缓存必须将非持久的 LastMove 归一化为 null，避免与事务内冷读 actual.LastMove(null) 分叉导致 ValidatePlan 拒绝。
         var movedAssets = assets with
@@ -4477,11 +4626,18 @@ public static class Client110RuntimeFixesTests
             var posResult = await pos110.HandleAsync(negPosPacket, ctx110, default);
             Check.Equal("LocalEntryTownBoundaryMovementIgnored", posResult.Outcome);
 
-            // 100 级严格模式仍须抛出 ProtocolException
-            var ctx100 = new RouteContext(owner110, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask)
+            // 无 ACK 的越界移动也不能让 100 级连接退役或覆盖有效位置。
+            var sent100 = new List<byte[]>();
+            var ctx100 = new RouteContext(owner110, (raw, _) =>
+            {
+                sent100.Add(raw.ToArray());
+                return ValueTask.CompletedTask;
+            }, (_, _) => ValueTask.CompletedTask)
             { Client110Bridge = false };
-            await Check.ThrowsAsync<ProtocolException>(() =>
-                entryRoutes[motionKey].HandleAsync(negMotionPacket, ctx100, default).AsTask());
+            var motion100 = await entryRoutes[motionKey].HandleAsync(negMotionPacket, ctx100, default);
+            Check.Equal("LocalEntryInvalid", motion100.Outcome);
+            Check.Equal(0, sent100.Count);
+            Check.Equal(selected.X, owner110.Snapshot.Get<LocalAccountSnapshot>()!.Selected!.X);
         }
     }
 
@@ -4649,7 +4805,7 @@ public static class Client110RuntimeFixesTests
 
         var activeRun = session.Snapshot.Get<LocalDungeonState>()!;
         byte expectedGrade = Client110DungeonModule.ArbitratorHellGrade(activeRun.Seed);
-        Check.True(expectedGrade is 3 or 6, $"Arbitrator hell grade must be 3 (SR) or 6 (SSR), got {expectedGrade}");
+        Check.True(expectedGrade is 0 or 3 or 6, $"Arbitrator hell grade must be 0 (R), 3 (SR) or 6 (SSR), got {expectedGrade}");
 
         var n28 = sent.Single(p => p.Class == 0 && p.Opcode == 28);
         Check.Equal((byte)1, n28.Body[10]); // hellX = BossX = 1
@@ -5490,8 +5646,10 @@ public static class Client110RuntimeFixesTests
                 [/parameter]
                 """
         };
-        var indices = new Dictionary<string, IReadOnlyDictionary<long, string>>(StringComparer.OrdinalIgnoreCase);
-
+        var indices = new Dictionary<string, IReadOnlyDictionary<long, string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["equipment"] = ImmutableDictionary<long, string>.Empty
+        };
         var commerce110 = LocalCommerceCatalog.Parse(texts, indices, ResourceBudgetPolicy.Client110);
         var commerce100 = LocalCommerceCatalog.Parse(texts, indices, ResourceBudgetPolicy.Default100);
         Check.True(commerce110.IsClient110EquipmentMaterials);
@@ -5931,7 +6089,7 @@ public static class Client110RuntimeFixesTests
         var handlers = Client110QuestsCommerceModule.BuildCommandHandlers(quests);
         Check.True(handlers.ContainsKey(Client110CommercePackets.MaterialBuyOpcode), "C742 handler must be registered");
 
-        async Task<List<WirePacket>> RunBuyFrameAsync(ushort opcode, byte[] body)
+        async Task<List<WirePacket>> RunBuyFrameAsync(ushort opcode, byte[] body, uint expectedShop, uint expectedNpc)
         {
             var sent = new List<WirePacket>();
             GameSession? sessionRef = null;
@@ -5943,7 +6101,8 @@ public static class Client110RuntimeFixesTests
                 var npcCmd = (LocalNpcBuyCommand)cmd;
                 Check.Equal(10344910u, npcCmd.Template);
                 Check.Equal(10u, npcCmd.Count);
-                Check.Equal(100000694u, npcCmd.Shop);
+                Check.Equal(expectedShop, npcCmd.Shop);
+                Check.Equal(expectedNpc, npcCmd.Npc);
                 var grantedRow = new LocalItemAsset(Guid.NewGuid(), thinMistTpl, 10, 0, 122, new(0, 0), raw119, []);
                 var committed = plan110.Assets with { Owner = sid, Items = [remainingCargo, grantedRow] };
                 return ValueTask.FromResult(new CommandEffect("LocalCommerce", new LocalCommerceOutcome(
@@ -5975,14 +6134,19 @@ public static class Client110RuntimeFixesTests
         }
 
         byte[] c21Kind5 = new PacketWriter(17).U32(10344910u).U32(10u).U32(100000694u).U32(100001774u).U8(5).Bytes();
-        var sentC21 = await RunBuyFrameAsync(21, c21Kind5);
+        var sentC21 = await RunBuyFrameAsync(21, c21Kind5, 100000694u, 100001774u);
         Check.True(sentC21.Any(p => p.Class == 1 && p.Opcode == 21 && p.Body[0] == 1), "C21(buyKind=5) must emit ACK 21 success");
         Check.True(sentC21.Any(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 12), "C21 must emit N13(list=12) account cargo refresh");
 
         byte[] c742Body = new PacketWriter(19).U32(10344910u).U32(10u).U32(100000694u).U32(1u).U8(12).U16(0).Bytes();
-        var sentC742 = await RunBuyFrameAsync(Client110CommercePackets.MaterialBuyOpcode, c742Body);
+        var sentC742 = await RunBuyFrameAsync(Client110CommercePackets.MaterialBuyOpcode, c742Body, 100000694u, 1u);
         Check.True(sentC742.Any(p => p.Class == 1 && p.Opcode == 21 && p.Body[0] == 1), "C742 must reply with ACK 21 success");
         Check.True(sentC742.Any(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 12), "C742 must emit N13(list=12) account cargo refresh");
+
+        // Routing only. Lost Land C742 carries a material count in the same field as the C21 NPC.
+        byte[] lostLandC742 = new PacketWriter(19).U32(10344910u).U32(10u).U32(1006u).U32(1u).U8(12).U16(0).Bytes();
+        var sentLostLand = await RunBuyFrameAsync(Client110CommercePackets.MaterialBuyOpcode, lostLandC742, 1006u, 1054u);
+        Check.True(sentLostLand.Any(p => p.Class == 1 && p.Opcode == 21 && p.Body[0] == 1));
 
         // 5. LocalPvfNpcShopCatalog parses NPC 488 Fusion_machineShop (category entry without [use category]) and Curio ([material account inventory type]) only in 110CN.
         const string fusionShopScript = """
@@ -7191,8 +7355,12 @@ public static class Client110RuntimeFixesTests
         Check.True(selfSent.Any(f => f.Class == 1 && f.Opcode == 462 && f.Body.Length == 1 && f.Body[0] == 1));
         Check.True(selfSent.Any(f => f.Class == 0 && f.Opcode == 2), "Arriving player must receive target town peer N2 Mode0");
         Check.True(oldPeer.Queued.Any(f => f.Class == 0 && f.Opcode == 23), "Old town peer must receive N23 area departure");
-        Check.True(targetPeer.Queued.Any(f => f.Class == 0 && f.Opcode == 2) && targetPeer.Queued.Any(f => f.Class == 0 && f.Opcode == 24),
-            "Target town peer must receive arriving player N2 Mode0 + N24 Town");
+        Check.True(selfSent.Any(f => f.Class == 0 && f.Opcode == LocalEntryPackets.TownOpcode),
+            "Arriving player must receive a full town snapshot");
+        Check.True(targetPeer.Queued.Any(f => f.Class == 0 && f.Opcode == 2 && f.Body[0] == 0)
+            && targetPeer.Queued.Any(f => f.Class == 0 && f.Opcode == LocalEntryPackets.AreaOpcode)
+            && !targetPeer.Queued.Any(f => f.Class == 0 && f.Opcode == LocalEntryPackets.TownOpcode),
+            "Existing town peers need N2 Mode0 + N23, a full N24 would close their NPC window");
 
         // 3) 真实 110CN PVF 验证：异性职业 /at_avatar/aura/ 与全职业个人移动光环全部加载，群体召唤光环不误授个人移动
         string pvf110 = @"C:\Games\110CN\110CN\Script.pvf";
@@ -7665,7 +7833,7 @@ public static class Client110RuntimeFixesTests
             Check.True(accumulatedCoin >= 1080u, "通关(30)+捐献(1000)+自动出勤(50) 后端应累计 >= 1080 硬币");
 
             // 4. P0 C1762 全部 6 个 Action（含 Action 3/4/5/6 npcId == 0）
-            var hallHandler = Client110GuildHallModule.WrapHallAction(new NoopDummyHandler(), extStore, null,()=>fixedNow);
+            var hallHandler = Client110GuildHallModule.WrapHallAction(new NoopDummyHandler(), extStore, null, () => fixedNow);
             extStore.Mutate(1001u, fixedNow, rec =>
             {
                 rec.Experience = 2_000_000ul; // low class Lv.10，满足守护石 Lv.1->2 前置
@@ -7732,7 +7900,7 @@ public static class Client110RuntimeFixesTests
             Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(sentMaster.Single(p => p.Class == 0 && p.Opcode == 1820).Body.AsSpan(8, 4)));
 
             // 5. P1 管理/外观/历史路由（覆盖 C740, C741, C779, C179, C826 无ACK, C738, C754, C262, C739）
-            var manageMap = Client110GuildManageModule.Routes(extStore, null,()=>fixedNow).ToDictionary(k => k.Key.Opcode, v => v.Value);
+            var manageMap = Client110GuildManageModule.Routes(extStore, now: () => fixedNow).ToDictionary(k => k.Key.Opcode, v => v.Value);
 
             // C740 改职位权限
             sentMaster.Clear();

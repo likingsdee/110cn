@@ -16,7 +16,8 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
     Func<ILocalAssetsStore,ILocalGuildDungeonStore,ICommandExecutor>? guildEventPlannerFactory=null,
     ILocalGuildPartyDungeonStore? guildPartyStore=null,ILocalGuildDungeonStore? guildStore=null,ILocalGuildDungeonCatalog? guildCatalog=null,
     Func<uint>? seedSource=null,LocalWeiyangPartyResources? weiyang=null,
-    Func<LocalAccountSnapshot,LocalCharacter,LocalAssetsSnapshot?,uint>? client110Fame=null)
+    Func<LocalAccountSnapshot,LocalCharacter,LocalAssetsSnapshot?,uint>? client110Fame=null,
+    Func<uint,LocalItemTemplate?>? specialMaterialItems=null)
 {
     private readonly TimeProvider _clock=timeProvider??TimeProvider.System;
     public static TimeSpan LoadingTimeout {get;}=TimeSpan.FromSeconds(45);
@@ -38,13 +39,33 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
     public bool HasCohort(Guid partyGeneration)=>(world.Owner.Snapshot.Get<LocalPartyDungeonWorldState>()
         ??LocalPartyDungeonWorldState.Empty).Cohorts.ContainsKey(partyGeneration);
 
-    public async Task<LocalPartyDungeonResult> ExecuteAsync(LocalPartyIdentity sender,SessionCommand command,CancellationToken token=default)
+    public Task<LocalPartyDungeonResult> ExecuteAsync(LocalPartyIdentity sender,SessionCommand command,CancellationToken token=default)
+        =>ExecuteWithRetryAsync(sender,command,token,null);
+
+    public Task<LocalPartyDungeonResult> ExecuteRoomRequestAsync(LocalPartyIdentity sender,SessionCommand command,
+        LocalPartyDungeonCohort observed,CancellationToken token)
     {
-        var result=await ExecuteCoreAsync(sender,command,token);
-        return result.Status=="GuildEventPlanned"?await ExecuteCoreAsync(sender,command,token):result;
+        ArgumentNullException.ThrowIfNull(observed);
+        if(command is not (LocalDungeonLoadedCommand or LocalDungeonSceneControlCommand))
+            throw new ArgumentException("Expected a shared room loading or scene-control request",nameof(command));
+        return ExecuteWithRetryAsync(sender,command,token,observed);
     }
-    private async Task<LocalPartyDungeonResult> ExecuteCoreAsync(LocalPartyIdentity sender,SessionCommand command,CancellationToken token,LocalPartyDungeonCohort? release=null)
+
+    private async Task<LocalPartyDungeonResult> ExecuteWithRetryAsync(LocalPartyIdentity sender,SessionCommand command,
+        CancellationToken token,LocalPartyDungeonCohort? observed)
     {
+        var result=await ExecuteCoreAsync(sender,command,token,observed:observed);
+        return result.Status=="GuildEventPlanned"?await ExecuteCoreAsync(sender,command,token,observed:observed):result;
+    }
+    private async Task<LocalPartyDungeonResult> ExecuteCoreAsync(LocalPartyIdentity sender,SessionCommand command,CancellationToken token,
+        LocalPartyDungeonCohort? release=null,LocalPartyDungeonCohort? observed=null)
+    {
+        // Other members may finish loading while this request waits. Only the
+        // requesting member's admission, party, run and room must remain the same.
+        bool Superseded(LocalPartyDungeonCohort? current)=>observed is not null&&
+            (current is null||observed.Roster.Generation!=current.Roster.Generation||observed.Run.RunId!=current.Run.RunId
+                ||observed.RoomGeneration!=current.RoomGeneration
+                ||!observed.Roster.Members.Any(m=>m.Identity==sender&&current.Roster.Members.Any(c=>ReferenceEquals(c,m))));
         if(command is LocalDungeonReturnCommand or LocalDungeonSelectionReturnCommand or LocalPartyMovieReturnCommand)
         {
             var selected=For(sender);
@@ -54,6 +75,7 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
         }
         var captured=world.For(sender);
         var capturedCohort=For(sender);
+        if(Superseded(capturedCohort))return new(true,"RoomRequestSuperseded",null,null,[]);
         if(captured is null||captured.Members.Length<2&&!LocalOperationHopeAdmission.IsOrdinaryPartyRun(capturedCohort?.Run))
         {
             if(capturedCohort is not null)
@@ -77,6 +99,7 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
             var state=owner.Snapshot.Get<LocalPartyDungeonWorldState>()??LocalPartyDungeonWorldState.Empty;
             var roster=owner.Snapshot.Get<LocalPartyWorldState>()?.For(sender);
             var previous=state.Cohorts.GetValueOrDefault(captured.Generation);
+            if(Superseded(previous))return new(true,"RoomRequestSuperseded",null,null,[]);
             if(release is not null&&(previous!=release||previous.Run.Phase!=LocalDungeonPhase.Loading
                 ||previous.Loaded.Count!=previous.Roster.Members.Length))return new(true,"LoadReplay",null,roster,[]);
             if(previous is not null&&LocalOperationHopeAdmission.IsOrdinaryPartyRun(previous.Run)
@@ -106,12 +129,29 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                     return Rejected(roster,"A living member controls the room transition while the leader is down");
             }
             bool weiyangRun=command is LocalWeiyangDungeonCommand||previous?.Run.WeiyangEntry is not null;
+            bool trainingTarget=command is LocalDungeonSelectCommand {Client110Native:true,Target:LocalTrainingRoomRules.Dungeon};
+            bool practice=previous?.FollowTrainingLeader==true||previous is null&&trainingTarget
+                &&roster.Settings is {SemiRaidType:0,EvildomChallenge:false}&&leader.Member.Identity.RaidChannel==0;
+            if(practice)
+            {
+                if(command is LocalWeiyangDungeonCommand||command is LocalDungeonSelectCommand&&!trainingTarget
+                    ||command is LocalDungeonEnterCommand and not {Dungeon:LocalTrainingRoomRules.Dungeon,Difficulty:0,ChallengeStage:0,HellMode:0})
+                    return Rejected(roster,"The shared training selector is restricted to the practice room");
+                // The inviter must still be at Poongjin when C16 commits. Once admitted, a
+                // departure may promote a follower who is still bound to their own town.
+                if((previous is null||previous.Run.Phase==LocalDungeonPhase.Selecting)
+                    &&(leader.Account?.Selected is not {Town:39,Area:0}||towns.DungeonGate(39,0)!=LocalTrainingRoomRules.Gate))
+                    return Rejected(roster,"The training party leader must be at Poongjin's entrance");
+            }
             foreach(var participant in participants)
             {
                 var identity=participant.Member.Identity;var account=participant.Account;
                 if(!identity.IsCurrent(false)||account?.Selected is not {} character)
                     return Rejected(roster,"Every frozen member must retain its qualified ordinary entrance");
-                if(!SameEntrance(leader,participant,character,weiyangRun))
+                if(practice
+                    ?account.Phase!=LocalEntryPhase.TownReady||identity.Channel!=leader.Member.Identity.Channel
+                        ||identity.RaidChannel!=0||participant.Snapshot.Get<LocalChannelState>() is not {Kind:LocalChannelKind.Town,PendingPlacement:false}
+                    :!SameEntrance(leader,participant,character,weiyangRun))
                     return Rejected(roster,$"MemberNotAtEntrance:{participant.Member.Slot}:{character.Name}");
                 if(participant.Snapshot.Get<LocalTownRecovery>()?.Current(account)==true
                     ||participant.Snapshot.Get<LocalFateState>()?.Current(account)==true
@@ -134,6 +174,10 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
             if(release is null&&previous?.Run.Phase==LocalDungeonPhase.Loading&&Expired(previous))
                 return (await AbortReservedAsync(previous,owner,state,reservations,"LoadingExpired",token)) with
                     {Accepted=false,Reason="The shared loading deadline expired"};
+            if(trainingTarget&&previous?.Run is {Phase:LocalDungeonPhase.Loading,Gate:LocalTrainingRoomRules.Gate,
+                RequestedDungeon:LocalTrainingRoomRules.Dungeon} loading&&loading.RunId!=Guid.Empty
+                &&LocalTrainingRoomRules.PartyPractice(loading.Definition))
+                return Replay(sender,participants,roster,LocalDungeonStatus.SelectorAcknowledged);
             if(command is LocalWeiyangDungeonCommand compass)
                 return await EnterWeiyangReservedAsync(sender,compass,participants,reservations,owner,state,roster,previous,token);
             if(previous is not null&&(previous.Run.GuildParty is not null||LocalOperationHopeAdmission.IsSharedCombatRun(previous.Run))&&(GuildEvent(command)||command is LocalDungeonLoadedCommand or LocalDungeonMoveCommand))
@@ -196,8 +240,10 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                         }
                         catch(InvalidDataException error){return Rejected(roster,error.Message);}
                     }
-                    return previous.Run.RequestedDungeon==enter.Dungeon&&previous.Run.Definition?.Difficulty==enter.Difficulty
-                        &&previous.Run.Definition.ChallengeStage==enter.ChallengeStage
+                    return previous.Run.RequestedDungeon==enter.Dungeon
+                        &&(previous.Run.Definition?.Difficulty==enter.Difficulty||previous.Run.NextTaskOriginalDifficulty==enter.Difficulty)
+                        &&previous.Run.Definition?.ChallengeStage==enter.ChallengeStage
+                        &&MatchesHarlemHellReplay(previous.Run.Definition,enter.HellMode)
                         ?Replay(sender,participants,roster,LocalDungeonStatus.EntryReplay)
                         :Rejected(roster,"Conflicting entry during the current shared run");
                 }
@@ -267,7 +313,8 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                     // Empty rooms must not run the solo automatic reward path.
                     clientDelegatedCombat:previous?.Run.Gate==LocalOperationHopeAdmission.Gate&&guildEventPlannerFactory is not null,
                     luck:preparedLuck,planningIdentity:fixedIdentity,
-                    guildStore:guildStore is null?null:capture,guildCatalog:guildCatalog,client110Fame:client110Fame);
+                    guildStore:guildStore is null?null:capture,guildCatalog:guildCatalog,client110Fame:client110Fame)
+                    {FollowTrainingLeader=practice&&participant!=leader};
                 CommandEffect effect;
                 var participantCommand=gaeBolgFloorMove&&command is LocalDungeonEnterCommand direct
                     ?direct with {ExpectedPriorRun=participant.Run}
@@ -290,11 +337,48 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                 if(outcome.Result==LocalDungeonStatus.Rejected)return Rejected(roster,outcome.Reason??"A member failed shared admission",participant.Member.Identity,outcome);
                 plans.Add(new(participant,outcome,capture.Plan){Admission=capture.Admission});
             }
+            if(command is LocalDungeonEnterCommand inheritedEnter&&inheritedEnter.Difficulty==0
+                &&plans.Any(p=>p.Outcome.Run.NextTaskOriginalDifficulty==0))
+            {
+                byte minPartyDifficulty=plans.Min(p=>p.Outcome.Run.Definition?.Difficulty??(byte)0);
+                if(plans.Any(p=>(p.Outcome.Run.Definition?.Difficulty??(byte)0)!=minPartyDifficulty))
+                {
+                    plans.Clear();
+                    var alignedEnter=inheritedEnter with {Difficulty=minPartyDifficulty};
+                    var alignedIdentity=fixedIdentity! with {PartyDifficultyResolved=true};
+                    foreach(var participant in participants)
+                    {
+                        var capture=new LocalPartyDungeonPlanningStore(assetsStore,guildStore);
+                        var executor=new LocalDungeonExecutor(entryStore,towns,catalog,new FoundationExecutor(),capture,quests,
+                            clientDelegatedCombat:previous?.Run.Gate==LocalOperationHopeAdmission.Gate&&guildEventPlannerFactory is not null,
+                            luck:preparedLuck,planningIdentity:alignedIdentity,
+                            guildStore:guildStore is null?null:capture,guildCatalog:guildCatalog,client110Fame:client110Fame);
+                        CommandEffect effect;
+                        try {effect=await executor.ExecuteAsync(alignedEnter,new(participant.Member.Identity.Session.Id,participant.Snapshot),token);}
+                        catch(LocalEntryLeaseException)
+                        {
+                            var identity=participant.Member.Identity;identity.Session.Cancel();
+                            if(identity.Session==sender.Session)throw;
+                            await participant.Reservation.DisposeAsync();reservations.Remove(participant.Reservation);
+                            return previous is null?Rejected(roster,"Another member's durable lease changed during planning")
+                                :(await AbortReservedAsync(previous,owner,state,reservations,"PeerLeaseLost",token)) with
+                                    {Accepted=false,Reason="Another member's durable lease changed during planning"};
+                        }
+                        using var prepared=effect.Prepared;
+                        var outcome=(prepared?.Success??effect).Outcome as LocalDungeonOutcome
+                            ??throw new InvalidDataException("Shared dungeon planner omitted its outcome");
+                        if(outcome.Result==LocalDungeonStatus.Rejected)return Rejected(roster,outcome.Reason??"A member failed shared admission",participant.Member.Identity,outcome);
+                        if(minPartyDifficulty>0)outcome=outcome with {Run=outcome.Run with {NextTaskOriginalDifficulty=0}};
+                        plans.Add(new(participant,outcome,capture.Plan){Admission=capture.Admission});
+                    }
+                }
+            }
             var canonical=plans.Single(p=>p.Participant.Member.Identity.Session.Id==roster.Leader).Outcome.Run;
             if(command is LocalDungeonSelectCommand selection)
             {
                 var intersection=plans.Select(p=>p.Outcome.Run.Permissions).Aggregate((a,b)=>a.Intersect(b).Order().ToImmutableArray());
-                intersection=intersection.Where(id=>participants.All(p=>Preview(canonical.Gate,id,p.Account!.Selected!,participants.Length))).ToImmutableArray();
+                intersection=intersection.Where(id=>(!practice||id==LocalTrainingRoomRules.Dungeon)
+                    &&participants.All(p=>Preview(canonical.Gate,id,p.Account!.Selected!,participants.Length))).ToImmutableArray();
                 if(intersection.IsEmpty||selection.Target!=0&&!intersection.Contains(selection.Target))
                     return Rejected(roster,"No shared ordinary dungeon permission remains for every member");
                 canonical=canonical with {Permissions=intersection,SharedPartyGeneration=roster.Generation,PartyMemberCount=checked((byte)participants.Length)};
@@ -303,7 +387,8 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
             else
             {
                 bool wisdom=LocalWisdomRules.SupportedGate(canonical.Gate)&&canonical.Definition?.Id==LocalWisdomRules.Dungeon;
-                if(!Supported(canonical.Definition,participants.Length)
+                if(practice&&!LocalTrainingRoomRules.PartyPractice(canonical.Definition)
+                    ||!Supported(canonical.Definition,participants.Length)
                     ||plans.Any(p=>wisdom?!SameWisdomAdmission(canonical,p.Outcome.Run):!SameWorld(canonical,p.Outcome.Run)))
                     return Rejected(roster,"Members selected different resource scenes or a restricted solo/special dungeon");
                 canonical=canonical with {SharedPartyGeneration=roster.Generation,PartyMemberCount=checked((byte)participants.Length)};
@@ -319,26 +404,30 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                     canonical=canonical with {GuildParty=new(roster.Generation,canonical.RunId,guildId,canonical.Definition!.Id,canonical.Definition.ResourceHash,
                         canonical.Definition.BasisLevel,participants.Select(p=>p.Member.Identity.Character).ToImmutableArray())};
                 }
-                if(canonical.RunId!=Guid.Empty)
-                {
-                    var mergedDeadActors=canonical.DeadActors;
-                    foreach(var plan in plans)
-                        if(plan.Participant.Run.RunId==canonical.RunId&&!plan.Participant.Run.DeadActors.IsEmpty)
-                            mergedDeadActors=mergedDeadActors.Union(plan.Participant.Run.DeadActors);
-                    if(!ReferenceEquals(mergedDeadActors,canonical.DeadActors))
-                        canonical=canonical with {DeadActors=mergedDeadActors};
-                }
+                // SameProjection has already checked each member against this owner.
+                // A scene change must never revive a committed kill or borrow one from a previous run.
+                if(previous is not null && canonical.RunId!=Guid.Empty && previous.Run.RunId==canonical.RunId
+                    && !previous.Run.DeadActors.IsSubsetOf(canonical.DeadActors))
+                    return Rejected(roster,"Shared room transition lost a committed death");
+                var sharedAdmission=canonical;
                 foreach(var plan in plans)
                 {
-                    var projection=Project(canonical,plan.Outcome.Account,plan.Participant.Run);
+                    var projection=Project(sharedAdmission,plan.Outcome.Account,plan.Participant.Run);
                     if(wisdom)projection=projection with {Definition=plan.Outcome.Run.Definition};
+                    if(command is LocalDungeonEnterCommand&&LocalOperationHopeAdmission.IsSharedCombatRun(projection)
+                        &&LocalNativeSpecialObjectDrops.Enabled(projection.Definition))
+                        projection=LocalNativeSpecialObjectDrops.SealRoom(projection,projection.Room??projection.Definition!.Start,
+                            projection.CharacterId,specialMaterialItems);
                     plan.Outcome=plan.Outcome with {Run=projection,Apply=true};
+                    if(plan.Participant.Member.Identity.Session.Id==roster.Leader
+                        &&LocalNativeSpecialObjectDrops.Enabled(projection.Definition)&&command is LocalDungeonEnterCommand)canonical=projection;
                 }
             }
             var next=new LocalPartyDungeonCohort(roster,canonical,
                 command is LocalDungeonLoadedCommand?participants.Select(p=>p.Member.Identity.Session.Id).ToImmutableHashSet():ImmutableHashSet<Guid>.Empty,
                 command is LocalDungeonEnterCommand or LocalDungeonMoveCommand?checked((previous?.RoomGeneration??0)+1):previous?.RoomGeneration??0,
-                command is LocalDungeonEnterCommand or LocalDungeonMoveCommand?_clock.GetTimestamp():previous?.LoadingStarted??0);
+                command is LocalDungeonEnterCommand or LocalDungeonMoveCommand?_clock.GetTimestamp():previous?.LoadingStarted??0)
+                {FollowTrainingLeader=practice};
             IPreparedLocalPartyDungeonWrite? preparedWrite;
             try {preparedWrite=await PrepareAsync(plans,command,roster,token);}
             catch(LocalEntryLeaseException)
@@ -372,14 +461,24 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
         finally {foreach(var reservation in reservations)await reservation.DisposeAsync();}
     }
 
-    public async Task<LocalPartyDungeonResult> LeaveOrdinaryAsync(LocalPartyIdentity actor,byte? kickSlot,CancellationToken token)
+    public async Task<LocalPartyDungeonResult> LeaveOrdinaryAsync(LocalPartyIdentity actor,byte? kickSlot,CancellationToken token,
+        LocalPartyDungeonCohort? observed=null)
     {
         var captured=For(actor);
         if(captured is null||!LocalOperationHopeAdmission.IsOrdinaryPartyRun(captured.Run))
             return Rejected(captured?.Roster,"No ordinary party dungeon is active");
+        if(observed is not null&&(observed.Roster.Generation!=captured.Roster.Generation||observed.Run.RunId!=captured.Run.RunId
+            ||kickSlot is not null&&observed.Roster.Leader!=actor.Session.Id))
+            return Rejected(captured.Roster,"The original dungeon or kick authority changed");
         var target=kickSlot is {} slot?captured.Roster.Members.FirstOrDefault(m=>m.Slot==slot)?.Identity:actor;
-        bool Authorized(LocalPartyDungeonCohort cohort)=>actor.IsCurrent(false)&&cohort.Roster.Members.Any(m=>m.Identity==actor)
-            &&cohort.Roster.Members.Any(m=>m.Identity==target)&&(kickSlot is null||cohort.Roster.Leader==actor.Session.Id&&target!=actor);
+        // Revalidate the original member objects again after the owner reservations.
+        // Unrelated departures preserve those objects, but a same-slot rejoin does not.
+        bool Member(LocalPartyDungeonCohort cohort,LocalPartyIdentity identity)
+            =>observed is null?cohort.Roster.Members.Any(m=>m.Identity==identity)
+                :observed.Roster.Members.FirstOrDefault(m=>m.Identity==identity) is {} prior
+                    &&cohort.Roster.Members.Any(m=>ReferenceEquals(m,prior));
+        bool Authorized(LocalPartyDungeonCohort cohort)=>actor.IsCurrent(false)&&Member(cohort,actor)
+            &&target is not null&&Member(cohort,target)&&(kickSlot is null||cohort.Roster.Leader==actor.Session.Id&&target!=actor);
         if(target is null||!Authorized(captured))return Rejected(captured.Roster,"Kicking requires the current leader and an occupied teammate slot");
         var result=await AbortAsync(c=>c.Roster.Generation==captured.Roster.Generation&&c.Run.RunId==captured.Run.RunId
             &&Authorized(c),"MemberDeparted",token,departing:target.Session.Id);
@@ -400,6 +499,8 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
         Guid originalFactOwner,
         long originalFactEpoch,
         ImmutableDictionary<uint,LocalDungeonGroundDrop> originalGroundDrops,
+        int originalNextGroundSlot,
+        ImmutableHashSet<(byte X,byte Y)> originalPlannedMaterialRooms,
         CancellationToken token=default)
     {
         var captured=(world.Owner.Snapshot.Get<LocalPartyDungeonWorldState>()??LocalPartyDungeonWorldState.Empty)
@@ -498,10 +599,34 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
                 ReceiptOwner=originalFactOwner==Guid.Empty?rejoinAccount.OwnerGuid:originalFactOwner,
                 ReceiptEpoch=originalFactEpoch==0?rejoinAccount.Epoch:originalFactEpoch,
                 GroundDrops=originalGroundDrops??ImmutableDictionary<uint,LocalDungeonGroundDrop>.Empty,
+                NextGroundSlot=originalNextGroundSlot,
+                LostLandBoxesPlanned=originalPlannedMaterialRooms,
                 Death=null,
                 DeathCycle=0,
                 LastRevived=false
             };
+            // Rejoin must keep the member's slot allocator and frozen room history.
+            // Only seal the current room if they had not yet reached it.
+            if(LocalNativeSpecialObjectDrops.Enabled(rejoinedRun.Definition))
+            {
+                try
+                {
+                    if(rejoinedRun.NextGroundSlot is <1 or >ushort.MaxValue
+                        ||rejoinedRun.GroundDrops.Values.Select(d=>d.SceneSlot).Distinct().Count()!=rejoinedRun.GroundDrops.Count
+                        ||rejoinedRun.GroundDrops.Values.Any(d=>d.SceneSlot==0||d.SceneSlot>=rejoinedRun.NextGroundSlot))
+                        return Rejected(current.Roster,"Rejoin personal ground identities are inconsistent");
+                    foreach(var drop in rejoinedRun.GroundDrops.Values.Where(LocalNativeSpecialObjectDrops.IsDrop))
+                    {
+                        var source=rejoinedRun.Definition!.Rooms.Prepend(rejoinedRun.Definition.Start)
+                            .FirstOrDefault(r=>r.X==drop.RoomX&&r.Y==drop.RoomY);
+                        if(source is null)return Rejected(current.Roster,"Rejoin material source is absent");
+                        LocalNativeSpecialObjectDrops.ValidatePublished(rejoinedRun,source,drop);
+                    }
+                    if(rejoinedRun.Room is {} room)
+                        rejoinedRun=LocalNativeSpecialObjectDrops.SealRoom(rejoinedRun,room,rejoinedRun.CharacterId,specialMaterialItems);
+                }
+                catch(InvalidDataException){return Rejected(current.Roster,"Rejoin personal material reward does not match its frozen source");}
+            }
             projections.Add(new(rejoining,new LocalDungeonOutcome(LocalDungeonStatus.EntryResumed,rejoinAccount,rejoinedRun,Apply:true){Assets=rejoinAssets}));
 
             var nextCohort=current with
@@ -816,7 +941,8 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
         or 100003321u or 100003322u or 100003323u or 100003324u or 100003325u or 100003420u; // 代号：盖波加
 
     private static bool Supported(LocalDungeonDefinition? definition,int count)=>definition is not null
-        &&definition.MaximumPartyMembers>=count&&(definition.UsesOrdinaryRewards||definition is {Id:8523,OperationHope:not null,OperationHopeQuota:not null}
+        &&definition.MaximumPartyMembers>=count&&(definition.UsesOrdinaryRewards||definition.IsTrainingRoom
+            ||definition is {Id:8523,OperationHope:not null,OperationHopeQuota:not null}
             ||definition is {Id:LocalWisdomRules.Dungeon,WisdomReward:not null})&&definition.QuestConnections.IsEmpty
         &&definition.Tournament is null&&definition.RubyFloor is null&&definition.RubyResources is null&&!definition.Abaddon
         &&definition.Watcher is null&&definition.WatcherReward is null&&!definition.TowerOfGrief
@@ -837,15 +963,37 @@ public sealed partial class LocalPartyDungeonCoordinator(LocalPartyWorld world,I
         &&expected.Leader==actual.Leader&&expected.Members.SequenceEqual(actual.Members);
     private static LocalDungeonState Project(LocalDungeonState canonical,LocalAccountSnapshot account,LocalDungeonState? personal=null)=>canonical with
         {Owner=account.OwnerGuid,Epoch=account.Epoch,CharacterId=account.Selected!.Id,RewardLevel=account.Selected.Level,
-            // 110CN 组队共享副本的死亡位图属于整队事实上报，按同 RunId 取并集，
-            // 防止任一成员因投影而丢失自己已经持有的死亡位。
-            DeadActors=personal is {} mine&&mine.RunId==canonical.RunId?canonical.DeadActors.Union(mine.DeadActors):canonical.DeadActors,
             ReceiptOwner=personal is {ReceiptOwner:var ro}&&ro!=Guid.Empty&&personal.RunId==canonical.RunId?ro:Guid.Empty,
             ReceiptEpoch=personal is {ReceiptEpoch:var re}&&re!=0&&personal.RunId==canonical.RunId?re:0};
     private static bool SameProjection(LocalDungeonState canonical,LocalDungeonState projected,LocalAccountSnapshot account)
         =>projected.Current(account)&&(canonical.GuildParty is not null||LocalOperationHopeAdmission.IsSharedCombatRun(canonical)?SameGuildWorld(canonical,projected):SameWorld(canonical,projected));
-    private static bool SameWorld(LocalDungeonState a,LocalDungeonState b)=>Fingerprint(a)==Fingerprint(b);
-    private static string Fingerprint(LocalDungeonState run)=>JsonSerializer.Serialize(run with {Owner=Guid.Empty,Epoch=0,ReceiptOwner=Guid.Empty,ReceiptEpoch=0,CharacterId=0,RewardLevel=0});
+    private static bool SameWorld(LocalDungeonState a,LocalDungeonState b)
+    {
+        if (ReferenceEquals(a,b)) return true;
+        // ValueTuple coordinates are fields, and a default JSON fingerprint
+        // writes every coordinate as {}. Compare all such sets by value first.
+        if (!a.Progress.SameFacts(b.Progress) || !a.Visited.SetEquals(b.Visited)
+            || !a.InitializedRooms.SetEquals(b.InitializedRooms) || !a.InitializedLayers.SetEquals(b.InitializedLayers)
+            || !a.DeadPassiveObjects.SetEquals(b.DeadPassiveObjects)) return false;
+        var other = b with
+        {
+            Owner=a.Owner, Epoch=a.Epoch, ReceiptOwner=a.ReceiptOwner, ReceiptEpoch=a.ReceiptEpoch,
+            CharacterId=a.CharacterId, RewardLevel=a.RewardLevel, Progress=a.Progress, Visited=a.Visited,
+            InitializedRooms=a.InitializedRooms, InitializedLayers=a.InitializedLayers, DeadPassiveObjects=a.DeadPassiveObjects
+        };
+        // Shared snapshots normally reuse immutable definitions and collections.
+        // Retain a full comparison for independently materialized admission plans.
+        return a == other || JsonSerializer.SerializeToUtf8Bytes(a).AsSpan()
+            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(other));
+    }
+    private static bool MatchesHarlemHellReplay(LocalDungeonDefinition? definition,byte hellMode)
+    {
+        if(definition?.HarlemHell is not {IsCosmoDungeon:false} cfg)return true;
+        byte expected=hellMode==0
+            ?LocalHarlemHellRules.ModeNone
+            :(hellMode>=2&&cfg.LegendHellRoom is not null?LocalHarlemHellRules.ModeCelestialRift:LocalHarlemHellRules.ModeOrdinaryHell);
+        return definition.ActiveHarlemHellMode==expected;
+    }
     private static LocalPartyDungeonResult Replay(LocalPartyIdentity sender,Participant[] participants,LocalPartyRoster roster,LocalDungeonStatus status,string? result=null)
     {
         var participant=participants.Single(p=>p.Member.Identity==sender);

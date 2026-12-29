@@ -106,6 +106,8 @@ public interface IStageRuntimeDomainPlanner
     // The owner materializes these effects in its existing prepared transaction.
     ImmutableArray<StageRuntimeDomainRequest> Plan(StageDomainPlanningContext context,StageAction action,CancellationToken token);
     string? AreaStateRaw(StageDomainPlanningContext context,int areaIndex,CancellationToken token)=>null;
+    // The clock adapter validates the exact declaration before any domain-specific adjustment.
+    long ScheduleDelayTicks(StageAction action,long declaredTicks)=>declaredTicks;
     bool ShouldDeferTimer(StageTimerKey key,long clockTick)=>false;
 }
 public sealed record StageRuntimeDependencies(IStageRuntimeDomainPlanner? Domain,IStageRuntimeClockUnits? ClockUnits,

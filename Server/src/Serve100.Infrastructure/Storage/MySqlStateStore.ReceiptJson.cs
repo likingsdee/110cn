@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -31,7 +32,7 @@ internal sealed partial class MySqlStateStore
 
     internal async Task<(ImmutableDictionary<string, LocalRewardReceipt> Values, ReceiptJson? Memo)> ReadReceiptJsonAsync(
         MySqlConnection db, MySqlTransaction tx, long characterId, CancellationToken token, ReceiptJson? expected = null,
-        bool fingerprintCache = true, ReceiptJson? candidate = null)
+        bool fingerprintCache = true, ReceiptJson? candidate = null, bool loginRead = false)
     {
         if (expected is not null && expected.CharacterId != characterId || candidate is not null && candidate.CharacterId != characterId)
             throw new InvalidDataException("Receipt append expectation belongs to a different character.");
@@ -59,55 +60,85 @@ internal sealed partial class MySqlStateStore
         // These ordinary reads retain the caller's consistent-snapshot semantics.
         // A second generation read additionally detects a ReadCommitted change
         // between statements. The write fence below always uses a current lock.
+        long started = Stopwatch.GetTimestamp();
         using var query = db.CreateCommand();
         query.Transaction = tx;
-        query.CommandText = "SELECT receipts_json FROM local_character_receipts WHERE character_id=@id;" +
-            "SELECT receipts_json,append_no,insert_generation FROM local_character_receipt_appends WHERE character_id=@id ORDER BY append_no;" +
-            ReceiptDigestProjectionSql;
         query.Parameters.AddWithValue("@id", characterId);
-        await using var rows = await query.ExecuteReaderAsync(token);
-        if (!await rows.ReadAsync(token)) throw new LocalEntryLeaseException();
-        byte[] baseDocument = rows.GetFieldValue<byte[]>(0);
+        bool ranged = false;
+        if (loginRead && _fastRuntimePath && fingerprintCache && tx.IsolationLevel == System.Data.IsolationLevel.RepeatableRead)
+        {
+            // Exact PK probe. Small character reads never open an auxiliary connection.
+            query.CommandText = "SELECT 1 FROM local_character_receipt_appends WHERE character_id=@id AND append_no=768";
+            ranged = await query.ExecuteScalarAsync(token) is not null;
+        }
+        const string appends = "SELECT receipts_json,append_no,insert_generation FROM local_character_receipt_appends WHERE character_id=@id";
+        query.CommandText = "SELECT receipts_json FROM local_character_receipts WHERE character_id=@id;" +
+            (ranged ? "" : appends + " ORDER BY append_no;" + ReceiptDigestProjectionSql);
+        await using var head = await query.ExecuteReaderAsync(token);
+        if (!await head.ReadAsync(token)) throw new LocalEntryLeaseException();
+        byte[] baseDocument = head.GetFieldValue<byte[]>(0);
         var builder = ReadReceiptValues(baseDocument, token).ToBuilder();
         int length = baseDocument.Length;
         string digest = AppendReceiptDigest(EmptyReceiptDigest, baseDocument);
-        if (await rows.ReadAsync(token)) throw new InvalidDataException("Receipt base is not unique.");
-        if (!await rows.NextResultAsync(token)) throw new InvalidDataException("Receipt append result is absent.");
+        if (await head.ReadAsync(token)) throw new InvalidDataException("Receipt base is not unique.");
         int count = 0;
+        LocalRewardReceipt.HistoryBatch? packed = null;
+        int prefixBytes = 0;
+        void Publish(LocalRewardReceipt receipt)
+        {
+            if (!builder.TryAdd(receipt.Key,receipt))
+                throw new InvalidDataException("Receipt append has a duplicate key or overwrites permanent history.");
+        }
         ImmutableArray<byte> tail = [];
-        while (await rows.ReadAsync(token))
+        void Append(int number, byte[] document, ImmutableArray<byte> insertGeneration)
         {
             token.ThrowIfCancellationRequested();
-            if (rows.GetInt32(1) != checked(++count))
+            if (number != checked(++count))
                 throw new InvalidDataException("Receipt append sequence is incomplete.");
-            byte[] document = rows.GetFieldValue<byte[]>(0);
-            tail = ReadReceiptToken(rows, 2);
-            var added = ReadAppendReceiptValues(document, token);
-            if (added.Count == 0) throw new InvalidDataException("Receipt append is empty.");
-            foreach (var pair in added)
+            tail = insertGeneration;
+            if (packed is null && length >= 1024*1024 && _fastRuntimePath && fingerprintCache)
             {
-                if (!builder.TryAdd(pair.Key, pair.Value)) throw new InvalidDataException("Receipt append overwrites permanent history.");
+                packed = new();
+                prefixBytes = length;
             }
+            AppendReceiptValues(builder, document, token, packed, Publish);
             length = checked(length + document.Length);
             digest = AppendReceiptDigest(digest, document);
         }
+        if (ranged)
+        {
+            await head.DisposeAsync();
+            await ReadLoginPrefixAsync(db, tx, characterId, generation, Append, token);
+            // The original snapshot owns the final partial batch, any oversized
+            // documents and the entire remaining tail if prefetch was unavailable.
+            query.Parameters.AddWithValue("@prefix", count);
+            query.CommandText = appends + " AND append_no>@prefix ORDER BY append_no;" + ReceiptDigestProjectionSql;
+        }
+        else if (!await head.NextResultAsync(token)) throw new InvalidDataException("Receipt append result is absent.");
+        await using var remainder = ranged ? await query.ExecuteReaderAsync(token) : null;
+        var rows = remainder ?? head;
+        while (await rows.ReadAsync(token))
+            Append(rows.GetInt32(1), rows.GetFieldValue<byte[]>(0), ReadReceiptToken(rows, 2));
+        packed?.Flush(Publish);
         var values = builder.ToImmutable();
         if (!await rows.NextResultAsync(token) || !await rows.ReadAsync(token) ||
             !generation.AsSpan().SequenceEqual(rows.GetFieldValue<byte[]>(0)))
             throw new LocalEntryLeaseException();
-        var memo = NewReceiptMemo(characterId, values, length, count, digest, generation, seal.Prefix, tail);
+        var memo = NewReceiptMemo(characterId, values, length, count, digest, generation, seal.Prefix, tail,
+            packed is null ? null : packed.ChargedBytes+prefixBytes+(count+1L)*ReceiptDocumentOverhead);
         _receiptJson.Put(memo);
+        _factory.ObserveSlow("receipt_load", started, (characterId, count, length),
+            static s => $"char={s.characterId} blocks={s.count} bytes={s.length}");
         return (values, memo);
     }
 
     private static ReceiptJson NewReceiptMemo(long characterId, ImmutableDictionary<string, LocalRewardReceipt> values,
         int length, int count, string digest, ImmutableArray<byte> generation,
-        ImmutableArray<byte> prefix = default, ImmutableArray<byte> tail = default)
+        ImmutableArray<byte> prefix = default, ImmutableArray<byte> tail = default, long? packedBytes = null)
     {
-        // Conservatively charge the source length even though only parsed values
-        // remain. Oversized histories stay usable through their owner snapshot;
-        // the shared LRU never retains them or grows past its existing bound.
-        long retained = (long)length + (long)ReceiptDocumentOverhead * (count + 1);
+        // Length and Digest always describe the original SQL bytes. The bounded
+        // shared LRU charges the representation actually retained after packing.
+        long retained = packedBytes ?? ((long)length + (long)ReceiptDocumentOverhead * (count + 1));
         return new(characterId, length, count, digest, values, [], retained <= ReceiptJsonCacheLimit ? (int)retained : 0)
             { Generation = generation, PrefixGeneration = prefix.IsDefault ? [] : prefix, TailGeneration = tail.IsDefault ? [] : tail };
     }
@@ -164,8 +195,7 @@ internal sealed partial class MySqlStateStore
             if (rows.GetInt32(1) != checked(++count)) throw new InvalidDataException("Receipt append sequence is incomplete.");
             byte[] document = rows.GetFieldValue<byte[]>(0);
             tail = ReadReceiptToken(rows, 2);
-            foreach (var pair in ReadAppendReceiptValues(document, token))
-                if (!builder.TryAdd(pair.Key, pair.Value)) throw new InvalidDataException("Receipt append overwrites permanent history.");
+            AppendReceiptValues(builder, document, token);
             length = checked(length + document.Length);
             digest = AppendReceiptDigest(digest, document);
         }
@@ -174,7 +204,8 @@ internal sealed partial class MySqlStateStore
         // A newer memo may have come from an old transaction's abandoned
         // append, or another reader may now observe an older RR snapshot.
         if (count == before.ChunkCount) return null;
-        return NewReceiptMemo(before.CharacterId, builder.ToImmutable(), length, count, digest, seal.Generation, seal.Prefix, tail);
+        return NewReceiptMemo(before.CharacterId, builder.ToImmutable(), length, count, digest, seal.Generation, seal.Prefix, tail,
+            ExtendedMemoBytes(before,length-before.Length,count-before.ChunkCount));
     }
 
     private static readonly string EmptyReceiptDigest = Convert.ToHexStringLower(SHA256.HashData("S9A1-ReceiptDocuments-v2\0"u8));
@@ -215,8 +246,18 @@ internal sealed partial class MySqlStateStore
 
     internal static ImmutableDictionary<string, LocalRewardReceipt> ReadAppendReceiptValues(byte[] bytes, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
         var builder = ImmutableDictionary.CreateBuilder<string, LocalRewardReceipt>(StringComparer.Ordinal);
+        AppendReceiptValues(builder, bytes, token);
+        return builder.ToImmutable();
+    }
+
+    // This builder is private to a single read. A parse error discards it before publication.
+    private static void AppendReceiptValues(ImmutableDictionary<string, LocalRewardReceipt>.Builder builder,
+        byte[] bytes, CancellationToken token, LocalRewardReceipt.HistoryBatch? packed = null,
+        Action<LocalRewardReceipt>? publish = null)
+    {
+        token.ThrowIfCancellationRequested();
+        bool any = false;
         try
         {
             _ = StrictUtf8.GetCharCount(bytes);
@@ -231,18 +272,19 @@ internal sealed partial class MySqlStateStore
                 {
                     if (reader.Read())
                         throw new InvalidDataException("Receipt append has trailing data.");
-                    if (builder.Count == 0)
+                    if (!any)
                         throw new InvalidDataException("Receipt append is empty.");
-                    return builder.ToImmutable();
+                    return;
                 }
 
                 if (reader.TokenType != JsonTokenType.PropertyName)
                     throw new InvalidDataException("Receipt append is malformed.");
 
                 string outerKey = reader.GetString()!;
-                if (builder.ContainsKey(outerKey) || !reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-                    throw new InvalidDataException("Receipt append has a duplicate or malformed receipt.");
+                if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                    throw new InvalidDataException("Receipt append has a malformed receipt.");
 
+                long recordStart = reader.TokenStartIndex;
                 uint seenFields = 0;
                 HashSet<string>? extraFields = null;
                 string? key = null, input = null, result = null;
@@ -264,7 +306,10 @@ internal sealed partial class MySqlStateStore
                         seenFields |= 1u;
                         if (!reader.Read() || reader.TokenType is not (JsonTokenType.String or JsonTokenType.Null))
                             throw new InvalidDataException("Receipt Key must be a string.");
-                        key = reader.GetString();
+                        // Validate the redundant JSON key without retaining a second copy of the string.
+                        if (reader.TokenType != JsonTokenType.String || !reader.ValueTextEquals(outerKey))
+                            throw new InvalidDataException("Receipt key differs from the history entry.");
+                        key = outerKey;
                     }
                     else if (reader.ValueTextEquals("Input"u8))
                     {
@@ -350,7 +395,10 @@ internal sealed partial class MySqlStateStore
                     SpecialGrants = specialGrants
                 };
                 ValidateReceiptRecord(outerKey, receipt);
-                builder.Add(outerKey, receipt);
+                any = true;
+                if (packed is not null) packed.Add(receipt,publish!,checked((int)(reader.BytesConsumed-recordStart)));
+                else if (!builder.TryAdd(outerKey, receipt))
+                    throw new InvalidDataException("Receipt append has a duplicate key or overwrites permanent history.");
             }
 
             throw new InvalidDataException("Receipt append is incomplete.");
@@ -459,8 +507,12 @@ internal sealed partial class MySqlStateStore
         if (nextGeneration.Length != SHA256.HashSizeInBytes || nextGeneration.AsSpan().SequenceEqual(currentGeneration.AsSpan()))
             throw new InvalidDataException("Receipt append did not invalidate its database generation.");
         return NewReceiptMemo(characterId, values, checked(before.Length + encoded.Length), nextNumber,
-            AppendReceiptDigest(before.Digest, encoded), nextGeneration, prefixGeneration, tailGeneration);
+            AppendReceiptDigest(before.Digest, encoded), nextGeneration, prefixGeneration, tailGeneration,
+            ExtendedMemoBytes(before,encoded.Length,1));
     }
+
+    private static long ExtendedMemoBytes(ReceiptJson before, int bytes, int chunks) =>
+        before.RetainedBytes == 0 ? long.MaxValue : (long)before.RetainedBytes+bytes+(long)chunks*ReceiptDocumentOverhead;
 
     // Kept as the common projection entry point so batched gameplay reads and
     // standalone reads consume exactly the same constant-size seal result.

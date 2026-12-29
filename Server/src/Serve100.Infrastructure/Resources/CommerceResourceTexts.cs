@@ -71,8 +71,9 @@ internal sealed class CommerceResourceTexts
     internal static string KeyHash(IEnumerable<uint> ids)=>PvfResourceProvider.KeyHash(ids);
     internal ImmutableDictionary<uint,string> PreviousTicketStackHashes(string path)
         =>_provider?.PreviousTicketStackHashes(path)??ImmutableDictionary<uint,string>.Empty;
-    internal string? PreviousSoloWeaponHash(string path)=>BudgetPolicy.IsClient110 && path.Contains("/weapon/",StringComparison.OrdinalIgnoreCase)
-        ? _provider?.PreviousSoloWeaponHash(path) : null;
+    internal (string? Original,string? FirstSolo) PreviousSoloWeaponHashes(string path)
+        =>BudgetPolicy.IsClient110 && _provider is not null && path.Contains("/weapon/",StringComparison.OrdinalIgnoreCase)
+            ? _provider.PreviousSoloWeaponHashes(path) : default;
     public string Hash(string path)
     {
         if(_provider is null)return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Text(path))));

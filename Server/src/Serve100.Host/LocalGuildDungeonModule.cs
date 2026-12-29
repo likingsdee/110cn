@@ -140,9 +140,11 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
             }
             var cohort=owner._coordinator.ForSession(context.Session.Id);
             if(cohort is null)throw new ProtocolException("Guild party projection lost its existing cohort owner");
+            long started=context.Client110Bridge&&packet.Opcode==39?Stopwatch.GetTimestamp():0;
             var gate=LocalSessionProjectionGate.ForParty(cohort.Roster.Generation);await gate.WaitAsync(token);
             try
             {
+                long acquired=started==0?0:Stopwatch.GetTimestamp();
                 var identity=LocalPartyIdentity.CaptureSelection(context.Session,context.ChannelId)??throw new LocalEntryLeaseException();
                 var liveRun=context.Session.Snapshot.Get<LocalDungeonState>()??run;
                 bool wisdom=LocalOperationHopeAdmission.IsWisdomPartyRun(liveRun);
@@ -161,17 +163,18 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
                 var pendingBeforeCard=packet.Opcode==71?context.Session.Snapshot.Get<LocalDungeonSettlementState>():null;
                 var command=Read(packet,LocalOperationHopeAdmission.CardMember(liveRun),context.Client110Bridge,pendingBeforeCard,liveRun,
                     packet.Opcode==72?context.Session.Snapshot.Get<LocalWeiyangCompassPreview>():null);
-                // 普通逆鳞的另一端可能在击杀方 C39、C117 之前就发出 C46。C46 无 ACK，
-                // 这份先到的评分不能决定通关。等击杀方确认后按原流程处理正式评分。
+                // Peers can submit C46 before the host's C39/C117 (including the
+                // Arbitrator pillar). It has no ACK and cannot prove a clear.
+                // Only an in-room, well-formed party score may wait for the real C46.
                 if(context.Client110Bridge&&ordinary&&command is LocalDungeonPlayResultCommand score
-                    &&liveRun is {Phase:LocalDungeonPhase.Ready,Definition:{Id:>=100003295 and <=100003297} storm,Room:{} bossRoom}
-                    &&bossRoom.X==storm.BossX&&bossRoom.Y==storm.BossY
+                    &&liveRun is {Phase:LocalDungeonPhase.Ready,Definition:{} definition,Room:{} bossRoom}
+                    &&bossRoom.X==definition.BossX&&bossRoom.Y==definition.BossY
                     &&cohort.Run.RunId==liveRun.RunId&&cohort.Roster.Members.Length>=2
-                    &&score.CompleteBody[3]==cohort.Roster.Members.Length
+                    &&score.CompleteBody.Length>=4&&score.CompleteBody[3]==cohort.Roster.Members.Length
                     &&score.CompleteBody.Length-7*score.CompleteBody[3] is 42 or 46
                     &&context.Session.Snapshot.Get<LocalAssetsSnapshot>() is {} currentAssets
                     &&!currentAssets.Receipts.ContainsKey(LocalDungeonSettlementRules.EntryKey(liveRun)))
-                    return new("LocalOrdinaryPartyEarlyScore","Storm Wrath score arrived before the shared boss confirmation");
+                    return new("LocalOrdinaryPartyEarlyScore","Party score arrived before the shared boss confirmation");
                 var pickupBefore=command is LocalDungeonPickupCommand?context.Session.Snapshot.Get<LocalAssetsSnapshot>():null;
                 // Capture each recipient before the shared command publishes its
                 // return. The sender's inventory is never a peer's baseline.
@@ -181,6 +184,7 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
                         m=>m.Identity.Session.Snapshot.Get<LocalAssetsSnapshot>())
                     :null;
                 var result=await owner._coordinator.ExecuteAsync(identity,command,token);
+                long executed=started==0?0:Stopwatch.GetTimestamp();
                 bool downgradedToTownReturn=false;
                 if(!result.Accepted&&context.Client110Bridge&&command is LocalDungeonSettlementExitCommand {Action:1,Option:0}
                     &&cohort.Roster.Leader==identity.Session.Id
@@ -257,6 +261,7 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
                             confirmationSequences[participant.Identity.Session.Id]=saved.Confirmations[0].Sequence;
                     confirmation=await owner._coordinator.ExecuteAsync(identity,new LocalDungeonTryConfirmPendingCommand(),token);
                 }
+                long confirmed=started==0?0:Stopwatch.GetTimestamp();
                 var partyFreeSeats=context.Client110Bridge&&packet.Opcode==46&&result.Roster is {Members.Length:>=2} n35Roster
                     ?BuildPartyFreeCardSeats110(n35Roster,liveRun.RunId,result.Members):null;
                 var partyLayoutFatigues=context.Client110Bridge&&packet.Opcode==70&&result.Roster is {Members.Length:>=2} ack70Roster
@@ -330,6 +335,16 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
                         else
                             await LocalDungeonSettlementModule.ProjectConfirmationAsync(deferred,capture,confirmationSequences.GetValueOrDefault(member.Identity.Session.Id),token);
                     }
+                    if (recipient.Client110Bridge && context.ProjectPartyClear is { } project && !liveRun.DungeonCleared
+                        && member.Identity.IsCurrent(false)
+                        && recipient.Session.Snapshot.Get<LocalDungeonState>() is { DungeonCleared: true } clearedRun
+                        && clearedRun.RunId == liveRun.RunId && clearedRun.CharacterId == member.Identity.Character)
+                    {
+                        var progress = member.ClearProgress
+                            ?? removals.SelectMany(row => row.Members).FirstOrDefault(m => m.Identity == member.Identity && m.ClearProgress is not null)?.ClearProgress
+                            ?? confirmation?.Members.FirstOrDefault(m => m.Identity == member.Identity)?.ClearProgress;
+                        await project(capture, sequence, clearedRun, progress, token);
+                    }
                     QueueFrames();
                     if(recipient.Client110Bridge&&member.Outcome is LocalDungeonPickupOutcome {Result:LocalDungeonPickupStatus.Accepted})
                         await Client110AvatarAutoPickup.SweepChainAfterManualPickupLockedAsync(recipient,token,owner._coordinator);
@@ -374,6 +389,14 @@ public sealed class LocalGuildDungeonModule(LocalPartyDungeonCoordinator coordin
                     await LocalPartyDungeonHost.DrainWeiyangAsync(owner._coordinator,cleared,context,CancellationToken.None);
                 if(!context.Client110Bridge&&run.GuildParty is not null&&result.Members.Any(m=>m.Outcome is LocalDungeonSettlementOutcome {Result:LocalDungeonSettlementStatus.Completed or LocalDungeonSettlementStatus.ResultReplay}))
                     await owner.BroadcastProgressAsync(context,packet.Sequence,token);
+                if(started!=0&&result.Reason is null&&command is LocalDungeonDeathCommand death)
+                {
+                    static long Ms(long from,long to)=>(long)Stopwatch.GetElapsedTime(from,to).TotalMilliseconds;
+                    long done=Stopwatch.GetTimestamp();
+                    if(Ms(started,done)>=50||confirmation is not null||removals.Count!=0)
+                        return new(module+result.Status,
+                            $"actor={death.ActorKey} members={result.Members.Length} gateMs={Ms(started,acquired)} executeMs={Ms(acquired,executed)} cleanupMs={Ms(executed,confirmed)} projectMs={Ms(confirmed,done)}");
+                }
                 return new(module+result.Status,result.Reason);
             }
             finally{gate.Release();}

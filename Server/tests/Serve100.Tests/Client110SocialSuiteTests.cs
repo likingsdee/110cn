@@ -32,10 +32,29 @@ public static class Client110SocialSuiteTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN B138 social party status skips a member joining during the echo",()=>CommunityStatusFlow(false,StatusInterleave.LateJoin));
+        yield return ("110CN B138 social party status queue expires on leave and rejoin",()=>CommunityStatusFlow(false,StatusInterleave.Rejoin));
+        yield return ("110CN B138 social party status keeps original members through a settings edit",()=>CommunityStatusFlow(false,StatusInterleave.Settings));
+        yield return ("110CN B118 social entry status does not expose a former friend after removal",()=>CommunityStatusFlow(true,StatusInterleave.EntryRemove));
+        yield return ("110CN B118 social entry status still shows a retained friend after a save",()=>CommunityStatusFlow(true,StatusInterleave.EntrySave));
+        yield return ("110CN B117 social direct status acknowledgement stops after a reselection during echo",()=>CommunityStatusFlow(false,StatusInterleave.DirectReselect));
+        yield return ("110CN B117 social direct status acknowledgement survives an ordinary save",()=>CommunityStatusFlow(false,StatusInterleave.DirectSave));
+        yield return ("110CN B117 social delayed status echo and acknowledgement do not follow a reselected character",()=>CommunityStatusFlow(false,StatusInterleave.EchoReselect));
+        yield return ("110CN B117 social delayed status echo and acknowledgement survive ordinary saves",()=>CommunityStatusFlow(false,StatusInterleave.EchoSave));
+        yield return ("110CN B116 social queued status change cannot apply to a fresh selection",()=>CommunityStatusFlow(false,StatusInterleave.QueuedReselect));
+        yield return ("110CN B116 social queued status change tolerates a normal save",()=>CommunityStatusFlow(false,StatusInterleave.QueuedSave));
+        yield return ("110CN B49 social status echo cannot bind an old name to a different selected sender",()=>CommunityStatusFlow(false,StatusInterleave.Sender));
+        yield return ("110CN B49 social status echo cannot follow a reselected viewer",()=>CommunityStatusFlow(true,StatusInterleave.Viewer));
+        yield return ("110CN B49 social status queue cannot reuse the old guild roster after both players transfer",()=>CommunityStatusFlow(false,StatusInterleave.Guild));
+        yield return ("110CN B49 social status keeps an independent friend relationship after a guild change",()=>CommunityStatusFlow(true,StatusInterleave.Guild));
+        yield return ("110CN B49 social status keeps the original viewer across a regular revision",()=>CommunityStatusFlow(false,StatusInterleave.Revision));
+        yield return ("110CN B49 social status guild roster reads a fresh sender revision without switching selections",()=>CommunityStatusFlow(false,StatusInterleave.SenderRevision));
         yield return ("110CN C1709 owns selected-character status and projects only the authorized N1742 audience",()=>CommunityStatusFlow(false));
         yield return ("110CN one-way friends receive N1742 without reciprocal or stranger status leakage",()=>CommunityStatusFlow(true));
         yield return ("110CN Social Codec trims trade C10(11B)/C24(1B), party C10(13/15B), batch mail C315, auction and guild C2S padding", SocialCodecTrimmingSuite);
         yield return ("110CN N2 Mode 3 inspect layout emits 67B header (+0x00 advLevel, +0x1b fame), Mode1 worn block, +8B after NameTag and tail", InspectMode3FullLayout);
+        yield return ("110CN N2 Mode 0 inspect header carries account gems and medal and Mode 3 carries crystal contract and active collect box", InspectMode0FlagAndCrystalContract);
+        yield return ("110CN peer Mode3 projection uses target collect box and active crystal contract selection", PeerMode3UsesTargetBoxAndCrystalContract);
         yield return ("110CN Chat full channels: private N65 (online/offline), guild N65, standard megaphone N118 + 188B N14, and linked N356/N357/N358", ChatAllChannelsAndMegaphones);
         yield return ("110CN Player trade 188B N15 offer/gold/remove layouts and C10/C24 decoding preserve 100-cap 153B isolation", Trade188And153Isolation);
         yield return ("110CN Guild wire protocols: N70 -5B, ACK261/N237 188B cargo, N59 -1B while keeping 100-cap intact", Guild110WireLayouts);
@@ -175,6 +194,8 @@ public static class Client110SocialSuiteTests
             Gameplay = LocalGameplayProfile.Empty with
             {
                 Initialized = true,
+                Skills = [new(321, 12, 0), new(197, 4, 1)],
+                SkillStyles = new(1, new([new(197, 6, 0)], 0, 0)),
                 Progression = LocalProgressionState.Empty with { Hp = 100, Mp = 100 }
             }
         };
@@ -186,7 +207,31 @@ public static class Client110SocialSuiteTests
             Fame = 45678,
             PersonalPowerWarPoints = 999
         };
-        byte[] body = Client110EntryPackets.Mode3(view);
+        var singlePage = view with { SkillStyle = 255, Skills = [new(0, 197, 9)], SecondSkills = null };
+        var singleBody = Client110EntryPackets.Mode3(singlePage);
+        Check.Equal(byte.MaxValue, singleBody[5 + Client110EntryPackets.Mode3CrystalContractOffset]);
+        Check.Bytes([0, 0], singleBody.AsSpan(5 + 0x0b, 2).ToArray());
+        Check.Bytes([255, 1, 197, 0, 9, 1, 197, 0, 9], singleBody.AsSpan(210, 9).ToArray());
+        Check.Bytes([0, 0], singleBody[^2..]);
+
+        byte[] body = Client110EntryPackets.Mode3(view with { CrystalContractSelection = 2 }, new(13, [1234u, 4567u]));
+        var self = Client110EntryPackets.Mode1(view);
+        Check.Equal(byte.MaxValue, self[5 + Client110EntryPackets.Mode1CrystalContractOffset]);
+        Check.Equal((byte)2, Client110EntryPackets.Mode1(view with { CrystalContractSelection = 2 })[5 + Client110EntryPackets.Mode1CrystalContractOffset]);
+        Check.Bytes([0, 0], self.AsSpan(5 + 0x13, 2).ToArray());
+        Check.Bytes([0, 0], body.AsSpan(5 + 0x0b, 2).ToArray());
+        foreach (int size in new[] { 512, 1024 })
+        {
+            byte[] config = new byte[size];
+            config[0] = 2;
+            config[2] = 1;
+            var converted = LocalEntryModule.View(hero with { Gameplay = hero.Gameplay with { CommandLocks = [.. config] } });
+            Check.Bytes([2, 1], Client110EntryPackets.Mode1(converted).AsSpan(5 + 0x13, 2).ToArray());
+            Check.Bytes([2, 1], Client110EntryPackets.Mode3(converted).AsSpan(5 + 0x0b, 2).ToArray());
+            config[1] = 1; // invalid word 0x0102, not magic
+            config[2] = config[3] = 255;
+            Check.Equal(((byte)0, (byte)0), Client110SkillsMailPackets.AttackTypes(config));
+        }
         var reader = new PacketReader(body);
         Check.Equal((byte)3, reader.U8());
         Check.Equal((ushort)1, reader.U16());
@@ -194,6 +239,7 @@ public static class Client110SocialSuiteTests
         Check.Equal((byte)19, reader.U8());
         var header67 = reader.Raw(Client110EntryPackets.Mode3HeaderBytes);
         Check.Equal(35u, BinaryPrimitives.ReadUInt32LittleEndian(header67.Slice(Client110EntryPackets.Mode3AdventureLevelOffset, 4)));
+        Check.Equal((byte)2, header67[Client110EntryPackets.Mode3CrystalContractOffset]);
         Check.Equal(45678u, BinaryPrimitives.ReadUInt32LittleEndian(header67.Slice(Client110EntryPackets.Mode3FameOffset, 4)));
         Check.Equal((ushort)88, reader.U16());
         _ = reader.U64();
@@ -209,9 +255,9 @@ public static class Client110SocialSuiteTests
         Check.Equal(0u, reader.U32());
         Check.Equal(0u, reader.U32());
         Check.Equal(0u, reader.U32());
-        Check.Equal(view.SkillStyle, reader.U8());
-        Check.Equal((byte)0, reader.U8());
-        Check.Equal((byte)0, reader.U8());
+        byte[] trees = [1, 1, 197, 0, 6, 2, 197, 0, 4, 0x41, 1, 12];
+        Check.Bytes(trees, reader.Raw(trees.Length).ToArray());
+        Check.Bytes(trees, self.AsSpan(207, trees.Length).ToArray());
         Check.Equal((byte)0, reader.U8()); // petLevel
         _ = reader.Raw(17);
         Check.Equal(0u, reader.U32());
@@ -221,9 +267,83 @@ public static class Client110SocialSuiteTests
         Check.Equal((byte)0, reader.U8());
         Check.Equal((byte)0, reader.U8());
         Check.Equal(0u, reader.U32());
-        Check.Equal((byte)0, reader.U8());
+        Check.Bytes([1, 13, 1, 0, 0, 0, 0, 1, 2], reader.Raw(9).ToArray());
+        Check.Equal(1234u, reader.U32());
+        Check.Equal(4567u, reader.U32());
         Check.Equal((byte)0, reader.U8());
         reader.End();
+        return Task.CompletedTask;
+    }
+
+    private static async Task PeerMode3UsesTargetBoxAndCrystalContract()
+    {
+        await using var s = new GameSession(16, new ChatTestExecutor());
+        var hero = new LocalCharacter(88, 0, "目标角色", 0, 110, 1700000000u, 1, DefaultStats, 38, 0, 500, 200, 5, 3, ResourceHash)
+        {
+            Gameplay = LocalGameplayProfile.Empty with
+            {
+                Initialized = true,
+                CrystalContractSelection = 2,
+                Progression = LocalProgressionState.Empty with { Hp = 100, Mp = 100 }
+            }
+        };
+        var channel = new LocalChannelState(LocalChannelKind.Town, Ready: true);
+        long expires = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+        var account = new LocalAccountSnapshot("target", s.Id, 1, LocalEntryPhase.TownReady, [hero], hero)
+        {
+            Premium = LocalAccountPremium.Empty with { CrystalExpiresAt = expires }
+        };
+        await s.SubmitAsync(new TestStateCmd(account, channel));
+        var ctx = new RouteContext(s, (_, _) => ValueTask.CompletedTask, (_, _) => ValueTask.CompletedTask)
+        {
+            ChannelId = LocalChannelCatalog.TownId,
+            Client110Bridge = true,
+            NativeChannelInformation = true
+        };
+        var targetView = LocalEntryModule.View(account.Selected!);
+        byte[] boxState = LocalCollectBoxPackets.State(13, true, 0, true, [1234u]);
+
+        var previous = LocalActorProjection.Client110ActiveCollectBoxResolver;
+        LocalActorProjection.Client110ActiveCollectBoxResolver = acc =>
+            acc.OwnerGuid == s.Id ? new LocalActiveCollectBoxView(13, [1234u]) : null;
+        try
+        {
+            byte[] peerMode3 = LocalActorProjection.Mode3(ctx, s.Snapshot, s.Id, targetView);
+            Check.Equal((byte)2, peerMode3[5 + Client110EntryPackets.Mode3CrystalContractOffset]);
+            Check.Equal((byte)1, peerMode3[^(boxState.Length + 2)]);
+            Check.True(boxState.AsSpan().SequenceEqual(peerMode3.AsSpan(peerMode3.Length - boxState.Length - 1, boxState.Length)));
+            Check.Equal((byte)0, peerMode3[^1]);
+
+            byte[] mismatched = LocalActorProjection.Mode3(ctx, s.Snapshot, Guid.NewGuid(), targetView);
+            Check.Equal(byte.MaxValue, mismatched[5 + Client110EntryPackets.Mode3CrystalContractOffset]);
+            Check.Equal((byte)0, mismatched[^2]);
+            Check.Equal((byte)0, mismatched[^1]);
+
+            var expired = account with { Premium = LocalAccountPremium.Empty };
+            await s.SubmitAsync(new TestStateCmd(expired, channel));
+            byte[] noPremium = LocalActorProjection.Mode3(ctx, s.Snapshot, s.Id, LocalEntryModule.View(expired.Selected!));
+            Check.Equal(byte.MaxValue, noPremium[5 + Client110EntryPackets.Mode3CrystalContractOffset]);
+        }
+        finally
+        {
+            LocalActorProjection.Client110ActiveCollectBoxResolver = previous;
+        }
+    }
+
+    private static Task InspectMode0FlagAndCrystalContract()
+    {
+        var view = new LocalCharacterView(88, "剑魂测试", 0, 110, 0, 1700000000u, new byte[LocalEntryPackets.StatsBytes], true);
+        byte[] emptyFlag = Client110EntryPackets.Mode0(view);
+        Check.True(emptyFlag.AsSpan(5 + 0x97, 40).ToArray().All(b => b == 0));
+
+        var flag = new LocalAccountFlagView(100380070u, 12, 90004u, 90008u, 90016u, 90024u);
+        byte[] body = Client110EntryPackets.Mode0(view, default, flag);
+        Check.Equal(90004u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(5 + 0x97, 4)));
+        Check.Equal(90008u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(5 + 0x9f, 4)));
+        Check.Equal(90016u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(5 + 0xa7, 4)));
+        Check.Equal(90024u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(5 + 0xaf, 4)));
+        Check.Equal(100380070u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(5 + 0xb7, 4)));
+        Check.Equal((byte)12, body[5 + 0xbb]);
         return Task.CompletedTask;
     }
 
@@ -276,7 +396,9 @@ public static class Client110SocialSuiteTests
             return Accounts.TryGetValue(owner,out var account)?Task.FromResult(account):throw new LocalEntryLeaseException();
         }
         public ValueTask<ImmutableArray<ushort>> ReadGuildChatMembersAsync(LocalAccountSnapshot expected,CancellationToken token)
-            =>ValueTask.FromResult(Members.ToImmutableArray());
+            =>Accounts.TryGetValue(expected.OwnerGuid,out var live)&&live.Selected?.Revision==expected.Selected?.Revision
+                &&live.AssetRevision==expected.AssetRevision
+                ?ValueTask.FromResult(Members.ToImmutableArray()):throw new LocalEntryLeaseException();
         public Task ReleaseOwnerAsync(Guid owner,CancellationToken token)=>Task.CompletedTask;
         public ValueTask<IPreparedLocalEntryWrite> PrepareLoginAsync(Guid owner,CancellationToken token)=>throw new NotSupportedException();
         public ValueTask<IPreparedLocalEntryWrite> PrepareCreateAsync(LocalAccountSnapshot expected,string name,
@@ -295,7 +417,10 @@ public static class Client110SocialSuiteTests
             =>ValueTask.FromResult(new RouteResult("LocalEntryTownReady"));
     }
 
-    private static async Task CommunityStatusFlow(bool friends)
+    private enum StatusInterleave { None, Sender, Viewer, Guild, Revision, SenderRevision, QueuedReselect, QueuedSave,
+        LateJoin, Rejoin, Settings,
+        DirectReselect, DirectSave, EchoReselect, EchoSave, EntryRemove, EntrySave }
+    private static async Task CommunityStatusFlow(bool friends,StatusInterleave interleave=StatusInterleave.None)
     {
         var store=new CommunityStore();
         await using var players=new LocalPlayerConnections(4);
@@ -346,6 +471,57 @@ public static class Client110SocialSuiteTests
             await b.SubmitAsync(new TestStateCmd(viewer,channel));
         }
         Check.Bytes([5],Client110PacketCodec.TrimKnownC2SPadding(1,1709,[5,0,0,0,0,0,0,0]));
+        if(interleave is StatusInterleave.LateJoin or StatusInterleave.Rejoin or StatusInterleave.Settings)
+        {
+            await using var parties=new LocalPartyWorld();
+            var leader=LocalPartyIdentity.Capture(a,19)!;
+            var member=LocalPartyIdentity.Capture(unrelated,19)!;
+            Check.True((await parties.SetAsync(leader,LocalPartyPreferences.Default)).Accepted);
+            async Task Join()
+            {
+                Check.True((await parties.InviteAsync(leader,member,member.Character)).Accepted);
+                Check.True((await parties.AnswerAsync(member,leader.Character,true)).Accepted);
+            }
+            if(interleave!=StatusInterleave.LateJoin)await Join();
+            var delayedSource=source with {SendAsync=async (raw,ct)=>
+            {
+                await source.SendAsync(raw,ct);
+                if(interleave==StatusInterleave.LateJoin&&Decode(raw).Opcode==1742)await Join();
+            }};
+            await new Client110CommunityStatusModule(parties,store).HandleAsync(Request([5]),delayedSource,default);
+            if(interleave==StatusInterleave.Rejoin)
+            {
+                Check.True((await parties.LeaveAsync(member)).Accepted);
+                await Join();
+            }
+            if(interleave==StatusInterleave.Settings)
+                Check.True((await parties.SetAsync(leader,LocalPartyPreferences.Default with {Capacity=3})).Accepted);
+            Check.True(queued.Single(row=>row.Target==b).Guard());
+            Check.Equal(interleave==StatusInterleave.Settings?1:0,queued.Count(row=>row.Target==unrelated&&row.Guard()));
+            return;
+        }
+        if(interleave is StatusInterleave.QueuedReselect or StatusInterleave.QueuedSave)
+        {
+            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            bool reselect=interleave==StatusInterleave.QueuedReselect;
+            var original=store.Accounts[a.Id];
+            var updated=original.Selected! with {Revision=original.Selected!.Revision+1};
+            var next=original with {Selected=updated,Characters=[updated]};
+            Task<SessionResult> preceding;
+            Task<RouteResult> status;
+            await using(await a.ReserveAsync(deadline.Token))
+            {
+                store.Accounts[a.Id]=next;
+                preceding=a.SubmitAsync(new TestStateCmd(next,channel with {SelectionGeneration=reselect?2:1}),deadline.Token);
+                status=handler.HandleAsync(Request([5]),source,deadline.Token).AsTask();
+                Check.Equal(2,a.QueuedCommands);
+            }
+            await preceding;
+            Check.Equal(reselect?"Client110CommunityStatusRejected":"Client110CommunityStatusChanged",(await status).Outcome);
+            Check.Equal(reselect?0:5,(int)(LocalCommunityStatus.Current(a.Snapshot)?.Value??0));
+            Check.Equal(reselect?0:1,queued.Count);
+            return;
+        }
         Check.Equal("Client110CommunityStatusChanged",(await handler.HandleAsync(Request([5]),source,default)).Outcome);
         Check.Equal((byte)5,LocalCommunityStatus.Current(a.Snapshot)!.Value);
         Check.Equal((ushort)1742,frames[a][0].Opcode);
@@ -355,6 +531,100 @@ public static class Client110SocialSuiteTests
         Check.Equal(1,queued.Count);
         Check.True(queued[0].Target==b&&queued[0].Guard());
         Check.Bytes(expected,Decode(queued[0].Frame).Body);
+
+        if(interleave!=StatusInterleave.None)
+        {
+            async Task Change(GameSession session,Func<LocalCharacter,LocalCharacter> change,long generation)
+            {
+                var current=store.Accounts[session.Id];
+                var selected=change(current.Selected!);
+                var changed=current with {Selected=selected,Characters=[selected]};
+                store.Accounts[session.Id]=changed;
+                await session.SubmitAsync(new TestStateCmd(changed,channel with {SelectionGeneration=generation}));
+            }
+
+            if(interleave is StatusInterleave.EntryRemove or StatusInterleave.EntrySave)
+            {
+                bool remove=interleave==StatusInterleave.EntryRemove;
+                int attempts=0;
+                async ValueTask WriteEntry(byte[] raw,Func<bool>? guard,CancellationToken ct)
+                {
+                    attempts++;
+                    await Change(b,c=>c with {Revision=c.Revision+1,
+                        Gameplay=remove?c.Gameplay with {Client110Friends=[]}:c.Gameplay},1);
+                    if(guard is not null&&!guard())throw new LocalPlayerProjectionStaleException();
+                    await target.SendAsync(raw,ct);
+                }
+                var entering=target with {SendAsync=(raw,ct)=>WriteEntry(raw,null,ct),SendCompletedAsync=WriteEntry};
+                await handler.WrapEntry(new Entered()).HandleAsync(Request([]),entering,default);
+                Check.Equal(1,attempts);
+                Check.Equal(remove?0:1,frames[b].Count);
+                if(!remove)Check.Bytes(expected,frames[b].Single().Body);
+                return;
+            }
+
+            if(interleave is StatusInterleave.EchoReselect or StatusInterleave.EchoSave)
+            {
+                bool reselect=interleave==StatusInterleave.EchoReselect;
+                frames[a].Clear();
+                queued.Clear();
+                async ValueTask Write(byte[] raw,Func<bool>? guard,CancellationToken ct)
+                {
+                    if(Decode(raw).Opcode==1742)
+                        await Change(a,c=>c with {Revision=c.Revision+1},reselect?2:1);
+                    if(guard is not null&&!guard())throw new LocalPlayerProjectionStaleException();
+                    await source.SendAsync(raw,ct);
+                }
+                var sending=source with {NativeRequestPosition=2,SendAsync=(raw,ct)=>Write(raw,null,ct),SendCompletedAsync=Write};
+                Check.Equal("Client110CommunityStatusChanged",(await handler.HandleAsync(Request([4]),sending,default)).Outcome);
+                Check.Equal(reselect?0:2,frames[a].Count);
+                Check.Equal(reselect?0:1,queued.Count(row=>row.Guard()));
+                if(!reselect)
+                {
+                    Check.Equal((ushort)1742,frames[a][0].Opcode);
+                    Check.Bytes([1],frames[a][1].Body);
+                }
+                return;
+            }
+
+            if(interleave==StatusInterleave.Guild)
+            {
+                foreach(var session in new[] {a,b})
+                    await Change(session,c=>c with {Gameplay=c.Gameplay with {Guild=new(10,"Other",1,1)}},1);
+                Check.Equal(friends,queued.Single().Guard());
+                return;
+            }
+
+            queued.Clear();
+            frames[a].Clear();
+            var delayed=source with { NativeRequestPosition=2, SendAsync=async (raw,ct)=>
+            {
+                await source.SendAsync(raw,ct);
+                if(Decode(raw).Opcode!=1742)return;
+                if(interleave==StatusInterleave.DirectReselect)
+                    await Change(a,c=>c,2);
+                else if(interleave==StatusInterleave.Sender)
+                {
+                    store.Members.Add(104);
+                    await Change(a,c=>c with {Id=104,Name="OtherHero"},2);
+                }
+                else if(interleave==StatusInterleave.Viewer)
+                    await Change(b,c=>c,2);
+                else if(interleave is StatusInterleave.SenderRevision or StatusInterleave.DirectSave)
+                    await Change(a,c=>c with {Revision=c.Revision+1},1);
+                else
+                    await Change(b,c=>c with {Revision=c.Revision+1},1);
+            }};
+            var changedStatus=await handler.HandleAsync(Request([1]),delayed,default);
+            Check.Equal("Client110CommunityStatusChanged",changedStatus.Outcome);
+            if(interleave is StatusInterleave.Sender or StatusInterleave.DirectReselect)
+                Check.Equal((ushort)1742,frames[a].Single().Opcode);
+            else
+                Check.Bytes([1],frames[a][^1].Body);
+            Check.Equal(interleave is StatusInterleave.Revision or StatusInterleave.SenderRevision or StatusInterleave.DirectSave
+                ?1:0,queued.Count(row=>row.Guard()));
+            return;
+        }
 
         Check.Equal("Client110CommunityStatusUnchanged",(await handler.HandleAsync(Request([5]),
             source with {NativeRequestIsNew=false},default)).Outcome);

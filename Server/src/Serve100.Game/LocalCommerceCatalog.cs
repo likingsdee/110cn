@@ -6,6 +6,8 @@ public sealed record LocalNpcOffer(uint TemplateId,uint UnitPrice,bool Equipment
 {
     public LocalNpcPurchaseDefinition? Purchase {get;init;}
     public System.Collections.Immutable.ImmutableArray<LocalNpcMaterialCost> Materials { get; init; }=[];
+    // 110CN 时空石商店：UnitPrice 是 C21 金币价，Materials 由 C21 buyKind 决定是否生效。
+    public bool TradingSystem { get; init; }
 }
 public sealed record LocalCashBonus(uint TemplateId,uint Count);
 public sealed record LocalCashOffer(uint Commodity,uint TemplateId,uint Count,uint Cera)
@@ -46,12 +48,15 @@ public interface ILocalCommerceCatalog
     bool IsClient110EquipmentMaterials=>false;
     bool AllowsClient110EquipmentMaterial(uint template,uint material,uint count)=>false;
     bool AllowsAccountCargoPurchaseMaterials=>false;
+    bool IsDaphneQuota(uint product)=>false;
     uint ResolveShopOwnerNpc(uint shop)=>0;
     bool AllowsEquipmentOptionMaterial(ushort optionId,uint material,uint count)=>false;
-    uint MileagePurchaseLimit=>0;
+    // 0 表示未加载返分规则，null 表示已启用返分且不限制点券来源累计。
+    uint? MileagePurchaseLimit=>0;
     uint PurchaseMileage(uint commodity,uint cera)=>0;
     LocalSeriaExchangeOffer? SeriaExchange=>null;
     LocalValorTraceTrade? ValorTraceTrade=>null;
+    LocalTradingSystemTrade? TradingSystemTrade=>null;
     System.Collections.Immutable.ImmutableArray<LocalNpcOffer> DungeonPurchaseOffers(LocalCharacter character,LocalDungeonDefinition dungeon,LocalDungeonRoom room,uint npc)
         =>throw new InvalidDataException("Dungeon purchase query is unavailable");
     System.Collections.Immutable.ImmutableArray<LocalNpcOffer> NpcPurchaseOffers(LocalCharacter character,uint npc)

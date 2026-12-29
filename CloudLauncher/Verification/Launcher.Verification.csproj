@@ -8,22 +8,12 @@
     <NoWarn>CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../ClientTools/Launcher/ClientStartupTimeouts.cs" Link="ClientStartupTimeouts.cs" />
     <Compile Include="../Updates/*.cs" Link="Updates/%(Filename)%(Extension)" />
-    <Compile Include="../UI/ClientUpdater.cs" Link="ClientUpdater.cs" />
-    <Compile Include="../UI/PlayerUpdateLog.cs" Link="PlayerUpdateLog.cs" />
-    <EmbeddedResource Include="../UI/PlayerUpdateLog.json" LogicalName="PlayerUpdateLog.json" />
-    <Compile Include="../UI/UpdateTransaction.cs" Link="UpdateTransaction.cs" />
-    <Compile Include="../UI/BackendFactory.cs" Link="BackendFactory.cs" />
-    <Compile Include="../UI/LauncherSelfUpdater.cs" Link="LauncherSelfUpdater.cs" />
-    <Compile Include="../UI/LauncherUpdateHandoff.cs" Link="LauncherUpdateHandoff.cs" />
-    <Compile Include="../UI/ILauncherBackend.cs" Link="ILauncherBackend.cs" />
-    <Compile Include="../UI/CloudRelay.cs" Link="CloudRelay.cs" />
-    <Compile Include="../UI/CloudAttestation.cs" Link="CloudAttestation.cs" />
-    <Compile Include="../UI/CloudDirectLaunch.cs" Link="CloudDirectLaunch.cs" />
-    <Compile Include="../UI/RememberedCredentialStore.cs" Link="RememberedCredentialStore.cs" />
-    <Compile Include="../UI/NativeCloudLaunch.cs" Link="NativeCloudLaunch.cs" />
-    <Compile Include="../../ClientTools/Launcher/CloudStartupVerification.cs" Link="CloudStartupVerification.cs" />
+    <Compile Include="../Shared/ClientUpdater.cs" Link="ClientUpdater.cs" />
+    <Compile Include="../Shared/UpdateTransaction.cs" Link="UpdateTransaction.cs" />
+    <Compile Include="../Shared/LauncherSelfUpdater.cs" Link="LauncherSelfUpdater.cs" />
+    <Compile Include="../Shared/LauncherUpdateHandoff.cs" Link="LauncherUpdateHandoff.cs" />
+    <Compile Include="../Shared/RememberedCredentialStore.cs" Link="RememberedCredentialStore.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

@@ -87,7 +87,7 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
         _goldTable=LocalQuestGoldTable.Parse(parameters);
         // The full directory depends only on this provider's immutable resources.
         // Explicit subsets still read just their own rows and title rewards.
-        string cacheKey=resources.BudgetPolicy.IsClient110?"character-eligibility-siroco-phase-110v14":"character-eligibility-siroco-phase";
+        string cacheKey=resources.BudgetPolicy.IsClient110?"character-eligibility-siroco-phase-110v17":"character-eligibility-siroco-phase";
         var prepared=selected is null
             ?resources.Cached("quest-catalog",cacheKey,()=>new CachedRows(PrepareRows(index,null))).Value
             :PrepareRows(index,selected);
@@ -160,7 +160,7 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
                     if(isClient110)
                     {
                         try{target=MainlineNpcRangeResources.Prepare(resources,quest);}
-                        catch(InvalidDataException){target=ResolveClient110NpcRangeTarget(quest,client110TownNpcs!.Value);}
+                        catch(InvalidDataException){target=ResolveClient110NpcRangeTarget(quest,text,client110TownNpcs!.Value);}
                     }
                     else target=MainlineNpcRangeResources.Prepare(resources,quest);
                     quest=quest with {NpcRangeTarget=target,Hash=Hash(quest.Hash+"\n"+target.ResourceHash)};
@@ -251,6 +251,7 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
             &&Tag("reward type")=="item"&&Data("reward int data").SequenceEqual(new[]{0,0})
             &&LocalGameplayResourceText.Blocks(text,"account quest").Length==1&&Data("account quest").SequenceEqual(new[]{1})
             &&LocalGameplayResourceText.Blocks(text,"exp random set").Length==0&&LocalGameplayResourceText.Blocks(text,"gold random set").Length==0;
+        bool accountShared=isClient110&&!accountStory&&(Scalar("account quest",0)!=0||Scalar("synchronization account quest",0)!=0);
         bool legacyUpper=IsLegacyUpperAwakeningHash(sourceHash,isClient110);
         if((id==6413)!=legacyUpper)throw new InvalidDataException("Legacy upper awakening quest ID or source has changed");
         bool fateIntroduction=id is 8884 or 8885 && Scalar("event",0)==1 && Scalar("show quest on event",0)==4171
@@ -500,6 +501,9 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
             .Select(LocalGameplayResourceText.Integers)
             .Where(b=>!isClient110||!b.IsEmpty).ToArray();
         var dungeonInfo=dungeonBlocks.Length==0?ImmutableArray<int>.Empty:dungeonBlocks[^1];
+        // 110CN 龙跃武器任务 Q29000 (epicjob2_atfght_con01.qst) 的 [dungeon info] 仅写了单个正整数 3085，缺省难度位补 -1。
+        if(isClient110&&dungeonInfo.Length==1&&dungeonInfo[0]>0)
+            dungeonInfo=[dungeonInfo[0],-1];
         if(!isClient110&&dungeonBlocks.Any(block=>!block.SequenceEqual(dungeonBlocks[0])))
             throw new InvalidDataException("Conflicting quest dungeon info declarations");
         bool collectionDifficulty=kind==LocalQuestKind.Seeking&&grade is "epic" or "side" or "mission" or "achievement" or "daily mission";
@@ -672,11 +676,26 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
             (_,selectionRows,_)=ItemRewards(selectionText,selection:true,isClient110:isClient110);
             if(selectionRows.IsEmpty||selectionRows.Length>ushort.MaxValue)throw new InvalidDataException("Selectable quest reward rows are empty or exceed the wire index");
         }
+        // 弓箭手旧版成就一觉 (2/4) Q21102/Q21139 在 PVF 中要求 D53 minDiff=2，但 D53 仅开放 [0, 1]（普通/冒险）；
+        // 与中文描述“要求地下城难度为冒险级以上”对齐，将难度门槛收敛到 1。
+        if(isClient110&&id is 21102 or 21139&&kind==LocalQuestKind.HuntMonster&&data.Length>=4&&data[0]==53&&data[1]==2)
+            data=data.SetItem(1,1);
         return new(id,kind,subtype,data,sourceHash,(byte)low,(byte)high,job,grow,awakening,grade,(ushort)parent,required,answers.ToImmutable(),collisions,targets,nonTargets,children,materials,rewards,award)
-            {ExpertJobAward=expertJobAward,ExpertTutorialJob=expertTutorialJob,FateIntroduction=fateIntroduction,HasUnsupportedEligibility=unsupportedEligibility,AccountStory=accountStory,GoldAward=goldAward,GoldRequirement=goldRequirement,TpAward=tpAward,QuestionChoices=questionChoices,CanAbandon=Scalar("cant giveup",0)==0,RewardRows=rewardRows,DestinationDungeons=destinationDungeons,DestinationRequirements=destinationRequirements,AdvancementChain=chain,TownCinematicTarget=cinematicTarget,DropRules=LocalMainlineQuestDrops.Parse(id,grade,kind,materials,destinationDungeons,text,isClient110),
-                LegacyUpperAwakening=legacyUpper,AcceptItems=ParseAcceptanceItems(text,kind,materials,isClient110),SelectionRewardRows=selectionRows,CascadeClear=Data("casecade clear").Select(IdValue).Where(cid=>!isClient110||cid!=id).Distinct().ToImmutableArray(),SkillEffects=SkillEffects(text,isClient110),Client110Verified=isClient110,HiddenFromNpc=isClient110&&(LocalSeonHiddenQuestRules.MatchesSource(id,sourceHash)||Scalar("exposed by npc",1)==0||isLegacyEvent),ObjectiveType=isClient110?type:null,PercentExperienceAward=percentExpAward,
+            {ExpertJobAward=expertJobAward,ExpertTutorialJob=expertTutorialJob,FateIntroduction=fateIntroduction,HasUnsupportedEligibility=unsupportedEligibility,AccountStory=accountStory,AccountShared=accountShared,GoldAward=goldAward,GoldRequirement=goldRequirement,TpAward=tpAward,QuestionChoices=questionChoices,CanAbandon=Scalar("cant giveup",0)==0,RewardRows=rewardRows,DestinationDungeons=destinationDungeons,DestinationRequirements=destinationRequirements,AdvancementChain=chain,TownCinematicTarget=cinematicTarget,DropRules=LocalMainlineQuestDrops.Parse(id,grade,kind,materials,destinationDungeons,text,isClient110),
+                LegacyUpperAwakening=legacyUpper,AcceptItems=ParseAcceptanceItems(text,kind,materials,isClient110),SelectionRewardRows=selectionRows,CascadeClear=Data("casecade clear").Select(IdValue).Where(cid=>!isClient110||cid!=id).Distinct().ToImmutableArray(),SkillEffects=SkillEffects(text,isClient110),Client110Verified=isClient110,HiddenFromNpc=isClient110&&(LocalSeonHiddenQuestRules.MatchesSource(id,sourceHash)||Scalar("exposed by npc",1)==0||isLegacyEvent||IsClient110UnavailableContentQuest(id,(byte)low)),ObjectiveType=isClient110?type:null,PercentExperienceAward=percentExpAward,
                 CreatureRequirement=creatureRequirement,CreatureEvolutionAward=creatureEvolutionAward};
     }
+    private static bool IsClient110UnavailableContentQuest(ushort id,byte minimumLevel)
+        => minimumLevel>110 // Q999 (Lv255) 及 Lv254/255 废弃称号任务
+            || id is 2929 // 悲叹之塔 (D5115..5214 未实装)
+                or 4099 or 4100 // 旧异界空图 (D120/D121 无怪物)
+                or (>= 4741 and <= 4745) // 旧决斗场主线链 (前置 Q4740 隐藏且 Q4745 要求不存在的物品模板 2)
+                or (>= 6400 and <= 6403) // 眩惑之塔 (D7601..7703 未实装)
+                or 6405 or 8714 // 魔界大战护石任务 (D5416/5422/5436/100000225/100002670 未实装)
+                or 8683 // 超时空之战 (D400000016 未实装)
+                or 8755 or 8758 or 8761 or 8764 or 8768 or 8771 or 8774 // 永恒大陆 [巨龙的秘宝] 7 领主未实装
+                or 21071 or 21072 or 21073 // 旧循环地下城 (D7147..7149 未实装)
+                or 6546 or 6548 or 6558 or 6559 or (>= 6600 and <= 6649) or 6745 or 20858 or 20861; // 已移除旧副本/缺模板的旧称号簿任务
     private static ImmutableArray<LocalQuestItemRequirement> ParseAcceptanceItems(string text,LocalQuestKind kind,
         ImmutableArray<LocalQuestItemRequirement> materials,bool isClient110=false)
     {
@@ -822,7 +841,7 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
         }
         return result;
     }
-    private static LocalQuestNpcRangeTarget ResolveClient110NpcRangeTarget(LocalQuestDefinition quest,
+    private static LocalQuestNpcRangeTarget ResolveClient110NpcRangeTarget(LocalQuestDefinition quest,string text,
         Dictionary<uint,List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)>> townNpcs)
     {
         uint npcId=checked((uint)quest.Data[0]);
@@ -837,10 +856,91 @@ public sealed partial class LocalQuestCatalog(PvfResourceProvider resources,int 
             100000374=>(40,3),
             _=>null
         };
-        var chosen=preferred is {} p
+        var chosen=TryClient110QuestNpcRangePlacement(quest,npcId,candidates)
+            ??(preferred is {} p
             ?candidates.FirstOrDefault(c=>c.Town==p.Town&&c.Area==p.Area) is {MapHash:not null} hit?hit:candidates[0]
-            :candidates[0];
+            :ChooseClient110NpcRangePlacement(candidates,text,townNpcs));
         return new(npcId,chosen.Town,chosen.Area,chosen.X,chosen.Y,chosen.MapHash){Client110Dynamic=true};
+    }
+    // Quest 7978 has no [go guide], and its giver/turn-in NPCs are absent from town maps.
+    // Bind Magata pilot Kagon at the West Coast dock instead of the lowest town id.
+    private static (ushort Town,ushort Area,ushort X,ushort Y,string MapHash)? TryClient110QuestNpcRangePlacement(
+        LocalQuestDefinition quest,uint npcId,
+        List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)> candidates)
+    {
+        if(quest.Id!=7978||npcId!=11)return null;
+        var exact=candidates.Where(c=>c.Town==40&&c.Area==1&&c.X==1557&&c.Y==149).ToArray();
+        if(exact.Length>0)return exact[0];
+        var dock=candidates.Where(c=>c.Town==40&&c.Area==1).ToArray();
+        return dock.Length>0?dock[0]:null;
+    }
+    // When the same NPC stands in several towns, bind the placement that matches
+    // this quest's guide, giver or turn-in town instead of the lowest town id.
+    private static (ushort Town,ushort Area,ushort X,ushort Y,string MapHash) ChooseClient110NpcRangePlacement(
+        List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)> candidates,string text,
+        Dictionary<uint,List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)>> townNpcs)
+    {
+        if(candidates.Count==1)return candidates[0];
+        (ushort Town,ushort Area)? guide=ReadClient110QuestGuideTown(text);
+        if(guide is {} guided)
+        {
+            var areaHits=candidates.Where(c=>c.Town==guided.Town&&c.Area==guided.Area).ToArray();
+            if(areaHits.Length>0)return areaHits[0];
+            var townHits=candidates.Where(c=>c.Town==guided.Town).ToArray();
+            if(townHits.Length>0)return townHits[0];
+        }
+        var contextTowns=Client110QuestContextTowns(text,townNpcs);
+        if(contextTowns.Count>0)
+        {
+            var matched=candidates.Where(c=>contextTowns.Contains(c.Town)).ToArray();
+            var towns=matched.Select(c=>c.Town).Distinct().ToArray();
+            if(towns.Length==1)
+            {
+                if(guide is {} areaGuide&&areaGuide.Town==towns[0])
+                {
+                    var guidedArea=matched.Where(c=>c.Area==areaGuide.Area).ToArray();
+                    if(guidedArea.Length>0)return guidedArea[0];
+                }
+                return matched[0];
+            }
+        }
+        return candidates[0];
+    }
+    private static HashSet<ushort> Client110QuestContextTowns(string text,
+        Dictionary<uint,List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)>> townNpcs)
+    {
+        var giverTowns=Client110NpcTowns(ReadClient110QuestNpcIndex(text,"npc index"),townNpcs);
+        var completeTowns=Client110NpcTowns(ReadClient110QuestNpcIndex(text,"complete npc index"),townNpcs);
+        if(giverTowns.Count>0&&completeTowns.Count>0)
+        {
+            var shared=giverTowns.Intersect(completeTowns).ToHashSet();
+            if(shared.Count>0)return shared;
+        }
+        giverTowns.UnionWith(completeTowns);
+        return giverTowns;
+    }
+    private static HashSet<ushort> Client110NpcTowns(uint npcId,
+        Dictionary<uint,List<(ushort Town,ushort Area,ushort X,ushort Y,string MapHash)>> townNpcs)
+        =>npcId==0||!townNpcs.TryGetValue(npcId,out var hits)?[]:hits.Select(h=>h.Town).ToHashSet();
+    private static uint ReadClient110QuestNpcIndex(string text,string tag)
+    {
+        try
+        {
+            var values=LocalGameplayResourceText.Integers(LastSection(text,tag));
+            return values.Length==1&&values[0]>0?(uint)values[0]:0;
+        }
+        catch(InvalidDataException){return 0;}
+    }
+    private static (ushort Town,ushort Area)? ReadClient110QuestGuideTown(string text)
+    {
+        string section=LastSection(text,"go guide");
+        if(string.IsNullOrWhiteSpace(section))return null;
+        string[] tokens=section.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+        if(tokens.Length<2
+            ||!ushort.TryParse(tokens[0],NumberStyles.None,CultureInfo.InvariantCulture,out ushort town)||town==0
+            ||!ushort.TryParse(tokens[1],NumberStyles.None,CultureInfo.InvariantCulture,out ushort area))
+            return null;
+        return (town,area);
     }
     private static ImmutableArray<LocalQuestTarget> Targets(string text,string tag,bool isClient110=false)
     {

@@ -29,6 +29,7 @@ public static partial class Client110LegionPreBakalTests
         yield return ("110CN Pre-Bakal two sessions countdown entry first combat room leader and follower kills open the next door",
             PreBakalTwoPlayerFirstCombatRoom);
         yield return ("110CN Legion party portrait reflects each slot's fatigue and weekly eligibility", LegionPartyPortrait);
+        yield return ("110CN Legion weekly counts in town and channel selector keep partial phases and reset on Thursday", TownLegionCounts);
         yield return ("110CN Pre-Bakal ghost relay of Spirazzi death clears the dragon zone and revives the spectator",
             () => PreBakalGhostDragon(true));
         yield return ("110CN Pre-Bakal living peer allows late coin before Spirazzi and shared revive is charged once",
@@ -49,7 +50,7 @@ public static partial class Client110LegionPreBakalTests
             SpecialChannelsAndCrossVersionQuestTolerance);
         yield return ("110CN Legion clear reward persists via system mail, pushes 188B N97+N99, resists missing templates and claims via C95",
             () => LegionSystemMailPersistencePushAndClaimFlow(false));
-        yield return ("110CN capped Ispins reentry, persistent phase rewards and settlement replay",
+        yield return ("110CN unlimited Ispins reentry with fatigue, capped phase rewards and settlement replay",
             () => LegionSystemMailPersistencePushAndClaimFlow(true));
         yield return ("110CN Dusky Island (ch91) C2142 codec, N2468/N2469 layout, merged N108 and 3-phase lifecycle complete",
             DuskyIslandEndToEndLifecycleAndCodec);
@@ -102,7 +103,13 @@ public static partial class Client110LegionPreBakalTests
         yield return ("110CN Dusky 2-player leader post-clear C72 returns follower to waiting room, unblocks phase-2 C2044, blocks non-leader retreat & aligns C45/C37",
             DuskyTwoPlayerClearedLeaderC72ReturnsFollowerAndBlocksNonLeaderRetreat);
         yield return ("110CN Legion clear cards use N2260 independent slots {0,1,6,10}, emit gold-card Field0C=1, and grant 1 valor trace per phase",
-            LegionClearCardsIndependentSlotsGoldFlagAndPerPhaseValorTrace);
+            () => LegionClearCardsIndependentSlotsGoldFlagAndPerPhaseValorTrace());
+        yield return ("110CN Legion valor trace floor preserves existing rolls, gear indices and option rules",
+            LegionValorTraceFloor);
+        if (Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is { Length: > 0 } pvf
+            && Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is { Length: > 0 } profile)
+            yield return ("110CN Legion native PVF valor traces on all three clear routes, with weekly expiration",
+                () => NativeLegionValorTraces(pvf, profile));
         yield return ("110CN Ispins Nemaug (100002987) 2-player [individual map movement] C45 moves only mover, emits peer N29(moverSlot)+N30 and deduplicates CreateRoom",
             IspinsNemaugTwoPlayerIndividualDoorMoveDoesNotDragTeammate);
         yield return ("110CN Pre-Bakal (100003219) 2-player room moves sync N38 deaths, LoadReplay N30 unlock, 18B RoomExtension, and pre-N27 C15 peer sync",
@@ -715,8 +722,8 @@ public static partial class Client110LegionPreBakalTests
             Check.Equal((byte)catalog.PreBakal.WeeklyEntryLimit, n537.Body[5]);
 
             var n1434 = syncFrames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.RaidClearCountNoticeOpcode);
-            Check.Equal(28, n1434.Body.Length);
-            Check.Equal((byte)1, n1434.Body[0]);
+            Check.Equal(190, n1434.Body.Length);
+            Check.Equal((byte)7, n1434.Body[0]);
             Check.Equal(Client110BakalRaidPackets.RaidType, n1434.Body[1]);
             Check.Equal((byte)1, n1434.Body[14]);
             Check.Equal((byte)0, n1434.Body[15]);
@@ -740,15 +747,18 @@ public static partial class Client110LegionPreBakalTests
             channelId: 1,
             townId: 38,
             catalog: catalog,
-            strictGates: false,
+            strictGates: false, weeklyLimits: true,
             innerFallback: (_, _) => ValueTask.FromResult(new RouteResult("PassThrough"))))
         {
-            foreach (ushort opcode in new ushort[] { 4, 120 })
+            foreach (ushort opcode in new ushort[] { 4, 120, 143 })
             {
                 var frames = await ordinaryTownHarness.SendAsync(opcode, opcode == 4 ? new byte[4] : [], seq: opcode);
+                var counts = frames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.LegionEntryCharacInfoNoticeOpcode);
+                Check.Equal(84, counts.Body.Length);
+                Check.True(!frames.Any(f => f.Class == 0 && f.Opcode is 2260 or 2261));
                 var n537 = frames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.DungeonEntryCountNoticeOpcode);
                 Check.Equal(catalog.PreBakal.DungeonId, BinaryPrimitives.ReadUInt32LittleEndian(n537.Body.AsSpan(0, 4)));
-                Check.Equal((byte)3, n537.Body[5]);
+                Check.Equal(Client110WeeklyLimits.MachineRevolutionEntries, n537.Body[5]);
                 var n1434 = frames.Single(f => f.Class == 0 && f.Opcode == Client110LegionPreBakalPackets.RaidClearCountNoticeOpcode);
                 Check.Equal(Client110BakalRaidPackets.RaidType, n1434.Body[1]);
                 Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(n1434.Body.AsSpan(20, 4)));
@@ -906,6 +916,10 @@ public static partial class Client110LegionPreBakalTests
 
         await using var session = new GameSession(64, chain);
         var character = MakeTestCharacter(level: 110, town: (ushort)catalog.Ispins.TownId);
+        // Seven runs at 30 fatigue. The eighth must still fail on fatigue alone.
+        if (weeklyLimits)
+            character = character with { Gameplay = character.Gameplay with
+                { Progression = character.Gameplay.Progression with { Fatigue = 210, FatigueLimit = 210 } } };
         var initAssets = new LocalAssetsSnapshot(session.Id, 1, character.Id, character.Revision, [])
         {
             Gold = 10000,
@@ -1009,6 +1023,8 @@ public static partial class Client110LegionPreBakalTests
 
         // 3) Register reward template and trigger town sync (C36) -> delivers directly to bag + pushes 188B N14 (no mail when bag has space)
         templates.Add(new LocalItemTemplate(rewardBoxId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, 0xFFFF, SampleHash));
+        templates.Add(new LocalItemTemplate(10332475u, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, uint.MaxValue, 0, 1, 0xFFFF, SampleHash)
+            { PvfGiftItem = true, WeeklyDeletionDay = (byte)DayOfWeek.Thursday, WeaponQualification = LocalWeaponQualification.None });
         var framesDelivered = await SendAsync(36, new byte[25], 5);
 
         Check.Equal(0, store.Account.Selected!.Gameplay.Mailbox.Mails.Length);
@@ -1016,30 +1032,52 @@ public static partial class Client110LegionPreBakalTests
         Check.Equal(rewardBoxCount, bagRow.Count);
 
         var bag14 = framesDelivered.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 0);
-        Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(bag14.Body.AsSpan(1)));
+        Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(bag14.Body.AsSpan(1)));
         Check.Equal(rewardBoxId, BinaryPrimitives.ReadUInt32LittleEndian(bag14.Body.AsSpan(3 + 2)));
         Check.Equal(rewardBoxCount, BinaryPrimitives.ReadUInt32LittleEndian(bag14.Body.AsSpan(3 + 6)));
+        Check.Equal(10332475u, BinaryPrimitives.ReadUInt32LittleEndian(bag14.Body.AsSpan(3 + 188 + 2)));
+        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(bag14.Body.AsSpan(3 + 188 + 6)));
         Check.True(framesDelivered.All(p => p.Opcode != Client110SkillsMailPackets.MailListNoticeOpcode), "Direct bag delivery should not push N97 mail");
 
         // 4) Idempotency: another C36 must not duplicate delivered bag items
         var framesRepeat = await SendAsync(36, new byte[25], 6);
         Check.Equal(rewardBoxCount, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == rewardBoxId).Count);
+        var trace = LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10332475u);
+        Check.Equal(1u, trace.Count);
+        Check.True(trace.Attributes.ExpiresAt is > 0);
         Check.True(framesRepeat.All(p => p.Opcode != 14), "Already flushed reward must not redeliver");
         if (!weeklyLimits)
             return;
-        for (int run = 2; run <= 3; ++run)
+        // Killing one dragon leaves the operation open. Abandon before starting another run.
+        async Task LeaveRun()
         {
-            await SendAsync(2042, BuildC2042((uint)Client110LegionType.Ispins), 7);
+            var frames = await SendAsync(2043, BuildC2043(1), 12);
+            Check.True(frames.Single(f => f.Class == 1 && f.Opcode == 2043).Body.SequenceEqual(
+                Client110LegionPreBakalPackets.WrapClass1AckSuccess(Client110LegionPreBakalPackets.Ack2043(0, 0))));
+        }
+        for (int run = 2; run <= 7; ++run)
+        {
+            await LeaveRun();
+            var start = await SendAsync(2042, BuildC2042((uint)Client110LegionType.Ispins), 7);
+            var ack = start.Single(frame => frame.Class == 1 && frame.Opcode == 2042).Body;
+            Check.True(ack.SequenceEqual(Client110LegionPreBakalPackets.WrapClass1AckSuccess(Client110LegionPreBakalPackets.Ack2042(0))),
+                $"Run {run} rejected: {Convert.ToHexString(ack)}");
+            Check.Equal((ushort)(210 - 30 * run), store.Account.Selected!.Gameplay.Progression.Fatigue);
             await SendAsync(2044, BuildC2044((uint)Client110LegionType.Ispins, 0), 8);
             await SendAsync(39, new byte[4], 9);
             await SendAsync(72, new byte[1], 10);
             await SendAsync(36, new byte[25], 11);
             Check.Equal(rewardBoxCount * 2, LocalItemRules.All(store.CurrentAssets)
                 .Single(r => r.Location == 0 && r.Template.TemplateId == rewardBoxId).Count);
+            Check.Equal(2u, LocalItemRules.All(store.CurrentAssets)
+                .Single(r => r.Location == 0 && r.Template.TemplateId == 10332475u).Count);
             var week = Client110WeeklyLimits.Week(DateTimeOffset.UtcNow);
-            Check.Equal((ushort)run, Client110WeeklyLimits.Entries(store.CurrentAssets, Client110WeeklyContent.Ispins, week).Used);
+            Check.True(!store.CurrentAssets.Receipts.Keys.Any(k => k.StartsWith("weekly-entry:", StringComparison.Ordinal)));
             Check.Equal((ushort)2, Client110WeeklyLimits.Rewards(store.CurrentAssets, Client110WeeklyContent.Ispins, week, 0).Used);
         }
+        await LeaveRun();
+        var noFatigue = await SendAsync(2042, BuildC2042((uint)Client110LegionType.Ispins), 13);
+        Check.True(BinaryPrimitives.ReadUInt32LittleEndian(noFatigue.Single(f => f.Class == 1 && f.Opcode == 2042).Body.AsSpan(1)) != 0);
     }
 
     // -------------------------------------------------------------------------
@@ -1686,6 +1724,7 @@ public static partial class Client110LegionPreBakalTests
         {
             catalog.PreBakal.ClearRewardBoxItemId,      // 10336284 爆龙王印章
             10336285u,                                   // 燃烧的爆龙王印章
+            10336319u,                                  // 勇者光迹 - 机械崛起
             catalog.PreBakal.ClearRewardMaterialItemId, // 10337789 龙之业火
             10327283u                                    // 金绿柱石
         })
@@ -1977,6 +2016,8 @@ public static partial class Client110LegionPreBakalTests
         var c70N2290 = c70Frames.Single(f => f.Class == 0 && f.Opcode == 2290).Body;
         Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(c70N2290.AsSpan(0, 4))); // state=5 (Reward window 0x229)
 
+        CheckPreBakalTraces(c70Frames.Single(f => f.Class == 0 && f.Opcode == 2292).Body);
+
         // C1645 幂等无错
         await SendAsync(1645, [1], seq++);
 
@@ -1986,6 +2027,7 @@ public static partial class Client110LegionPreBakalTests
         byte[] c35 = new PacketWriter(7).U16(800).U16(220).U8(5).U16(100).Bytes();
         await SendAsync(35, c35, seq++);
         Check.Equal(88u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardBoxItemId).Count);
+        Check.Equal(4u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10336319u).Count);
         Check.Equal(14u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10336285u).Count);
         Check.Equal(33u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardMaterialItemId).Count);
         Check.Equal(100u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10327283u).Count);
@@ -2428,7 +2470,7 @@ public static partial class Client110LegionPreBakalTests
             townId: 161,
             initialArea: 2,
             dungeons: new Dictionary<(int Gate, uint Id), LocalDungeonDefinition> { [(339, preBakalId)] = preBakalDef },
-            rewardTemplateIds: [catalog.PreBakal.ClearRewardBoxItemId, catalog.PreBakal.ClearRewardMaterialItemId], weeklyLimits: true);
+            rewardTemplateIds: [catalog.PreBakal.ClearRewardBoxItemId, catalog.PreBakal.ClearRewardMaterialItemId, 10336319u], weeklyLimits: true);
 
         for (int i = 0; i < 2; i++)
             Check.Equal("LocalPartyPeerRegistered", (await f.SendAsync(i, 2, BuildUdpRegister((ushort)(7201 + i)), (ushort)(1 + i))).Outcome);
@@ -2524,8 +2566,7 @@ public static partial class Client110LegionPreBakalTests
         }
 
         foreach (var session in f.Sessions)
-            Check.Equal((ushort)0, Client110WeeklyLimits.Entries(session.Snapshot.Get<LocalAssetsSnapshot>()!,
-                Client110WeeklyContent.PreBakal, Client110WeeklyLimits.Week(DateTimeOffset.UtcNow)).Used);
+            Check.True(!session.Snapshot.Get<LocalAssetsSnapshot>()!.Receipts.Keys.Any(k => k.StartsWith("weekly-entry:", StringComparison.Ordinal)));
 
         // 游荡6步，使冰龙域兵团在后续(4,3)与队伍相遇，验证双端实体及死亡同步。
         for (int i = 0; i < 3; i++)
@@ -2558,6 +2599,7 @@ public static partial class Client110LegionPreBakalTests
         {
             var n2292 = f.Sent[i].Single(p => p.Class == 0 && p.Opcode == 2292);
             Check.Equal((byte)2, n2292.Body[4]); // 2 party members rewarded in N2292!
+            CheckPreBakalTraces(n2292.Body);
         }
 
         // 双方 C72 退图 + C35 -> 各自独立收到 88 爆龙王印章 + 33 龙之业火
@@ -2568,10 +2610,13 @@ public static partial class Client110LegionPreBakalTests
             await f.SendAsync(i, 35, c35, seq++);
             var assets = f.Store.AssetsFor(f.Characters[i].Id);
             long week = Client110WeeklyLimits.Week(DateTimeOffset.UtcNow);
-            Check.Equal((ushort)1, Client110WeeklyLimits.Entries(assets, Client110WeeklyContent.PreBakal, week).Used);
+            Check.True(!assets.Receipts.Keys.Any(k => k.StartsWith("weekly-entry:", StringComparison.Ordinal)));
             Check.Equal((ushort)1, Client110WeeklyLimits.Rewards(assets, Client110WeeklyContent.PreBakal, week, 0).Used);
             Check.Equal(88u, LocalItemRules.All(assets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardBoxItemId).Count);
             Check.Equal(33u, LocalItemRules.All(assets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardMaterialItemId).Count);
+            var trace = LocalItemRules.All(assets).Single(r => r.Location == 0 && r.Template.TemplateId == 10336319u);
+            Check.Equal(4u, trace.Count);
+            Check.True(trace.Attributes.ExpiresAt is > 0, "Mechanical Revolution traces must retain their weekly expiry");
         }
     }
 
@@ -2701,14 +2746,19 @@ public static partial class Client110LegionPreBakalTests
             var sharedStore = new InMemoryRewardMailStore();
             var templates = new MutableRewardTemplates();
             foreach (uint id in rewardTemplateIds.Distinct())
-                templates.Add(new LocalItemTemplate(id, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, 0xFFFF, SampleHash));
+                templates.Add(new LocalItemTemplate(id, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, 0xFFFF, SampleHash)
+                {
+                    PvfGiftItem = id == 10336319u,
+                    WeeklyDeletionDay = id == 10336319u ? (byte)DayOfWeek.Thursday : null
+                });
 
             var partyWorld = new LocalPartyWorld();
             var entryModule = new LocalEntryModule(sharedStore, [], () => 28019, null);
             var dungeonRoutes = Client110DungeonModule.Routes(entryModule.Routes(), quests);
             var legionRoutes = Client110LegionPreBakalModule.Routes(
                 dungeonRoutes, catalog, strictGates: false, rewardGranter: null,
-                itemTemplates: templates, parties: partyWorld, preBakalStartCountdownMs: preBakalStartCountdownMs, weeklyLimits: weeklyLimits);
+                itemTemplates: templates, parties: partyWorld, preBakalStartCountdownMs: preBakalStartCountdownMs,
+                weeklyLimits: weeklyLimits, partyDungeons: new LocalPartyDungeonCoordinator(partyWorld, sharedStore, sharedStore, sharedStore, towns, dungeonCatalog));
             var routeMap = legionRoutes
                 .Where(kv => kv.Key is { Transport: TransportKind.Game, Direction: PacketDirection.ClientToServer, Class: 1 })
                 .ToDictionary(kv => kv.Key.Opcode, kv => kv.Value);
@@ -2889,6 +2939,29 @@ public static partial class Client110LegionPreBakalTests
                 : inner.ExecuteAsync(command, context, token);
     }
 
+    private static void CheckPreBakalTraces(byte[] body)
+    {
+        int pos = 5;
+        for (int member = 0; member < body[4]; member++)
+        {
+            pos++; // party slot
+            bool eligible = body[pos++] == 0;
+            int traces = 0;
+            for (int category = 0; category < Client110LegionPreBakalPackets.PreBakalRewardCategoryCount; category++)
+            {
+                int count = body[pos++];
+                for (int index = 0; index < count; index++, pos += Client110LegionPreBakalPackets.PreBakalRewardItemBytes)
+                {
+                    if (BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(pos)) != 10336319u) continue;
+                    Check.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(body.AsSpan(pos + 4)));
+                    traces++;
+                }
+            }
+            Check.Equal(eligible ? 1 : 0, traces);
+        }
+        Check.Equal(body.Length, pos);
+    }
+
     private sealed class MutableRewardTemplates : ILocalItemTemplates
     {
         private readonly Dictionary<uint, LocalItemTemplate> _items = [];
@@ -2905,13 +2978,41 @@ public static partial class Client110LegionPreBakalTests
         public void RequireNpc(LocalCharacter character, uint npc) => throw new InvalidDataException("Unused");
     }
 
-    private sealed class InMemoryRewardMailStore : ILocalEntryStore, ILocalAssetsStore
+    private sealed class InMemoryRewardMailStore : ILocalEntryStore, ILocalAssetsStore, ILocalPartyDungeonStore
     {
         private readonly Dictionary<Guid, LocalAccountSnapshot> _accountsByOwner = [];
         private readonly Dictionary<ushort, LocalAssetsSnapshot> _assetsByChar = [];
         public LocalAccountSnapshot Account { get; private set; } = null!;
         public LocalAssetsSnapshot CurrentAssets => _assetsByChar[Account.Selected!.Id];
         public LocalAssetsSnapshot AssetsFor(ushort characterId) => _assetsByChar[characterId];
+
+        public ValueTask<IPreparedLocalPartyDungeonWrite> PreparePartyEndgameEntryAsync(Client110PartyEndgameAdmission admission,
+            ImmutableArray<LocalPartyDungeonMemberCommit> members, CancellationToken token)
+        {
+            admission.Validate(members);
+            return PreparePartyDungeonAsync(members, token);
+        }
+
+        public ValueTask<IPreparedLocalPartyDungeonWrite> PreparePartyDungeonAsync(
+            ImmutableArray<LocalPartyDungeonMemberCommit> members, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var proposed = members.Select(m =>
+            {
+                var assets = MaterializeAssets(m.Before, m.Assets);
+                var account = LocalAssetsRules.ProposedGameplayAccount(m.Expected, m.Before, m.Character, assets);
+                return new LocalPartyDungeonMemberResult(account, assets);
+            }).ToImmutableArray();
+            return ValueTask.FromResult<IPreparedLocalPartyDungeonWrite>(new PartyWrite(this, proposed));
+        }
+
+        private sealed class PartyWrite(InMemoryRewardMailStore store, ImmutableArray<LocalPartyDungeonMemberResult> members)
+            : IPreparedLocalPartyDungeonWrite
+        {
+            public ImmutableArray<LocalPartyDungeonMemberResult> ProposedMembers => members;
+            public void Commit() { foreach (var member in members) store.Seed(member.Account, member.Assets); }
+            public void Dispose() { }
+        }
 
         public void Seed(LocalAccountSnapshot account, LocalAssetsSnapshot assets)
         {
@@ -3134,6 +3235,84 @@ public static partial class Client110LegionPreBakalTests
         };
     }
 
+    private static async Task TownLegionCounts()
+    {
+        var now = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.FromHours(8));
+        long week = Client110WeeklyLimits.Week(now);
+        var catalog = Client110LegionBakalCatalog.Default;
+        await using var session = new GameSession(64, new SeedExecutor());
+        var actor = MakeTestCharacter(110, 1);
+        var account = new LocalAccountSnapshot(LocalAccountSnapshot.LocalAccount, session.Id, 1,
+            LocalEntryPhase.TownReady, [actor], actor);
+        var channel = new LocalChannelState(LocalChannelKind.Town, true, new LocalTownPoint(1, 0, 562, 234, 0));
+        var assets = new LocalAssetsSnapshot(session.Id, 1, actor.Id, actor.Revision, []);
+        void Fill(Client110WeeklyContent content, int entries, params int[] claims)
+        {
+            for (int i = 0; i < entries; i++)
+                assets = LocalReceiptChanges.Add(assets, new($"weekly-entry:{(byte)content}:{week}:{i}", "{}", "{}"));
+            for (int phase = 0; phase < claims.Length; phase++)
+                for (int n = 0; n < claims[phase]; n++)
+                {
+                    var reward = Client110WeeklyLimits.Rewards(assets, content, week, phase);
+                    assets = LocalReceiptChanges.Add(assets, new("direct-reward:" + reward.NextKey, "{}", "{}"));
+                }
+        }
+        Fill(Client110WeeklyContent.Ispins, 2, 2, 1, 0, 1);
+        Fill(Client110WeeklyContent.DimensionCloister, 2, 1, 1, 1);
+        Fill(Client110WeeklyContent.DuskyIsland, 6, 2, 2, 2);
+        Fill(Client110WeeklyContent.PreBakal, 4, 1);
+        Fill(Client110WeeklyContent.Bakal, 2);
+        await session.SubmitAsync(new SeedStateCommand(account, channel, assets));
+
+        var frames = new List<WirePacket>();
+        var context = new RouteContext(session, (raw, _) =>
+        {
+            frames.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask) { ChannelId = 1, Client110Bridge = true };
+        var fallback = new DelegateHandler((_, _) => ValueTask.FromResult(new RouteResult("Town")));
+        var inner = new ushort[] { 4, 120, 143 }.Select(op => new KeyValuePair<RouteKey, IFrameHandler>(
+            new(TransportKind.Game, PacketDirection.ClientToServer, 1, op), fallback));
+        var handlers = Client110LegionPreBakalModule.Routes(inner, catalog, false, null,
+            clock: () => now, weeklyLimits: true).ToDictionary(r => r.Key.Opcode, r => r.Value);
+        async Task Send(ushort op)
+        {
+            frames.Clear();
+            var packet = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, op, 42, false, [], []);
+            await handlers[op].HandleAsync(packet, context, CancellationToken.None);
+        }
+        byte[] Counts() => frames.Single(f => f.Class == 0 && f.Opcode == 2262).Body;
+        var expected = Client110LegionPreBakalPackets.Notice2262(
+            [new(0, 2, 1, 0, 1), new(0, 1, 1, 1), new(0, 2, 2, 2)],
+            [catalog.Ispins.DefaultWeeklyBossOrder, catalog.DimensionCloister.DefaultWeeklyBossOrder, catalog.DuskyIsland.DefaultWeeklyBossOrder]);
+        foreach (ushort op in new ushort[] { 4, 120, 143 })
+        {
+            await Send(op);
+            Check.Bytes(expected, Counts());
+            Check.True(frames.All(f => f.Opcode is 2262 or 537 or 1434));
+            Check.Bytes(new PacketWriter(6).U32(100003219u).U8(4).U8(4).Bytes(), frames.Single(f => f.Opcode == 537).Body);
+            var snapshot = frames.Single(f => f.Opcode == 1434).Body;
+            Check.Equal((byte)7, snapshot[0]);
+            Check.Bytes(Client110LegionPreBakalPackets.Notice1434SingleRaid(8, weeklyClearCount: 1, subKind1Used: 1)[1..],
+                snapshot[1..28]);
+        }
+        await session.SubmitAsync(new SeedStateCommand(channel with
+            { Kind = LocalChannelKind.SpecialLobby, SpecialChannelId = 84, PendingPlacement = false }));
+        await Send(120);
+        Check.Bytes(expected, Counts());
+        Check.True(frames.All(f => f.Opcode is not (12 or 488)));
+        await Send(143);
+        Check.Bytes(expected, Counts());
+        await session.SubmitAsync(new SeedStateCommand(channel));
+        now = now.AddDays(7);
+        await Send(120);
+        Check.Bytes(new byte[60], Counts()[..60]);
+        Check.Equal(assets, session.Snapshot.Get<LocalAssetsSnapshot>()!);
+        await session.SubmitAsync(new SeedStateCommand(assets with { CharacterId = 2 }));
+        await Send(143);
+        Check.True(frames.All(f => f.Opcode != 2262));
+    }
+
     private static async Task<ModuleHarness> CreateHarnessAsync(
         int channelId,
         ushort townId,
@@ -3141,7 +3320,8 @@ public static partial class Client110LegionPreBakalTests
         bool strictGates,
         Func<RouteContext, Client110LegionRewardGrant, CancellationToken, ValueTask<bool>>? rewardGranter = null,
         Func<WirePacket, RouteContext, ValueTask<RouteResult>>? innerFallback = null,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null, bool weeklyLimits = false,
+        Client110ClearRewardCatalog? clearRewards = null, ILocalItemTemplates? itemTemplates = null)
     {
         var session = new GameSession(64, new SeedExecutor());
         var character = MakeTestCharacter(level: 110, town: townId);
@@ -3160,7 +3340,11 @@ public static partial class Client110LegionPreBakalTests
             SpecialChannelId = channelId == 1 ? (ushort)0 : checked((ushort)channelId),
             PendingPlacement = false
         };
-        await session.SubmitAsync(new SeedStateCommand(account, channel));
+        if (weeklyLimits)
+            await session.SubmitAsync(new SeedStateCommand(account, channel,
+                new LocalAssetsSnapshot(session.Id, account.Epoch, character.Id, character.Revision, [])));
+        else
+            await session.SubmitAsync(new SeedStateCommand(account, channel));
 
         var outbound = new List<WirePacket>();
         ValueTask SendAsync(byte[] raw, CancellationToken _)
@@ -3183,7 +3367,8 @@ public static partial class Client110LegionPreBakalTests
                 inner.Add(new(new(TransportKind.Game, PacketDirection.ClientToServer, 1, op), fallbackHandler));
         }
 
-        var map = Client110LegionPreBakalModule.Routes(inner, catalog, strictGates, rewardGranter, clock: clock)
+        var map = Client110LegionPreBakalModule.Routes(inner, catalog, strictGates, rewardGranter,
+                itemTemplates: itemTemplates, clock: clock, weeklyLimits: weeklyLimits, clearRewards: clearRewards)
             .Where(kv => kv.Key is { Transport: TransportKind.Game, Direction: PacketDirection.ClientToServer, Class: 1 })
             .ToDictionary(kv => kv.Key.Opcode, kv => kv.Value);
 
@@ -4470,6 +4655,7 @@ public static partial class Client110LegionPreBakalTests
         {
             catalog.PreBakal.ClearRewardBoxItemId,
             10336285u,
+            10336319u,
             catalog.PreBakal.ClearRewardMaterialItemId,
             10327283u
         })
@@ -4747,6 +4933,7 @@ public static partial class Client110LegionPreBakalTests
         // 回城 C35 必须保留 state=5（绝不清零）并把奖励邮件安全投递入包
         await SendAsync(35, c35, seq++);
         Check.Equal(88u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardBoxItemId).Count);
+        Check.Equal(4u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10336319u).Count);
 
         // 8) 第二轮（本周第 2 次入场）：验证通关后玩家直接点 ESC 发 C42 返回城镇依然保留 state=5 + 等待区 (161,2)，
         //    且因本周奖励已领，N2292 NoRewardFlag == 1 不重复发奖！
@@ -4773,6 +4960,7 @@ public static partial class Client110LegionPreBakalTests
         await MoveToAsync(2, 5);
         var round2Clear = await KillFirstAsync();
         var round2N2292 = round2Clear.Single(f => f.Class == 0 && f.Opcode == 2292).Body;
+        CheckPreBakalTraces(round2N2292);
         Check.Equal((byte)1, round2N2292[6]); // member[0].NoRewardFlag == 1 (周奖励次数耗尽)
 
         var c42AfterClear = await SendAsync(42, [], seq++);
@@ -4786,6 +4974,7 @@ public static partial class Client110LegionPreBakalTests
         await SendAsync(35, c35, seq++);
         // 背包印章仍为 88（未重复发奖）
         Check.Equal(88u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == catalog.PreBakal.ClearRewardBoxItemId).Count);
+        Check.Equal(4u, LocalItemRules.All(store.CurrentAssets).Single(r => r.Location == 0 && r.Template.TemplateId == 10336319u).Count);
 
         // 9) 第三轮：35 分钟（2100s）超时失败态 -> N2290(state=5, subState=2) + 自动传回等待区 (161, 2)
         await SendAsync(2064, [], seq++);
@@ -5151,6 +5340,7 @@ public static partial class Client110LegionPreBakalTests
 
             for (int m = 0; m < 2; m++)
             {
+                Check.Equal(expectedLiberationCards[phase], fx.Sessions[m].Snapshot.Get<LocalDungeonState>()!.DuskyOperation);
                 int idx2468 = fx.Sent[m].FindIndex(f => f.Class == 0 && f.Opcode == 2468);
                 int idx29 = fx.Sent[m].FindIndex(f => f.Class == 0 && f.Opcode == 29);
                 Check.True(idx2468 >= 0 && idx29 > idx2468,
@@ -5158,6 +5348,8 @@ public static partial class Client110LegionPreBakalTests
                 Check.Equal(1, fx.Sent[m].Count(f => f.Class == 0 && f.Opcode == 2468));
                 Check.True(ReadStageIds(fx.Sent[m][idx2468].Body).SequenceEqual(expectedStages),
                     $"Member {m} pre-N29 N2468 must preserve stageSlots [{string.Join(",", expectedStages)}]");
+                var entered = fx.Sessions[m].Snapshot.Get<LocalDungeonState>()!;
+                Check.Equal(libCard, LocalQuestDungeonEvent.Cleared(entered, entered.Room!.MapId).DuskyOperation);
             }
 
             // 加载首房 -> 切入 (1,0) Boss 房 -> 验证主 Boss ActorId % 8 == LeaderSlot (1)
@@ -5340,7 +5532,37 @@ public static partial class Client110LegionPreBakalTests
     // -------------------------------------------------------------------------
     // Case 32: 三大军团翻牌独立槽位 {0,1,6,10}、金牌 Field0C=1 触发与勇者光迹“一关一个”
     // -------------------------------------------------------------------------
-    private static async Task LegionClearCardsIndependentSlotsGoldFlagAndPerPhaseValorTrace()
+    private static Task LegionValorTraceFloor()
+    {
+        var gear = new Client110FlipItem(100390791u, 1, 1, new LocalClient110OptionLevelRule(17, 4, 1));
+        var trace = new Client110FlipItem(10338517u, 1, 0, null);
+        var missing = Client110LegionPreBakalModule.EnsureLegionValorTrace([gear], trace.Id);
+        Check.True(missing.SequenceEqual([gear, trace]));
+        Check.True(Client110LegionPreBakalModule.EnsureLegionValorTrace(missing, trace.Id).SequenceEqual(missing));
+        Client110FlipItem[] extra = [trace with { Count = 2 }, gear, trace];
+        Check.True(Client110LegionPreBakalModule.EnsureLegionValorTrace(extra, trace.Id).SequenceEqual(extra));
+        return Task.CompletedTask;
+    }
+
+    private static async Task NativeLegionValorTraces(string pvfPath, string profilePath)
+    {
+        using var pvf = new PvfResourceProvider(pvfPath, profilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var templates = new LocalPvfItemTemplates(pvf);
+        var clearRewards = new Client110ClearRewardCatalog(pvf, templates);
+        uint[] traces = [10332475u, 10338517u, 10350727u];
+        templates.Prepare(traces);
+        var reset = new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.FromHours(8));
+        foreach (uint id in traces)
+        {
+            var template = templates.Get(id) ?? throw new InvalidDataException($"Missing legion trace {id}");
+            var grant = Client110LegionPreBakalModule.BuildDirectRewardGrant(template, 1, reset.AddSeconds(-1));
+            Check.Equal<long?>(reset.ToUnixTimeSeconds(), grant.Attributes.ExpiresAt);
+        }
+        await LegionClearCardsIndependentSlotsGoldFlagAndPerPhaseValorTrace(clearRewards, templates);
+    }
+
+    private static async Task LegionClearCardsIndependentSlotsGoldFlagAndPerPhaseValorTrace(
+        Client110ClearRewardCatalog? clearRewards = null, ILocalItemTemplates? itemTemplates = null)
     {
         var catalog = Client110LegionBakalCatalog.Default;
 
@@ -5378,6 +5600,8 @@ public static partial class Client110LegionPreBakalTests
             townId: catalog.Ispins.TownId,
             catalog: catalog,
             strictGates: false,
+            clearRewards: clearRewards,
+            itemTemplates: itemTemplates,
             rewardGranter: (_, g, _) => { ispinsGrants.Add(g); return ValueTask.FromResult(true); },
             innerFallback: async (pkt, ctx) =>
             {
@@ -5409,8 +5633,8 @@ public static partial class Client110LegionPreBakalTests
                 var (basics, extras) = DecodePopup(n2260.Body, n2261.Body, 10);
                 Check.True(basics.Count <= 4 && basics.Count + 1 + extras.Count <= 7,
                     $"Ispins phase {phase} popup count out of bounds: B={basics.Count}, E={extras.Count}");
-                Check.True(extras.Any(e => e.Id == catalog.Ispins.TotalRewardItemId),
-                    $"Ispins phase {phase} N2261 must contain per-phase valor trace 10332475");
+                Check.Equal(10332475u, extras[0].Id);
+                Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(n2261.Body.AsSpan(5)));
 
                 await h.SendAsync(2045, BuildC2045((uint)Client110LegionType.Ispins, phase, (byte)phase), seq++);
                 await h.SendAsync(72, [1, 2, 1], seq++);
@@ -5428,6 +5652,8 @@ public static partial class Client110LegionPreBakalTests
             townId: catalog.DimensionCloister.TownId,
             catalog: catalog,
             strictGates: false,
+            clearRewards: clearRewards,
+            itemTemplates: itemTemplates,
             rewardGranter: (_, g, _) => { cloisterGrants.Add(g); return ValueTask.FromResult(true); },
             innerFallback: async (pkt, ctx) =>
             {
@@ -5459,8 +5685,8 @@ public static partial class Client110LegionPreBakalTests
                 var (basics, extras) = DecodePopup(n2260.Body, n2324.Body, 5);
                 Check.True(basics.Count <= 4 && basics.Count + extras.Count <= 7,
                     $"Cloister phase {phase} popup count out of bounds: B={basics.Count}, E={extras.Count}");
-                Check.True(extras.Any(e => e.Id == 10338517u),
-                    $"Cloister phase {phase} N2324 must contain per-phase valor trace 10338517");
+                Check.Equal(10338517u, extras[0].Id);
+                Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(n2324.Body.AsSpan(5)));
 
                 await h.SendAsync(2045, BuildC2045((uint)Client110LegionType.DimensionCloister, phase, (byte)phase), seq++);
                 await h.SendAsync(72, [1, 2, 1], seq++);
@@ -5478,6 +5704,8 @@ public static partial class Client110LegionPreBakalTests
             townId: catalog.DuskyIsland.TownId,
             catalog: catalog,
             strictGates: false,
+            clearRewards: clearRewards,
+            itemTemplates: itemTemplates,
             rewardGranter: (_, g, _) => { duskyGrants.Add(g); return ValueTask.FromResult(true); },
             innerFallback: async (pkt, ctx) =>
             {
@@ -5510,9 +5738,9 @@ public static partial class Client110LegionPreBakalTests
                 var (basics, extras) = DecodePopup(n2260.Body, n2261.Body, 10);
                 Check.True(basics.Count >= 1 && basics.Count <= 4 && basics.Count + 1 + extras.Count <= 7,
                     $"Dusky phase {phase} popup count out of bounds: B={basics.Count}, E={extras.Count}");
-                Check.True(extras.Any(e => e.Id == catalog.DuskyIsland.TotalRewardItemId),
-                    $"Dusky phase {phase} N2261 must contain per-phase valor trace 10350727");
-                if (phase == 2) Check.Equal((ushort)1, extras[^1].Field0C);
+                Check.Equal(10350727u, extras[0].Id);
+                Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(n2261.Body.AsSpan(5)));
+                if (phase == 2 && clearRewards is null) Check.Equal((ushort)1, extras[^1].Field0C);
 
                 await h.SendAsync(2045, BuildC2045((uint)Client110LegionType.DuskyIsland, phase, (byte)phase), seq++);
                 await h.SendAsync(72, [1, 2, 1], seq++);
@@ -5522,9 +5750,21 @@ public static partial class Client110LegionPreBakalTests
             {
                 var granted = duskyGrants[phase].Items;
                 Check.Equal(1u, granted.Single(it => it.ItemId == catalog.DuskyIsland.TotalRewardItemId).Count);
-                Check.Equal(phase == 2 ? 266u : 167u, granted.Single(e => e.ItemId == 10327283u).Count);
+                if (clearRewards is null)
+                    Check.Equal(phase == 2 ? 266u : 167u, granted.Single(e => e.ItemId == 10327283u).Count);
             }
-            Check.Equal(1u, duskyGrants[^1].Items.Single(it => it.ItemId == 10350728u).Count); // 全通仍给制胜者奖章
+            if (clearRewards is null)
+                Check.Equal(1u, duskyGrants[^1].Items.Single(it => it.ItemId == 10350728u).Count); // 无 PVF 的旧规则额外发制胜者奖章。
+        }
+
+        if (clearRewards is not null)
+        {
+            foreach (var grant in ispinsGrants.Concat(cloisterGrants).Concat(duskyGrants))
+            {
+                Check.Equal(grant.Items.Length, grant.FlipRules.Length);
+                var trace = grant.Items.Zip(grant.FlipRules).Single(row => row.First.ItemId is 10332475u or 10338517u or 10350727u);
+                Check.True(trace.Second is null);
+            }
         }
     }
 

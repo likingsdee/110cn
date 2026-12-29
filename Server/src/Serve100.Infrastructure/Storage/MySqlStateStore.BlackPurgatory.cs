@@ -39,7 +39,7 @@ internal sealed partial class MySqlStateStore : ILocalBlackPurgatoryStore
                     battlePassCombat:member.BattlePassCombat,petGrowth:member.PetGrowth,deathScope:scope);
                 proposed.Add(new(prepared.ProposedAccount,prepared.ProposedAssets){BattlePassProgress=prepared.BattlePassProgress});
             }
-            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(write,proposed.MoveToImmutable());
+            token.ThrowIfCancellationRequested();return new PartyDungeonWrite(this,write,proposed.MoveToImmutable());
         }
         catch(Exception error)
         {

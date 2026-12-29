@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 
 namespace Serve100.Game;
 
@@ -24,7 +25,7 @@ public static class LocalPastQuestsRules
 {
     public static readonly ImmutableArray<Client110MainlineChapter> Client110MainlineChapters=
     [
-        new("complete_active","⚡ 一键完成当前所有已接任务 (防卡死应急)",0,0,"直接将当前角色任务栏内所有进行中任务标记为已完成并同步刷新，无需重登"),
+        new("complete_active","⚡ 一键完成可清理的已接任务 (防卡死应急)",0,0,"仅将可应急清除的进行中任务标记为已完成并同步刷新；成长指南及觉醒、转职、技能、TP、副职业/宠物进阶等需正常结算的任务保留且不发奖励"),
         new("lv109_done","直达 Lv.110 机械七战神起点 (Q13721)",13488,13721,"清空 Lv.1~109 全部过去主线，直接开启 110 级第一章：机械七战神实验室"),
         new("meister_done","直达 伊斯大陆主线起点 (Q13735)",13734,13735,"清完机械七战神主线，直接开启 失落之地：伊斯大陆 主线"),
         new("ispins_done","直达 机械崛起 / 巴卡尔主线起点 (Q21004)",13763,21004,"清完伊斯大陆主线，直接开启 机械崛起：开战 / 巴卡尔攻坚战 主线"),
@@ -37,6 +38,18 @@ public static class LocalPastQuestsRules
     public static Client110MainlineChapter? FindClient110Chapter(string? key)
         =>string.IsNullOrWhiteSpace(key)?null:Client110MainlineChapters.FirstOrDefault(c=>string.Equals(c.Key,key.Trim(),StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Whether the administrative emergency clear must leave an active quest untouched.
+    /// These quests have progression or skill/TP settlement beyond a cleared flag. Unknown
+    /// definitions are also retained because their side effects cannot be ruled out.
+    /// Growth guides remain managed by their normal synchronization and are never bulk-cleared.
+    /// </summary>
+    public static bool IsEmergencyClearProtected(LocalQuestDefinition? quest)
+        => quest is null || LocalQuestsRules.IsGrowthGuide(quest)
+            || quest.AdvancementChain!=0 || quest.AwakeningAward is not null
+            || quest.ExpertJobAward!=0 || quest.TpAward!=0 || quest.CreatureEvolutionAward!=0
+            || !quest.SkillEffects.IsEmpty;
+
     public static LocalCharacter CompleteActiveQuests(LocalCharacter character,ILocalQuestCatalog? quests=null)
     {
         if(!character.Gameplay.Initialized)throw new InvalidDataException("请先用角色进入游戏初始化后再执行任务清理");
@@ -46,7 +59,7 @@ public static class LocalPastQuestsRules
         bool changed=false;
         foreach(var (id,progress) in character.Gameplay.Quests.Active)
         {
-            if(quests is not null&&LocalQuestsRules.IsGrowthGuide(quests.Get(id)))
+            if(quests is not null&&IsEmergencyClearProtected(quests.Get(id)))
             {
                 keptActive[id]=progress;
                 continue;
@@ -67,11 +80,6 @@ public static class LocalPastQuestsRules
         if(!catalog.TryGetValue(stopAtInclusiveId,out _))
             throw new InvalidDataException($"目标主线终点任务 Q{stopAtInclusiveId} 不在当前任务目录中");
 
-        bool BranchMatches(LocalPastQuestDefinition q)=>(q.Job<0||q.Job==character.Job)
-            &&(q.Grow<0||q.Grow==(character.Gameplay.Progression.GrowType&15))
-            &&(q.Awakening<0||q.Awakening==(character.Gameplay.Progression.GrowType>>4))
-            &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(character)))&&!q.NonTargets.Any(t=>t.Matches(character));
-
         // 1. 先桥接 100 级关键前置，并按标准规则清完所有低于当前等级的过去主线（Lv.1~109）
         var current=character;
         var baseFlags=current.Gameplay.Quests.Cleared.ToBuilder();
@@ -84,49 +92,7 @@ public static class LocalPastQuestsRules
             current=current with {Gameplay=current.Gameplay with {Quests=current.Gameplay.Quests with {Cleared=baseFlags.ToImmutable()}}};
         current=Complete(current,definitions,token);
 
-        // 2. 从目标终章沿 PVF 真实前置链反向收集必须已清的主线祖先节点（含终章本身）
-        var flags=current.Gameplay.Quests.Cleared.ToBuilder();
-        var removed=new HashSet<ushort>();
-        var visited=new HashSet<ushort>();
-        void MarkAncestors(ushort id,byte requiredFlag)
-        {
-            token.ThrowIfCancellationRequested();
-            if(id is 0 or >=30000||!visited.Add(id))return;
-            if(catalog.TryGetValue(id,out var def)&&BranchMatches(def))
-            {
-                if(!def.Required.IsEmpty)
-                {
-                    var group=def.Required.FirstOrDefault(g=>g.All(r=>flags.GetValueOrDefault(r)!=0));
-                    if(group.IsDefault)group=def.Required[0];
-                    foreach(ushort reqId in group)MarkAncestors(reqId,1);
-                }
-                foreach(var ans in def.Answers)
-                    MarkAncestors(ans.Quest,checked((byte)(ans.Answer+1)));
-                foreach(ushort childId in def.Children)
-                    MarkAncestors(childId,1);
-            }
-            if(flags.GetValueOrDefault(id)==0)
-            {
-                flags[id]=requiredFlag==0?(byte)1:requiredFlag;
-                removed.Add(id);
-            }
-            else if(requiredFlag>1&&flags[id]!=requiredFlag)
-            {
-                flags[id]=requiredFlag;
-                removed.Add(id);
-            }
-            if(current.Gameplay.Quests.Active.ContainsKey(id))removed.Add(id);
-        }
-
-        MarkAncestors(stopAtInclusiveId,1);
-        var nextCleared=flags.ToImmutable();
-        var nextActive=current.Gameplay.Quests.Active.RemoveRange(removed);
-        // 清理任何已出现在 Cleared 中但仍残留在 Active 的任务
-        foreach(ushort activeId in nextActive.Keys.ToArray())
-            if(nextCleared.GetValueOrDefault(activeId)!=0)nextActive=nextActive.Remove(activeId);
-        if(ReferenceEquals(nextCleared,character.Gameplay.Quests.Cleared)&&ReferenceEquals(nextActive,character.Gameplay.Quests.Active))
-            return character;
-        return current with {Gameplay=current.Gameplay with {Quests=current.Gameplay.Quests with {Cleared=nextCleared,Active=nextActive}}};
+        return MarkChapter(character,current,catalog,0,stopAtInclusiveId,token);
     }
 
     public static LocalCharacter SkipEpicChapter(LocalCharacter character,ImmutableArray<LocalPastQuestDefinition> definitions,
@@ -140,54 +106,129 @@ public static class LocalPastQuestsRules
         if(startQuestId!=0&&(!catalog.TryGetValue(startQuestId,out var startDef)||!startDef.Epic))
             throw new InvalidDataException($"Start skip quest Q{startQuestId} is not a valid epic quest");
 
+        return MarkChapter(character,character,catalog,startQuestId,endQuestId,token);
+    }
+
+    private static LocalCharacter MarkChapter(LocalCharacter character,LocalCharacter current,
+        IReadOnlyDictionary<ushort,LocalPastQuestDefinition> catalog,ushort startQuestId,ushort endQuestId,CancellationToken token)
+    {
         bool BranchMatches(LocalPastQuestDefinition q)=>(q.Job<0||q.Job==character.Job)
             &&(q.Grow<0||q.Grow==(character.Gameplay.Progression.GrowType&15))
             &&(q.Awakening<0||q.Awakening==(character.Gameplay.Progression.GrowType>>4))
             &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(character)))&&!q.NonTargets.Any(t=>t.Matches(character));
 
-        var current=character;
         var flags=current.Gameplay.Quests.Cleared.ToBuilder();
         if(character.Level>=100)
         {
             foreach(ushort prereqId in LocalQuestsRules.Client110Level100PrerequisiteQuests)
                 if(flags.GetValueOrDefault(prereqId)==0)flags[prereqId]=1;
         }
-        var removed=new HashSet<ushort>();
-        var visited=new HashSet<ushort>();
-        void MarkAncestors(ushort id,byte requiredFlag)
+        var visited=ImmutableHashSet<ushort>.Empty;
+        var answers=ImmutableDictionary<ushort,byte>.Empty;
+        var original=character.Gameplay.Quests;
+        int visits=0;
+
+        bool ReserveAnswers(LocalPastQuestDefinition route)
         {
-            token.ThrowIfCancellationRequested();
-            if(id is 0 or >=30000||!visited.Add(id))return;
-            if(catalog.TryGetValue(id,out var def)&&BranchMatches(def))
+            foreach(var (question,choice) in route.Answers)
             {
-                if(!def.Required.IsEmpty)
-                {
-                    var group=def.Required.FirstOrDefault(g=>g.All(r=>flags.GetValueOrDefault(r)!=0));
-                    if(group.IsDefault)group=def.Required[0];
-                    foreach(ushort reqId in group)MarkAncestors(reqId,1);
-                }
-                foreach(var ans in def.Answers)
-                    MarkAncestors(ans.Quest,checked((byte)(ans.Answer+1)));
-                foreach(ushort childId in def.Children)
-                    MarkAncestors(childId,1);
+                if(question is 0 or >=30000||choice==byte.MaxValue)
+                    throw new InvalidDataException("Invalid chapter answer prerequisite");
+                byte saved=original.Cleared.GetValueOrDefault(question);
+                if(saved!=0&&saved!=choice+1
+                    ||original.Active.GetValueOrDefault(question)?.Answer is {} selected&&selected!=choice
+                    ||answers.TryGetValue(question,out byte required)&&required!=choice+1)return false;
+                answers=answers.SetItem(question,(byte)(choice+1));
             }
-            if(flags.GetValueOrDefault(id)==0)
-            {
-                flags[id]=requiredFlag==0?(byte)1:requiredFlag;
-                removed.Add(id);
-            }
-            else if(requiredFlag>1&&flags[id]!=requiredFlag)
-            {
-                flags[id]=requiredFlag;
-                removed.Add(id);
-            }
-            if(current.Gameplay.Quests.Active.ContainsKey(id))removed.Add(id);
+            return true;
         }
 
-        if(startQuestId!=0)MarkAncestors(startQuestId,1);
-        MarkAncestors(endQuestId,1);
+        bool MarkGroup(ImmutableArray<ushort> group,bool alternative)
+        {
+            // Reserve every direct answer before descending into a sibling's earlier
+            // story merges. For example Q12167 can require Q3873 alongside Q21089.
+            foreach(ushort id in group)
+            {
+                if(!catalog.TryGetValue(id,out var q)||!BranchMatches(q))
+                {
+                    if(alternative&&flags.GetValueOrDefault(id)==0)return false;
+                    continue;
+                }
+                if(alternative&&flags.GetValueOrDefault(id)==0
+                    &&q.Collisions.Any(other=>flags.GetValueOrDefault(other)!=0||original.Active.ContainsKey(other)))return false;
+                if(!ReserveAnswers(q))return false;
+            }
+            foreach(ushort id in group)if(!MarkAncestors(id))return false;
+            return true;
+        }
+
+        bool MarkRequired(LocalPastQuestDefinition def)
+        {
+            if(def.Required.IsEmpty)return true;
+            if(def.Required.Length==1)return MarkGroup(def.Required[0],false);
+            var completed=def.Required.FirstOrDefault(g=>g.All(id=>flags.GetValueOrDefault(id)!=0));
+            if(!completed.IsDefault)return MarkGroup(completed,false);
+
+            // An eligible first step can still end at an incompatible earlier fork.
+            // Restore all provisional state before attempting the next PVF group.
+            var before=flags.ToImmutable();
+            var seen=visited;
+            var constraints=answers;
+            foreach(var group in def.Required)
+            {
+                if(MarkGroup(group,true))return true;
+                flags=before.ToBuilder();
+                visited=seen;
+                answers=constraints;
+            }
+            // Northmyre Q21095 also lists awakening award quests which deliberately
+            // do not enter PastQuests. Rejoin at the common Q3355 story only.
+            return def.Id==21095&&catalog.ContainsKey(3355)&&def.Required.Any(g=>g is [21096])
+                &&def.Required.All(g=>g.Length==1&&(!catalog.TryGetValue(g[0],out var q)||!BranchMatches(q)))
+                &&MarkAncestors(3355);
+        }
+
+        bool MarkAncestors(ushort id)
+        {
+            token.ThrowIfCancellationRequested();
+            if(id is 0 or >=30000||visited.Contains(id))return true;
+            // Bound retries as well as distinct visits within the native quest space.
+            if(++visits>=30000)throw new InvalidDataException("Chapter prerequisite search exceeds native bounds");
+            visited=visited.Add(id);
+            if(catalog.TryGetValue(id,out var def)&&BranchMatches(def))
+            {
+                if(!ReserveAnswers(def)||!MarkRequired(def))return false;
+                foreach(var ans in def.Answers)if(!MarkAncestors(ans.Quest))return false;
+                foreach(ushort childId in def.Children)if(!MarkAncestors(childId))return false;
+            }
+            if(flags.GetValueOrDefault(id)==0)flags[id]=1;
+            return true;
+        }
+
+        if(startQuestId!=0&&!MarkAncestors(startQuestId)||!MarkAncestors(endQuestId))
+            throw new InvalidDataException("Chapter has no matching prerequisite route");
+        // Use the original state. Complete() may have supplied a first-choice default during this same GM operation.
+        foreach(ushort id in visited)
+        {
+            byte saved=original.Cleared.GetValueOrDefault(id);
+            if(original.Active.GetValueOrDefault(id)?.Answer is {} selected)
+            {
+                if(!catalog.TryGetValue(id,out var rule)||selected>=rule.QuestionChoices||saved!=0&&saved!=selected+1)
+                    throw new InvalidDataException("Chapter has an invalid saved answer");
+                saved=(byte)(selected+1);
+            }
+            if(answers.TryGetValue(id,out byte required))
+            {
+                if(saved!=0&&saved!=required)
+                    throw new InvalidDataException("Chapter conflicts with a saved answer");
+                if(catalog.TryGetValue(id,out var question)&&question.QuestionChoices>0&&required>question.QuestionChoices)
+                    throw new InvalidDataException("Chapter requires an unavailable answer");
+                flags[id]=required;
+            }
+            else if(saved!=0)flags[id]=saved;
+        }
         var nextCleared=flags.ToImmutable();
-        var nextActive=current.Gameplay.Quests.Active.RemoveRange(removed);
+        var nextActive=current.Gameplay.Quests.Active;
         foreach(ushort activeId in nextActive.Keys.ToArray())
             if(nextCleared.GetValueOrDefault(activeId)!=0)nextActive=nextActive.Remove(activeId);
         if(ReferenceEquals(nextCleared,character.Gameplay.Quests.Cleared)&&ReferenceEquals(nextActive,character.Gameplay.Quests.Active))
@@ -244,12 +285,136 @@ public static class LocalPastQuestsRules
         return removed.Count==0?character:character with {Gameplay=character.Gameplay with {Quests=character.Gameplay.Quests with
             {Cleared=flags.ToImmutable(),Active=character.Gameplay.Quests.Active.RemoveRange(removed)}}};
     }
+
+    /// <summary>
+    /// 跳过主线时（完成过去任务 / 跳过按钮 / GM 章节定位），若本次新跳过的任务本应发放
+    /// 无时限任务栏道具（slot 177..232），且后续尚未完成的同分支主线任务仍需要该道具作为
+    /// 交付材料，则按“净产出与后续需求的较小值减去当前持有量”补发差额，防止任务链卡死
+    /// （例如跳过 18 级「水晶净化」漏发 10165054 净化结晶导致 21 级「莎兰的建议」无法提交）。
+    /// </summary>
+    public static ImmutableArray<LocalAssetGrant> PlanSkippedChainQuestItemGrants(
+        LocalCharacter beforeCharacter,
+        LocalCharacter afterCharacter,
+        LocalAssetsSnapshot beforeAssets,
+        ILocalQuestCatalog quests,
+        Func<uint,LocalItemTemplate?>? items)
+    {
+        if(items is null)return [];
+        var beforeCleared=beforeCharacter.Gameplay.Quests.Cleared;
+        var afterCleared=afterCharacter.Gameplay.Quests.Cleared;
+        var newlySkipped=new List<ushort>();
+        foreach(var pair in afterCleared)
+            if(pair.Value!=0&&beforeCleared.GetValueOrDefault(pair.Key)==0)
+                newlySkipped.Add(pair.Key);
+        if(newlySkipped.Count==0)return [];
+
+        byte packed=afterCharacter.Gameplay.Progression.GrowType;
+        int grow=packed&15;
+        int awakening=packed>>4;
+        bool MatchesRewardRow(LocalQuestRewardRow r)=>r.Job==-1||r.Job==afterCharacter.Job&&(r.Grow==-1||r.Grow==grow);
+
+        var produced=new Dictionary<uint,ulong>();
+        var consumed=new Dictionary<uint,ulong>();
+        foreach(ushort id in newlySkipped)
+        {
+            if(quests.Get(id) is not {} q)continue;
+            var fixedRewards=q.RewardRows.IsEmpty
+                ?q.Rewards
+                :q.RewardRows.Where(MatchesRewardRow).Select(r=>r.Item).ToImmutableArray();
+            foreach(var reward in fixedRewards)
+                produced[reward.Template]=checked(produced.GetValueOrDefault(reward.Template)+reward.Count);
+            foreach(var material in q.Materials)
+                consumed[material.Template]=checked(consumed.GetValueOrDefault(material.Template)+material.Count);
+        }
+
+        var candidates=new Dictionary<uint,(LocalItemTemplate Template,ulong NetProduced)>();
+        foreach(var pair in produced)
+        {
+            ulong spent=consumed.GetValueOrDefault(pair.Key);
+            if(pair.Value<=spent)continue;
+            var template=items(pair.Key);
+            if(template is null||template.TemplateId!=pair.Key||template.Kind!=LocalItemKind.Stackable
+                ||template.FirstBagSlot!=177||template.LastBagSlot!=232
+                ||template.ResourceExpiration is not null||template.RelativeLifetimeSeconds!=0
+                ||template.DailyDeletion||template.WeeklyDeletionDay is not null||template.FatigueTimeMonthlyDeletion
+                ||!LocalItemRules.ValidTemplate(template))
+                continue;
+            candidates[pair.Key]=(template,pair.Value-spent);
+        }
+        if(candidates.Count==0)return [];
+
+        bool BranchMatches(LocalQuestDefinition q)=>(q.Job<0||q.Job==afterCharacter.Job)
+            &&(q.Grow<0||q.Grow==grow)
+            &&(q.GrowNumber<0||q.GrowNumber==awakening)
+            &&(q.Targets.IsEmpty||q.Targets.Any(t=>t.Matches(afterCharacter)))
+            &&!q.NonTargets.Any(t=>t.Matches(afterCharacter))
+            // Future prerequisites and unanswered choices may still become available.
+            // Only committed clears can permanently disqualify a remaining branch.
+            &&(q.Parent==0||afterCleared.GetValueOrDefault(q.Parent)==0)
+            &&!q.Collisions.Any(id=>afterCleared.GetValueOrDefault(id)!=0)
+            &&!q.Answers.Any(a=>afterCleared.TryGetValue(a.Quest,out byte flag)&&flag!=0&&flag!=a.Answer+1);
+
+        var neededByRemaining=new Dictionary<uint,ulong>();
+        foreach(var q in quests.All)
+        {
+            if(q.Grade is not ("epic" or "sub")||q.Materials.IsEmpty)continue;
+            if(afterCleared.GetValueOrDefault(q.Id)!=0||!BranchMatches(q))continue;
+            foreach(var material in q.Materials)
+            {
+                if(candidates.ContainsKey(material.Template))
+                    neededByRemaining[material.Template]=checked(neededByRemaining.GetValueOrDefault(material.Template)+material.Count);
+            }
+        }
+        if(neededByRemaining.Count==0)return [];
+
+        var held=new Dictionary<uint,ulong>();
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach(var item in LocalItemRules.All(beforeAssets))
+        {
+            // Locked stock can be unlocked later. Expired stock cannot be handed in.
+            if(item.Location==0&&candidates.ContainsKey(item.Template.TemplateId)&&!LocalFixedExpirationPolicy.IsExpired(item,now))
+                held[item.Template.TemplateId]=checked(held.GetValueOrDefault(item.Template.TemplateId)+item.Count);
+        }
+
+        var grants=ImmutableArray.CreateBuilder<LocalAssetGrant>();
+        foreach(uint templateId in candidates.Keys.Order())
+        {
+            var (template,netProduced)=candidates[templateId];
+            ulong needed=neededByRemaining.GetValueOrDefault(templateId);
+            ulong target=Math.Min(netProduced,needed);
+            ulong existing=held.GetValueOrDefault(templateId);
+            if(target<=existing)continue;
+            // PlanChange splits the full quantity across stacks or rejects the entire skip.
+            // Truncating to one stack would commit the producer's clear flag permanently.
+            if(target-existing>uint.MaxValue)throw new InvalidDataException("Skipped quest item grant exceeds the supported quantity");
+            grants.Add(new(template,(uint)(target-existing),new(0,0)));
+        }
+        return grants.ToImmutable();
+    }
 }
 
 internal static class LocalPastQuestsExecutor
 {
+    private static LocalAssetsSnapshot PlanAssetsWithChainQuestItems(
+        string source,
+        LocalAccountSnapshot account,
+        LocalAssetsSnapshot before,
+        LocalCharacter beforeCharacter,
+        LocalCharacter afterCharacter,
+        ILocalQuestCatalog quests,
+        Func<uint,LocalItemTemplate?>? items)
+    {
+        var grants=LocalPastQuestsRules.PlanSkippedChainQuestItemGrants(beforeCharacter,afterCharacter,before,quests,items);
+        if(grants.IsEmpty)return before;
+        string key=$"past-quest-items:{source}:{account.OwnerGuid:N}:{account.Epoch}:{afterCharacter.Id}:{before.Revision+1}";
+        var summary=grants.Select(g=>new {g.Template.TemplateId,g.Count}).ToArray();
+        string input=JsonSerializer.Serialize(new {Source=source,Character=afterCharacter.Id,Items=summary});
+        string result=JsonSerializer.Serialize(new {Granted=summary});
+        return LocalAssetMutations.PlanChange(account,before,[],grants,new(),new(key,input,result),afterCharacter);
+    }
+
     internal static async ValueTask<CommandEffect> ExecuteAsync(LocalPastQuestsCommand command,CommandContext context,
-        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token)
+        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token,Func<uint,LocalItemTemplate?>? items=null)
     {
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         var old=context.Snapshot.Get<LocalAssetsSnapshot>();
@@ -261,15 +426,17 @@ internal static class LocalPastQuestsExecutor
         {
             var before=await store.ReadAssetsAsync(account,token);token.ThrowIfCancellationRequested();LocalAssetsRules.Validate(before,account);
             if(quests is not ILocalPastQuestCatalog catalog)throw new InvalidDataException("Past quest catalog is not prepared");
-            var character=LocalPastQuestsRules.Complete(account.Selected!,catalog.PastQuests,token);
-            foreach(ushort id in account.Selected!.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))
-                LocalQuestsRules.ValidateActive(quests.Get(id)??throw new InvalidDataException("Active past quest definition is unavailable"),account.Selected.Gameplay.Quests.Active[id]);
-            if(command.Preview||ReferenceEquals(character,account.Selected))
+            var selected=account.Selected!;
+            var character=LocalPastQuestsRules.Complete(selected,catalog.PastQuests,token);
+            foreach(ushort id in selected.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))
+                LocalQuestsRules.ValidateActive(quests.Get(id)??throw new InvalidDataException("Active past quest definition is unavailable"),selected.Gameplay.Quests.Active[id]);
+            if(command.Preview||ReferenceEquals(character,selected))
                 return new("LocalPastQuests",new LocalGameplayOutcome(LocalGameplayStatus.Unchanged,account,before,Apply:true));
             var replay=LocalQuestAcceptReplay.For(account,context.Snapshot.Get<LocalQuestAcceptReplay>());
-            foreach(ushort id in account.Selected!.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))replay=replay.Forget(id);
-            var write=await store.PrepareGameplayChangeAsync(account,before,character,before,token);
-            try{return new("LocalPastQuests",Prepared:new LocalGameplayPrepared(write,account,before,character,before,
+            foreach(ushort id in selected.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))replay=replay.Forget(id);
+            var nextAssets=PlanAssetsWithChainQuestItems("past",account,before,selected,character,quests,items);
+            var write=await store.PrepareGameplayChangeAsync(account,before,character,nextAssets,token);
+            try{return new("LocalPastQuests",Prepared:new LocalGameplayPrepared(write,account,before,character,nextAssets,
                 (a,b)=>new LocalGameplayOutcome(LocalGameplayStatus.Completed,a,b,Apply:true){QuestReplay=replay}));}
             catch{write.Dispose();throw;}
         }
@@ -279,7 +446,7 @@ internal static class LocalPastQuestsExecutor
     }
 
     internal static async ValueTask<CommandEffect> ExecuteChapterAsync(LocalGmQuestChapterCommand command,CommandContext context,
-        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token)
+        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token,Func<uint,LocalItemTemplate?>? items=null)
     {
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         var old=context.Snapshot.Get<LocalAssetsSnapshot>();
@@ -308,8 +475,9 @@ internal static class LocalPastQuestsExecutor
                 return new("LocalGmQuestChapter",new LocalGameplayOutcome(LocalGameplayStatus.Unchanged,account,before,Reason:chapter.Label,Apply:true));
             var replay=LocalQuestAcceptReplay.For(account,context.Snapshot.Get<LocalQuestAcceptReplay>());
             foreach(ushort id in selected.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))replay=replay.Forget(id);
-            var write=await store.PrepareGameplayChangeAsync(account,before,character,before,token);
-            try{return new("LocalGmQuestChapter",Prepared:new LocalGameplayPrepared(write,account,before,character,before,
+            var nextAssets=PlanAssetsWithChainQuestItems("chapter",account,before,selected,character,quests,items);
+            var write=await store.PrepareGameplayChangeAsync(account,before,character,nextAssets,token);
+            try{return new("LocalGmQuestChapter",Prepared:new LocalGameplayPrepared(write,account,before,character,nextAssets,
                 (a,b)=>new LocalGameplayOutcome(LocalGameplayStatus.Completed,a,b,Reason:chapter.Label,Apply:true){QuestReplay=replay}));}
             catch{write.Dispose();throw;}
         }
@@ -319,7 +487,7 @@ internal static class LocalPastQuestsExecutor
     }
 
     internal static async ValueTask<CommandEffect> ExecuteSkipByButtonAsync(LocalQuestSkipByButtonCommand command,CommandContext context,
-        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token)
+        ILocalAssetsStore store,ILocalQuestCatalog quests,CancellationToken token,Func<uint,LocalItemTemplate?>? items=null)
     {
         var account=context.Snapshot.Get<LocalAccountSnapshot>()??LocalAccountSnapshot.Empty(context.SessionId);
         var old=context.Snapshot.Get<LocalAssetsSnapshot>();
@@ -338,8 +506,9 @@ internal static class LocalPastQuestsExecutor
                 return new("LocalQuestSkipByButton",new LocalGameplayOutcome(LocalGameplayStatus.Unchanged,account,before,Apply:true));
             var replay=LocalQuestAcceptReplay.For(account,context.Snapshot.Get<LocalQuestAcceptReplay>());
             foreach(ushort id in selected.Gameplay.Quests.Active.Keys.Except(character.Gameplay.Quests.Active.Keys))replay=replay.Forget(id);
-            var write=await store.PrepareGameplayChangeAsync(account,before,character,before,token);
-            try{return new("LocalQuestSkipByButton",Prepared:new LocalGameplayPrepared(write,account,before,character,before,
+            var nextAssets=PlanAssetsWithChainQuestItems("skip-button",account,before,selected,character,quests,items);
+            var write=await store.PrepareGameplayChangeAsync(account,before,character,nextAssets,token);
+            try{return new("LocalQuestSkipByButton",Prepared:new LocalGameplayPrepared(write,account,before,character,nextAssets,
                 (a,b)=>new LocalGameplayOutcome(LocalGameplayStatus.Completed,a,b,Apply:true){QuestReplay=replay}));}
             catch{write.Dispose();throw;}
         }

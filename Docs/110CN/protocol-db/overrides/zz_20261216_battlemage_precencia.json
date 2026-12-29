@@ -1,0 +1,117 @@
+{
+  "domain": "skill",
+  "functions": [
+    {
+      "rva": "0x1682050",
+      "name": "mage_precencia_init",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "太古化身的初始化路径。女法师登记对 (182,397) 分别带入检查和登记。构造时 R8D=397，公共初始化将该参数写入 +0x58。主虚表 RVA 0x78fb558，+0x188 对应 0x16844d0，+0x170 对应 0x1685f40，+0x2b0 对应 0x1685e50，+0x2c0 对应 0x1685b30。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f94ef1 bab6000000 0x4f94ef6 41b88d010000 0x4f94eff e8dcdb8cff 0x4f94f06 7440 0x4f94f1b 41b88d010000 0x4f94f27 e824d16efc 0x4f94f31 41b98d010000 0x4f94f37 41b8b6000000 0x4f94f43 e8988a8cff 0x1682068 488bd9 0x168206b e8d0039e02 0x406246c 458be0 0x4062472 4c8bf9 0x406273e 45896758 0x1682071 488d05e0942706 0x1682078 488903",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x16844d0",
+      "name": "mage_precencia_input",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "太古化身输入路径。+0x58 送入虚表 +0x2268 和 CheckSkillInput，后者返回 -1 时跳出。有条件对 +0x268 的对象调用 +0x178，返回非零时本支退出。校验函数 0x40740d0 返回 1 后才继续。可见向序列追加整数 0，再以 EDX=182、R9D=1 调用 0x40645c0。",
+      "related_opcodes": [],
+      "key_offsets": "0x16844ef 488bf9 0x16844f6 33f6 0x1684519 8b5758 0x168451c ff9068220000 0x1684524 0f8485010000 0x168456e 8b5758 0x1684571 e87a653b03 0x1684576 83f8ff 0x1684579 0f8430010000 0x168457f 488b8760020000 0x1684589 7422 0x168458b 397008 0x168458e 741d 0x1684590 488b8f68020000 0x168459a 7411 0x168459f ff9078010000 0x16845a5 84c0 0x16845a7 0f8502010000 0x16845ad 8b4758 0x16845c9 8945d8 0x16845cc 488d55d8 0x16845d3 e8f8fa9e02 0x16845d8 3c01 0x16845da 0f85cf000000 0x1684609 897510 0x1684616 8932 0x168461f 4c8d4510 0x1684627 e8244facfe 0x168463b 41b901000000 0x1684641 4c8d45d8 0x1684645 bab6000000 0x168464d e86eff9d02",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1685f40",
+      "name": "mage_precencia_action_variant",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "太古化身另一条 182 请求路径。存在 0x406e4d0 和以 14 调用 0x406ca70 的判定，可见向序列追加整数 1，再以 EDX=182、R9D=0 调用 0x40645c0。另有以 397 调用 0x48f03e0 的分支。两组参数的出现不能证明其中一组就是新版插入式变身。",
+      "related_opcodes": [],
+      "key_offsets": "0x1686065 ba8d010000 0x168606a e871a32603 0x1686159 e872839e02 0x168615e 3c01 0x1686160 0f8509ffffff 0x1686166 ba0e000000 0x168616e e8fd689e02 0x1686173 3c01 0x1686175 0f85f4feffff 0x16861a4 c7456701000000 0x16861b5 c70201000000 0x16861c2 4c8d4567 0x16861ca e88133acfe 0x16861de 4533c9 0x16861e1 4c8d450f 0x16861e5 bab6000000 0x16861ed e8cee39d02",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1685e50",
+      "name": "mage_precencia_check_transition",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "将 EDX、R8D 分别存至 EBX、ESI。要求前者为 182 且两者不同，另经多项条件后可用 EDX=397 调用 0x48f03e0。未据此区分变身进入或退出。",
+      "related_opcodes": [],
+      "key_offsets": "0x1685e5f 418bf0 0x1685e62 8bda 0x1685e67 e8248d9e02 0x1685e6c 81fbb6000000 0x1685e72 0f85b4000000 0x1685e78 3bf3 0x1685e7a 0f84ac000000 0x1685e83 e848869e02 0x1685e88 3c01 0x1685e8a 0f859c000000 0x1685eb4 e8672d1d03 0x1685eb9 83f802 0x1685ebc 756e 0x1685f22 ba8d010000 0x1685f27 e8b4a42603",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1685b30",
+      "name": "mage_precencia_skill_event",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "检查 EDX 是否为 397。经 0x40132f0 读取 4 字节并交给 0x48a88c0 保存。值为 0 时依次调用 0x1682900、0x1682c70，值为 2 时另行检查形态对象。后段用整数键 1 查询参数。不能由事件参数直接推断技能生效或冷却变化。",
+      "related_opcodes": [],
+      "key_offsets": "0x1685b51 8bda 0x1685b5b 81fb8d010000 0x1685b61 0f85cd020000 0x1685b76 488d542468 0x1685b82 e869d79802 0x1685bab 8b542468 0x1685baf e80c2d2203 0x1685bb4 8b442468 0x1685bb8 85c0 0x1685bba 7515 0x1685bbf e83ccdffff 0x1685bc7 e8a4d0ffff 0x1685bd1 83f802 0x1685bd4 0f855a020000 0x1685bfa ff9078010000 0x1685de5 4533c0 0x1685de8 418d5001 0x1685dec e88fa23903 0x1685df3 85f6 0x1685df5 7e3d",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x1686260",
+      "name": "mage_precencia_update_branch",
+      "class_or_module": "女法师 / 太古化身",
+      "summary_cn": "太古化身主虚表 +0x168。参数集合非空时将首个整数写入角色 +0xfe1c，再读该字段分支。值 0、1、2 分别有以 331、412、413 调用 +0x3c8 的路径，2 还要求第二项。0 分支可写入整数 0 并以 397 调用 0x48f03e0，之后另有以键 11 查值并传给编号 84 的路径。不能把键 11 当作每次命中减冷却的值。",
+      "related_opcodes": [],
+      "key_offsets": "0x168627e 498bd8 0x1686295 488b5308 0x1686299 488b4310 0x16862a0 48c1f802 0x16862a7 0f8400070000 0x16862d3 8b12 0x16862d5 e8e6252203 0x168633e e8dd281d03 0x1686343 85c0 0x1686345 0f841b010000 0x168634b 83e801 0x168634e 0f84ff000000 0x1686354 83f801 0x1686357 0f85de000000 0x168636c 4883f801 0x1686370 0f8637060000 0x1686386 ba9d010000 0x168638e ff90c8030000 0x1686456 ba9c010000 0x168645e ff90c8030000 0x1686469 ba4b010000 0x1686471 ff90c8030000 0x168653f e8dc719203 0x168689a e8317c9e02 0x16868a1 0f8494fbffff 0x16868b3 33d2 0x16868bc e8cfcc9802 0x1686909 ba8d010000 0x168690e e8cd9a2603 0x168692e 4533c0 0x1686931 418d500b 0x1686935 e846973903 0x168693a 8bd0 0x1686943 e8f8cb9802 0x1686948 33d2 0x1686951 e8eacb9802 0x168699e ba54000000 0x16869a3 e8389a2603",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x40740d0",
+      "name": "skill_owner_cast_check",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "太古化身输入分支调用的校验包装。检查 +0x68 的指针及其计数、+0x70 的关联指针，经地址调整后转至虚表 +0x2010，失败路径返回 AL=0。",
+      "related_opcodes": [],
+      "key_offsets": "0x40740d0 488b4168 0x40740d7 7432 0x40740d9 83780800 0x40740dd 742c 0x40740df 488b4170 0x40740e9 4c8d40d0 0x40740f4 7415 0x40740f9 488d48d0 0x4074101 488b01 0x4074104 48ffa010200000 0x407410b 32c0 0x407410d c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x406b1b0",
+      "name": "skill_secondary_owner_lookup",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "技能虚表 +0x540。优先检查 +0x80 关联及计数，取 +0x88 指针减 0x30。关联无效或结果为空时，0x406b1eb 转查 +0x68、+0x70，采用相同调整或返回空。不能假定两条路径必有不同接收者。",
+      "related_opcodes": [],
+      "key_offsets": "0x406b1b0 488b8180000000 0x406b1b7 4533c0 0x406b1bd 742c 0x406b1bf 44394008 0x406b1c3 7426 0x406b1c5 488b8188000000 0x406b1cf 488d50d0 0x406b1d3 490f44d0 0x406b1da 740f 0x406b1df 4883c0d0 0x406b1e6 490f44c0 0x406b1ea c3 0x406b1eb 488b4168 0x406b1f2 7416 0x406b1f4 44394008 0x406b1f8 7410 0x406b1fa 488b5170 0x406b1fe 4885d2 0x406b201 488d42d0 0x406b205 490f44c0 0x406b209 c3 0x406b20a 498bd0 0x406b214 490f44c0 0x406b218 c3",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x40645c0",
+      "name": "skill_action_request_via_owner",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "技能对象发起动作请求的包装。通过调用方虚表 +0x540 查接收者，空则跳过，非空路径再查一次并转发 EDX、R8、R9D 至接收者虚表 +0xca0。不能直接套用女法师本体 +0x2698 分派结论。",
+      "related_opcodes": [],
+      "key_offsets": "0x40645d7 418bf9 0x40645da 498bf0 0x40645dd 8bea 0x40645e2 ff9040050000 0x40645e8 4885c0 0x40645eb 7449 0x40645f3 ff9040050000 0x4064601 448bcf 0x4064609 4c8bc6 0x4064611 8bd5 0x4064613 4c8b10 0x406462c 488bc8 0x406462f 41ff92a00c0000",
+      "domain": "skill"
+    },
+    {
+      "rva": "0x48f03e0",
+      "name": "character_skill_shared_call",
+      "class_or_module": "角色 / 技能分派",
+      "summary_cn": "女法师本体 112 分支和 397 技能对象分支均以技能号作为 EDX 调用。112 所在段落还见从技能虚表 +0x1ec0 的返回对象调用参数键 4、3、2、7、6。仅凭共用调用不能推断命中、对象生成或发包。",
+      "related_opcodes": [],
+      "key_offsets": "0x4f7d7ce ba70000000 0x4f7d7d6 ff90c01e0000 0x4f7d7dc 4c8be8 0x4f7d81a ba04000000 0x4f7d81f 498bcd 0x4f7d822 e85928aaff 0x4f7d82c ba03000000 0x4f7d831 498bcd 0x4f7d834 e84728aaff 0x4f7d853 ba02000000 0x4f7d858 498bcd 0x4f7d85b e82028aaff 0x4f7d877 ba07000000 0x4f7d87c 498bcd 0x4f7d87f e8fc27aaff 0x4f7d889 ba06000000 0x4f7d88e 498bcd 0x4f7d891 e8ea27aaff 0x4f7d973 ba70000000 0x4f7d980 e85b2a97ff 0x1686065 ba8d010000 0x168606a e871a32603 0x1686909 ba8d010000 0x168690e e8cd9a2603 0x1685f22 ba8d010000 0x1685f27 e8b4a42603 0x48f0406 ff90f8000000 0x48f0414 41ff92f0000000",
+      "domain": "skill"
+    }
+  ],
+  "flows": [
+    {
+      "flow_id": "client110_mage_precencia_requests",
+      "title": "太古化身 397 的技能输入和两种 182 请求",
+      "domain": "skill",
+      "sequence_summary": "0x4f92db0 的 (182,397) 进入 0x1682050。397 写至 +0x58，0x16844d0 用其查输入与施放条件，之后能构造带整数 0 的请求。0x1685f40 另有带整数 1 的请求。两者传 182 到 0x40645c0。0x1685e50 有与 182 的比较。",
+      "pitfalls": "这里的 182 为动作请求参数，不能据此推断新版本能在其他技能中途变身。两支的序列、R9D 和条件都不同，未确定业务名称。旧版 Precencia 关联 Exticion 角色图层，技能表说明等级与 398 联动。未观察变身、解除、命中减冷却或组队表现。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f92db0","0x4062440","0x1682050","0x16844d0","0x4a3aaf0","0x40740d0","0x1685f40","0x1685e50","0x1685b30","0x1686260","0x40645c0","0x406b1b0","0x48f03e0"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    },
+    {
+      "flow_id": "client110_mage_112_precencia_resources",
+      "title": "流星雷连击 112 在太古化身下的动作依赖",
+      "domain": "skill",
+      "sequence_summary": "旧版 112 的输入分派存在动作请求 57。PvE static data 的键 4 为 15，level property 将该位置标为直刺次数。技能表前置为 66，强化技能 327 反向前置为 112。character/mage/animation/precencia/ 中 RandomPierceStrikeEx 有起手、三种循环和收招共五份 ANI，三种循环各六帧并均带攻击框。",
+      "pitfalls": "攻击框、工具攻击段数与实际命中要分别验证。单改 112 的静态表不能证明动作、护石、变身下的资源引用和打击判定都已改变。不能把 0x39 十六进制动作号当作十进制技能 39。",
+      "related_opcodes": [],
+      "related_rvas": ["0x4f7afd0","0x4f71370","0x4a20080","0x48f03e0","0x1682050"],
+      "verified_source": "110CN DNF.exe 47.0.16.0，SHA256 8369DD5B5A0FB25D6F740A69540BF7E5D0168B097DCE4FBF8670537756249BD6，ImageBase 0x140000000，pefile 2024.8.26 + Capstone 5.0.7 x64 静态核对，技能与对象名对照本版 PVF。函数名为分析标注，未运行客户端。"
+    }
+  ]
+}

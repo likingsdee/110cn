@@ -27,6 +27,38 @@ internal static partial class Client110PartyDungeonFixesTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN shared entry rebinds each member's BUFF after worn rows and before N28", SharedBuffRegistration);
+        yield return ("110CN party clear projects progress once to each member on concurrent death reports", ProjectSharedClearOnce);
+        yield return ("110CN B16 party queued C37 cannot count toward the next room", () => QueuedRoomRequest(37, false));
+        yield return ("110CN B16 party queued C37 cannot release the next room for a waiting leader", () => QueuedRoomRequest(37, true));
+        yield return ("110CN B16 party queued C191 cannot change the next room scene", () => QueuedRoomRequest(191, false));
+        yield return ("110CN B16 party same-room C37 stays valid when another player finishes loading", SameRoomCompletion);
+        yield return ("110CN B56 party queued dungeon C14 cannot acquire permission from a later promotion", () => QueuedDungeonKick(true));
+        yield return ("110CN B56 party queued dungeon C14 survives an unrelated departure", () => QueuedDungeonKick(false));
+        yield return ("110CN B56 party town C14 behind the dungeon gate cannot kick a replacement", () => QueuedTownRemoval(true, false));
+        yield return ("110CN B56 party town C13 behind the dungeon gate cannot undo readmission", () => QueuedTownRemoval(false, false));
+        yield return ("110CN B56 party town C14 behind the dungeon gate survives a rename", () => QueuedTownRemoval(true, true));
+        yield return ("110CN B56 party queued C11 approval cannot admit a repeat applicant", () => QueuedApplicationAnswer(true, true));
+        yield return ("110CN B56 party queued C11 refusal cannot consume a repeat application", () => QueuedApplicationAnswer(false, true));
+        yield return ("110CN B56 party queued C11 approval survives an identical C10 replay", () => QueuedApplicationAnswer(true, false));
+        yield return ("110CN B61 party queued C121 cannot transfer leadership to a replacement", () => QueuedLeadership(HandoffChange.Replaced));
+        yield return ("110CN B61 party queued C121 cannot target a member who rejoined the same slot", () => QueuedLeadership(HandoffChange.Rejoined));
+        yield return ("110CN B61 party queued C121 cannot borrow a later promotion", () => QueuedLeadership(HandoffChange.Promoted));
+        yield return ("110CN B61 party unchanged C121 updates all peers and invalidates the old leader's invitation", () => QueuedLeadership(HandoffChange.None));
+        yield return ("110CN B66 party queued C10 cannot recruit through a later promotion", () => QueuedInvite(InviteChange.Promoted));
+        yield return ("110CN B66 party queued C10 application cannot switch approvers", () => QueuedInvite(InviteChange.Transferred));
+        yield return ("110CN B66 party queued C10 application cannot follow a readmitted member", () => QueuedInvite(InviteChange.Readmitted));
+        yield return ("110CN B66 party queued C10 application still reaches the original leader after renaming", () => QueuedInvite(InviteChange.Renamed));
+        yield return ("110CN B75 party queued C12 cannot borrow a later promotion", () => QueuedSettings(SettingsChange.Promoted));
+        yield return ("110CN B75 party queued C12 update cannot recreate a party after leaving", () => QueuedSettings(SettingsChange.Left));
+        yield return ("110CN B75 party queued C12 update cannot modify a replacement party", () => QueuedSettings(SettingsChange.Recreated));
+        yield return ("110CN B75 party queued C12 create cannot modify a party formed by invitation", () => QueuedSettings(SettingsChange.InvitationAccepted));
+        yield return ("110CN B75 party queued C12 update survives another member leaving", () => QueuedSettings(SettingsChange.PeerLeft));
+        yield return ("110CN B80 party queued C166 drops N153 after the requester leaves", () => QueuedRealtime(RealtimeChange.Left));
+        yield return ("110CN B80 party queued C166 drops N153 after same-slot readmission", () => QueuedRealtime(RealtimeChange.Readmitted));
+        yield return ("110CN B80 party queued C166 drops N153 when the requester reselects", () => QueuedRealtime(RealtimeChange.RequesterReselected));
+        yield return ("110CN B80 party queued C166 drops N153 when another member reselects", () => QueuedRealtime(RealtimeChange.PeerReselected));
+        yield return ("110CN B80 party queued C166 retains both rows after a rename", () => QueuedRealtime(RealtimeChange.Renamed));
         yield return ("110CN PartyGuard whitelists C1709/read-only commands, allows ch88 special-channel consumables, and returns typed refusals without N488 throws",
             GuardWhitelistsBenignCommandsAndAllowsClient110SpecialChannelConsumables);
         yield return ("110CN Shared dungeon C43 pickup maps 16-bit SceneSlot to 32-bit ObjectKey and silently rejects stale slots with error 21",
@@ -35,6 +67,8 @@ internal static partial class Client110PartyDungeonFixesTests
             ThreePlayerInDungeonLeaveAndKickPreserveStableSlotsWithN10N9Kind2N26);
         yield return ("110CN Shared guild event fills read-only baseline for unchanged peers and C45 forwards 18B RoomExtension with requester-only ACK45",
             SharedGuildEventReadOnlyBaselineCommitAndC45ExtensionRequesterOnlyAck);
+        yield return ("110CN Shared party settlement derives distinct deterministic card-draw seeds per member without altering solo runs",
+            SharedPartyCardDrawSeedDerivesDistinctSeedsPerMemberWithoutChangingSolo);
         foreach (var extra in Batch20261210Cases())
             yield return extra;
     }
@@ -261,9 +295,9 @@ internal static partial class Client110PartyDungeonFixesTests
         // N10 = 2B [leftSlot, reason]
         Check.Bytes([expectedLeftSlot, expectedWalkoutReason], frames[n10Idx].Body);
 
-        // N9(kind=2) 精确长度 = 29 + 14 * n；+12 为 memberCount，成员从 +13 起每条 14B，尾部 16B 中 +1 为 leaderSlot
+        // N9(kind=2) 精确长度 = 29 + 14 * n + 4 * n（成员疲劳数组）；+12 为 memberCount，成员从 +13 起每条 14B，尾部 16B+4*n 中 +2 为 leaderSlot
         byte[] n9 = frames[n9Idx].Body;
-        Check.Equal(29 + 14 * expectedRemainingSlots.Length, n9.Length);
+        Check.Equal(29 + 18 * expectedRemainingSlots.Length, n9.Length);
         Check.Equal((byte)2, n9[9]);
         Check.Equal((byte)expectedRemainingSlots.Length, n9[12]);
         for (int i = 0; i < expectedRemainingSlots.Length; i++)
@@ -318,6 +352,467 @@ internal static partial class Client110PartyDungeonFixesTests
         }
         Check.Equal(1, f.Sent[0].Count(p => p.Class == 1 && p.Opcode == 45));
         Check.Equal(0, f.Sent[1].Count(p => p.Class == 1 && p.Opcode == 45));
+    }
+
+    private static async Task QueuedRoomRequest(ushort opcode, bool leaderLoaded)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        await f.EnterAndLoadFirstRoomAsync();
+        var before = f.Coordinator.For(f.Leader)!;
+        ushort actor = LocalDungeonNavigation.ActorBase(before.Run);
+        var killed = await f.Coordinator.ExecuteAsync(f.Leader, LocalGuildPartyDungeonTests.Death(actor, f.Leader.Character));
+        Check.True(killed.Accepted, killed.Reason ?? "The first room must be clear");
+        var gate = LocalSessionProjectionGate.ForParty(before.Roster.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> delayed;
+        try
+        {
+            // The leader owns the projection gate while the follower's previous-room packet arrives.
+            delayed = f.SendAsync(1, opcode, opcode == 37 ? new byte[8] : new byte[] { 1, 3 }, 601).AsTask();
+            Check.True(!delayed.IsCompleted);
+            var moved = await f.Coordinator.ExecuteAsync(f.Leader, new LocalDungeonMoveCommand(1, 0));
+            Check.True(moved.Accepted, moved.Reason ?? "The party must enter the second room");
+            if (leaderLoaded)
+                Check.True((await f.Coordinator.ExecuteAsync(f.Leader, new LocalDungeonLoadedCommand())).Accepted);
+        }
+        finally { gate.Release(); }
+        await delayed.WaitAsync(TimeSpan.FromSeconds(5));
+        var next = f.Coordinator.For(f.Leader)!;
+        Check.Equal(before.Run.RunId, next.Run.RunId);
+        Check.Equal(before.RoomGeneration + 1, next.RoomGeneration);
+        Check.Equal(LocalDungeonPhase.Loading, next.Run.Phase);
+        Check.Equal(leaderLoaded ? 1 : 0, next.Loaded.Count);
+        Check.True(!next.Loaded.Contains(f.Players[1].Session.Id));
+        Check.True(f.Sent.All(frames => frames.All(packet => packet.Opcode is not (170 or 37))));
+        if (opcode == 191)
+        {
+            await f.SendAsync(1, 191, [1, 3], 602);
+            Check.True(f.Sent.All(frames => frames.Count(packet => packet.Opcode == 170) == 1));
+        }
+        if (!leaderLoaded)
+            await f.SendAsync(0, 37, new byte[8], 603);
+        Check.Equal(LocalDungeonPhase.Loading, f.Coordinator.For(f.Leader)!.Run.Phase);
+        await f.SendAsync(1, 37, new byte[8], 604);
+        Check.Equal(LocalDungeonPhase.Ready, f.Coordinator.For(f.Leader)!.Run.Phase);
+    }
+
+    private enum HandoffChange { None, Replaced, Rejoined, Promoted }
+
+    private static async Task QueuedLeadership(HandoffChange change)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(4, false);
+        var world = f.Core.World;
+        bool promoted = change == HandoffChange.Promoted;
+        int actor = promoted ? 1 : 0;
+        byte target = promoted ? (byte)2 : (byte)1;
+        var candidate = f.Players[3].Identity;
+        Check.True((await world.LeaveAsync(candidate)).Accepted);
+        if (!promoted) Check.True((await world.LeaveAsync(f.Players[2].Identity)).Accepted);
+        var endpoint = new PacketWriter().U8(1).Raw([127, 0, 0, 1]).Raw([127, 0, 0, 1])
+            .U8(0x27).U8(0x10).U32(1500).Block("mac110test12"u8).Bytes();
+        for (int i = 0; i < 3; i++) await f.SendAsync(i, 2, endpoint, (ushort)(760 + i));
+        f.ClearFrames();
+        var requester = f.Players[actor].Identity;
+        var original = world.For(requester)!;
+        var gate = LocalSessionProjectionGate.ForParty(original.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> pending;
+        LocalPartyRoster current;
+        LocalPartyInvitation invitation;
+        try
+        {
+            pending = f.SendAsync(actor, LocalPartyPeerPackets.TransferLeaderOpcode, [target], 764).AsTask();
+            Check.False(pending.IsCompleted);
+            if (promoted)
+                Check.True((await world.LeaveAsync(f.Leader)).Accepted);
+            else if (change is HandoffChange.Replaced or HandoffChange.Rejoined)
+            {
+                Check.True((await world.LeaveAsync(f.Players[1].Identity)).Accepted);
+                var joining = f.Players[change == HandoffChange.Replaced ? 2 : 1].Identity;
+                Check.True((await world.InviteAsync(requester, joining, 1)).Accepted);
+                Check.True((await world.AnswerAsync(joining, requester.Character, true)).Accepted);
+                Check.Equal(joining, world.For(requester)!.Members.Single(m => m.Slot == target).Identity);
+            }
+            current = world.For(requester)!;
+            Check.Equal(original.Generation, current.Generation);
+            Check.Equal(requester.Session.Id, current.Leader);
+            // A real transfer retires the leader's pending invitations, but a stale one must not.
+            invitation = (await world.InviteAsync(requester, candidate, 2)).Invitation!;
+            Check.True(world.Pending(invitation));
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change != HandoffChange.None)
+        {
+            Check.Equal("LocalPartyRejected", result.Outcome);
+            Check.True(ReferenceEquals(current, world.For(requester)) && world.Pending(invitation));
+            Check.True(f.Sent[actor].Single() is { Class: 0, Opcode: 488 });
+            Check.True(f.Sent.Where((_, i) => i != actor).All(list => list.Count == 0));
+            return;
+        }
+        Check.Equal("LocalPartyLeaderTransferred", result.Outcome);
+        Check.Equal(f.Players[1].Session.Id, world.For(requester)!.Leader);
+        Check.False(world.Pending(invitation));
+        foreach (int i in new[] { 0, 1 })
+        {
+            Check.Equal(1, f.Sent[i].Count(p => p.Class == 0 && p.Opcode == 9));
+            Check.Bytes([target], f.Sent[i].Single(p => p.Class == 0 && p.Opcode == 26).Body);
+        }
+    }
+
+    private enum RealtimeChange { Left, Readmitted, RequesterReselected, PeerReselected, Renamed }
+
+    private static async Task QueuedRealtime(RealtimeChange change)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        var world = f.Core.World;
+        var leader = f.Leader;
+        var peer = f.Players[1].Identity;
+        var party = world.For(leader)!;
+        var source = f.Contexts[0];
+        bool queued = false;
+        async ValueTask Deliver(byte[] raw, Func<bool>? guard, CancellationToken token)
+        {
+            Check.False(queued);
+            queued = true;
+            Check.True(guard?.Invoke() ?? true);
+            if (change == RealtimeChange.Left)
+                Check.True((await world.LeaveAsync(leader)).Accepted);
+            else if (change == RealtimeChange.Readmitted)
+            {
+                Check.True((await world.LeaveAsync(peer)).Accepted);
+                Check.True((await world.RejoinAsync(peer, party.Id, party.Generation, 1)).Accepted);
+            }
+            else if (change == RealtimeChange.Renamed)
+                Check.True((await world.SetAsync(leader, party.Settings with { TitleBytes = [65] })).Accepted);
+            else
+            {
+                var player = f.Players[change == RealtimeChange.RequesterReselected ? 0 : 1];
+                var channel = player.Session.Snapshot.Get<LocalChannelState>()!;
+                await player.Publish(channel with { SelectionGeneration = channel.SelectionGeneration + 1 });
+            }
+            if (guard is not null && !guard()) throw new LocalPlayerProjectionStaleException();
+            await source.SendAsync(raw, token);
+        }
+        var context = source with { SendAsync = (raw, token) => Deliver(raw, null, token), SendCompletedAsync = Deliver };
+        var result = await f.Module.HandleAsync(ClientPacket(166, [], 790), null, context, CancellationToken.None);
+        Check.True(queued);
+        Check.Equal(0, f.Sent[1].Count);
+        if (change != RealtimeChange.Renamed)
+        {
+            Check.Equal(0, f.Sent[0].Count);
+            Check.Equal("Client110PartyRealtimeStale", result.Outcome);
+            return;
+        }
+        Check.Equal("Client110PartyRealtimeProjected", result.Outcome);
+        var notice = f.Sent[0].Single();
+        Check.True(notice is { Class: 0, Opcode: 153, Sequence: 0 });
+        Check.Bytes([2, 1, 0, 100, 0, 0, 0, 2, 0, 100, 0, 0, 0], notice.Body);
+    }
+
+    private enum SettingsChange { Promoted, Left, Recreated, InvitationAccepted, PeerLeft }
+
+    private static async Task QueuedSettings(SettingsChange change)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        var world = f.Core.World;
+        int actor = change == SettingsChange.Promoted ? 1 : 0;
+        var sender = f.Players[actor].Identity;
+        var peer = f.Players[1 - actor].Identity;
+        if (change == SettingsChange.InvitationAccepted)
+        {
+            Check.True((await world.LeaveAsync(sender)).Accepted);
+            Check.True((await world.LeaveAsync(peer)).Accepted);
+            Check.True((await world.InviteAsync(sender, peer, 1)).Accepted);
+        }
+        var body = new PacketWriter().U8(0).U8(0).Block("New"u8).U8(4).U32(0).U8(0)
+            .U16(0).U8(0).U8(0).U16(0).U8(0).U32(uint.MaxValue).Bytes();
+        var gate = world.For(sender) is { } party ? LocalSessionProjectionGate.ForParty(party.Generation)
+            : LocalSessionProjectionGate.For(sender.Session);
+        Check.True(await gate.WaitAsync(TimeSpan.FromSeconds(5)));
+        Task<RouteResult> pending;
+        LocalPartyRoster? current;
+        try
+        {
+            pending = f.SendAsync(actor, 12, body, 780).AsTask();
+            Check.False(pending.IsCompleted);
+            if (change == SettingsChange.InvitationAccepted)
+                Check.True((await world.AnswerAsync(peer, sender.Character, true)).Accepted);
+            else if (change is SettingsChange.Left or SettingsChange.Recreated)
+            {
+                Check.True((await world.LeaveAsync(sender)).Accepted);
+                if (change == SettingsChange.Recreated)
+                    Check.True((await world.SetAsync(sender, LocalPartyPreferences.Default)).Accepted);
+            }
+            else
+                Check.True((await world.LeaveAsync(peer)).Accepted);
+            current = world.For(sender);
+            if (change == SettingsChange.Left) Check.True(current is null);
+            else Check.Equal(sender.Session.Id, current!.Leader);
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change != SettingsChange.PeerLeft)
+        {
+            Check.Equal("LocalPartyRejected", result.Outcome);
+            Check.True(ReferenceEquals(current, world.For(sender)));
+            Check.Bytes([0, 0, 0], f.Sent[actor].Single(p => p is { Class: 1, Opcode: 12, Sequence: 780 }).Body);
+            Check.False(f.Sent.SelectMany(frames => frames).Any(p => p is { Class: 0, Opcode: 9 }));
+            f.ClearFrames();
+            result = await f.SendAsync(actor, 12, body, 781);
+        }
+        Check.Equal(current is null ? "LocalPartyCreated" : "LocalPartyUpdated", result.Outcome);
+        Check.Bytes([1], f.Sent[actor].Single(p => p is { Class: 1, Opcode: 12 }).Body);
+        var updated = world.For(sender)!;
+        Check.True(updated.Settings.TitleBytes.AsSpan().SequenceEqual("New"u8));
+        if (current is not null) Check.Equal(current.Generation, updated.Generation);
+    }
+
+    private enum InviteChange { Promoted, Transferred, Readmitted, Renamed }
+
+    private static async Task QueuedInvite(InviteChange change)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(3, false);
+        var world = f.Core.World;
+        Check.True((await world.LeaveAsync(f.Players[2].Identity)).Accepted);
+        var endpoint = new PacketWriter().U8(1).Raw([127, 0, 0, 1]).Raw([127, 0, 0, 1])
+            .U8(0x27).U8(0x10).U32(1500).Block("mac110test12"u8).Bytes();
+        for (int i = 0; i < 3; i++) await f.SendAsync(i, 2, endpoint, (ushort)(770 + i));
+        f.ClearFrames();
+        var before = world.For(f.Leader)!;
+        var member = before.Members.Single(m => m.Identity == f.Players[1].Identity);
+        bool recruiting = change == InviteChange.Promoted;
+        int sender = recruiting ? 1 : 2;
+        var target = f.Players[recruiting ? 2 : 1].Identity;
+        var body = new PacketWriter(13).U16(target.Character).U8(0).U32(123).U16(0).U32(0).Bytes();
+        // The dungeon host serializes a solo applicant on the session and a teammate on the party.
+        var gate = recruiting ? LocalSessionProjectionGate.ForParty(before.Generation)
+            : LocalSessionProjectionGate.For(f.Players[sender].Session);
+        Check.True(await gate.WaitAsync(TimeSpan.FromSeconds(5)));
+        Task<RouteResult> pending;
+        try
+        {
+            pending = f.SendAsync(sender, 10, body, 773).AsTask();
+            Check.False(pending.IsCompleted);
+            if (change == InviteChange.Renamed)
+                Check.True((await world.SetAsync(f.Leader, before.Settings with { TitleBytes = [65] })).Accepted);
+            else if (change == InviteChange.Readmitted)
+            {
+                Check.True((await world.LeaveAsync(member.Identity)).Accepted);
+                Check.True((await world.RejoinAsync(member.Identity, before.Id, before.Generation, member.Slot)).Accepted);
+            }
+            else
+                Check.True((await world.TransferLeaderAsync(f.Leader, before, member)).Accepted);
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        if (change != InviteChange.Renamed)
+        {
+            Check.Equal("LocalPartyRejected", result.Outcome);
+            Check.Bytes([0, 0, 0, 0], f.Sent[sender].Single(p => p is { Class: 1, Opcode: 10, Sequence: 773 }).Body);
+            Check.True(f.Players.All(p => world.InvitationFor(p.Session) is null));
+            Check.False(f.Sent.SelectMany(frames => frames).Any(p => p is { Class: 0, Opcode: 7 }));
+            f.ClearFrames();
+            result = await f.SendAsync(sender, 10, body, 774);
+        }
+        Check.Equal("LocalPartyInvited", result.Outcome);
+        int recipient = change switch { InviteChange.Promoted => 2, InviteChange.Transferred => 1, _ => 0 };
+        var invitation = world.InvitationFor(f.Players[recipient].Session)!;
+        Check.Equal(f.Players[sender].Identity, invitation.Inviter);
+        Check.Equal(f.Players[recipient].Identity, invitation.Invitee);
+        Check.Bytes([1], f.Sent[sender].Single(p => p is { Class: 1, Opcode: 10 }).Body);
+        Check.Equal(1, f.Sent.SelectMany(frames => frames).Count(p => p is { Class: 0, Opcode: 7 }));
+        Check.True(f.Sent[recipient].Any(p => p is { Class: 0, Opcode: 7 }));
+    }
+
+    private static async Task QueuedApplicationAnswer(bool accept, bool replace)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        var world = f.Core.World;
+        var applicant = f.Players[1].Identity;
+        Check.True((await world.LeaveAsync(applicant)).Accepted);
+        var endpoint = new PacketWriter().U8(1).Raw([127, 0, 0, 1]).Raw([127, 0, 0, 1])
+            .U8(0x27).U8(0x10).U32(1500).Block("mac110test12"u8).Bytes();
+        await f.SendAsync(0, 2, endpoint, 751);
+        await f.SendAsync(1, 2, endpoint, 752);
+        var application = new PacketWriter(13).U16(f.Leader.Character).U8(0).U32(123).U16(0).U32(0).Bytes();
+        Check.Equal("LocalPartyInvited", (await f.SendAsync(1, 10, application, 753)).Outcome);
+        var original = world.InvitationFor(f.Leader.Session)!;
+        var yes = new PacketWriter(7).U16(applicant.Character).U8(0).U32(0).Bytes();
+        var no = new PacketWriter(9).U16(applicant.Character).U8(0).U32(0).U16(0x85).Bytes();
+        var gate = LocalSessionProjectionGate.ForParty(world.For(f.Leader)!.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> pending;
+        LocalPartyInvitation current;
+        try
+        {
+            pending = f.SendAsync(0, 11, accept ? yes : no, 754).AsTask();
+            Check.False(pending.IsCompleted);
+            if (replace)
+            {
+                // Forming a separate party cancels the old application. Leaving permits another C10.
+                Check.True((await world.SetAsync(applicant, LocalPartyPreferences.Default)).Accepted);
+                Check.False(world.Pending(original));
+                Check.True((await world.LeaveAsync(applicant)).Accepted);
+            }
+            var second = await f.SendAsync(1, 10, application, 755).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Check.Equal(replace ? "LocalPartyInvited" : "LocalPartyReplay", second.Outcome);
+            current = world.InvitationFor(f.Leader.Session)!;
+            Check.Equal(!replace, ReferenceEquals(original, current));
+            f.ClearFrames();
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Check.Equal(replace ? "LocalPartyRejected" : "LocalPartyJoined", result.Outcome);
+        Check.Bytes(LocalPartyPeerPackets.AnswerReply(!replace, applicant.Character, 0),
+            f.Sent[0].Single(p => p is { Class: 1, Opcode: 11, Sequence: 754 }).Body);
+        if (replace)
+        {
+            Check.True(world.Pending(current) && world.For(applicant) is null);
+            Check.True(!f.Sent[1].Any(p => p.Class == 0 && p.Opcode is 8 or 9));
+            Check.Equal("LocalPartyJoined", (await f.SendAsync(0, 11, yes, 756)).Outcome);
+        }
+        Check.Equal(2, world.For(f.Leader)!.Members.Length);
+    }
+
+    private static async Task QueuedDungeonKick(bool promoted)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(3, false);
+        await f.EnterAndLoadFirstRoomAsync();
+        var before = f.Coordinator.For(f.Leader)!;
+        int actor = promoted ? 1 : 0;
+        var requester = f.Players[actor].Identity;
+        var victim = f.Players[2].Identity;
+        var gate = LocalSessionProjectionGate.ForParty(before.Roster.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> pending;
+        try
+        {
+            pending = f.SendAsync(actor, 14, [2], 731).AsTask();
+            Check.False(pending.IsCompleted);
+            // A departure already holding the projection gate commits before the kick is handled.
+            var left = await f.Coordinator.LeaveOrdinaryAsync(f.Players[1 - actor].Identity, null, default);
+            Check.True(left.Accepted, left.Reason ?? "The earlier departure must succeed");
+            Check.Equal(requester.Session.Id, f.Coordinator.For(requester)!.Roster.Leader);
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Check.Equal(promoted ? "LocalPartyDungeonRejected" : "LocalPartyDungeonMemberDeparted", result.Outcome);
+        Check.Bytes(LocalPartyPeerPackets.KickReply(!promoted),
+            f.Sent[actor].Single(p => p is { Class: 1, Opcode: 14, Sequence: 731 }).Body);
+        Check.Equal(promoted, f.Coordinator.For(victim) is not null);
+        Check.Equal(promoted, f.Core.World.For(victim) is not null);
+        if (promoted)
+        {
+            Check.Equal(LocalDungeonPhase.Ready, f.Players[2].Session.Snapshot.Get<LocalDungeonState>()!.Phase);
+            Check.True(f.Sent.All(list => !list.Any(p => p.Class == 0 && p.Opcode == Client110PartyPackets.WalkoutNoticeOpcode)));
+        }
+    }
+
+    private static async Task QueuedTownRemoval(bool kick, bool rename)
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(3, false);
+        var world = f.Core.World;
+        var other = f.Players[1].Identity;
+        var replacement = f.Players[2].Identity;
+        Check.True((await world.LeaveAsync(replacement)).Accepted);
+        var before = world.For(f.Leader)!;
+        var gate = LocalSessionProjectionGate.ForParty(before.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> pending;
+        int actor = kick ? 0 : 1;
+        ushort opcode = kick ? (ushort)14 : (ushort)13;
+        try
+        {
+            // This shared host also gates town packets before they reach ordinary party authorization.
+            pending = f.SendAsync(actor, opcode, kick ? [1] : new byte[4], 741).AsTask();
+            Check.False(pending.IsCompleted);
+            if (rename)
+                Check.True((await world.SetAsync(f.Leader, before.Settings with { TitleBytes = [65] })).Accepted);
+            else
+            {
+                Check.True((await world.LeaveAsync(other)).Accepted);
+                var joining = kick ? replacement : other;
+                Check.True((await world.InviteAsync(f.Leader, joining, 0)).Accepted);
+                var after = (await world.AnswerAsync(joining, f.Leader.Character, true)).Roster!;
+                Check.Equal(before.Generation, after.Generation);
+                Check.Equal((byte)1, after.Members.Single(m => m.Identity == joining).Slot);
+            }
+        }
+        finally { gate.Release(); }
+        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Check.Equal(rename ? "LocalPartyKicked" : "LocalPartyRejected", result.Outcome);
+        var ack = f.Sent[actor].Single(p => p.Class == 1 && p.Opcode == opcode && p.Sequence == 741);
+        Check.Bytes(kick ? LocalPartyPeerPackets.KickReply(rename) : LocalPartyPackets.LeaveReply(false), ack.Body);
+        Check.Equal(rename ? 1 : 2, world.For(f.Leader)!.Members.Length);
+        if (!rename) Check.Equal(before.Generation, world.For(kick ? replacement : other)!.Generation);
+    }
+
+    private static async Task SameRoomCompletion()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        Check.Equal("LocalPartyDungeonSelectorOpened", (await f.SendAsync(0, 15, new byte[4], 701)).Outcome);
+        var entered = await f.Coordinator.ExecuteAsync(f.Leader, new LocalDungeonEnterCommand(42, true, 0));
+        Check.True(entered.Accepted, entered.Reason ?? "The party must enter its first room");
+        var gate = LocalSessionProjectionGate.ForParty(f.Coordinator.For(f.Leader)!.Roster.Generation);
+        await gate.WaitAsync();
+        Task<RouteResult> delayed;
+        try
+        {
+            delayed = f.SendAsync(1, 37, new byte[8], 702).AsTask();
+            Check.True(!delayed.IsCompleted);
+            Check.True((await f.Coordinator.ExecuteAsync(f.Leader, new LocalDungeonLoadedCommand())).Accepted);
+        }
+        finally { gate.Release(); }
+        await delayed.WaitAsync(TimeSpan.FromSeconds(5));
+        var current = f.Coordinator.For(f.Leader)!;
+        Check.Equal(LocalDungeonPhase.Ready, current.Run.Phase);
+        Check.Equal(2, current.Loaded.Count);
+        Check.Equal(1, f.Sent[1].Count(p => p.Class == 1 && p.Opcode == 37 && p.Sequence == 702));
+    }
+
+    private static Task SharedPartyCardDrawSeedDerivesDistinctSeedsPerMemberWithoutChangingSolo()
+    {
+        var room = new LocalDungeonRoom(0, 0, 15u, []);
+        var def = new LocalDungeonDefinition(15u, 22, 0, 0, 0, room) { Rooms = [room] };
+        var runId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var soloRun = new LocalDungeonState(Guid.NewGuid(), 1, 10, LocalDungeonPhase.Ready, 100, [def.Id], def, 77777u)
+        {
+            RunId = runId,
+            Room = room
+        };
+
+        // 单人副本保持原 Seed 不变，确保既有单人确定性零回归
+        Check.Equal(77777u, LocalDungeonSettlementExecutor.CardDrawRun(soloRun, 10).Seed);
+        Check.Equal(77777u, LocalDungeonSettlementExecutor.CardDrawRun(soloRun, 20).Seed);
+
+        // 组队共享副本：同局同基础 Seed 下，不同队员派生互不相同且稳定可重放的抽卡种子
+        var sharedRun = soloRun with
+        {
+            SharedPartyGeneration = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            PartyMemberCount = 2
+        };
+        uint seedChar1 = LocalDungeonSettlementExecutor.CardDrawRun(sharedRun, 10).Seed;
+        uint seedChar2 = LocalDungeonSettlementExecutor.CardDrawRun(sharedRun, 20).Seed;
+        uint seedChar3 = LocalDungeonSettlementExecutor.CardDrawRun(sharedRun, 30).Seed;
+        Check.True(seedChar1 != 0 && seedChar2 != 0 && seedChar3 != 0, "Derived party card seeds must be non-zero");
+        Check.True(seedChar1 != seedChar2 && seedChar1 != seedChar3 && seedChar2 != seedChar3,
+            "Party members in the same run must receive distinct card-draw seeds");
+        Check.Equal(seedChar1, LocalDungeonSettlementExecutor.CardDrawRun(sharedRun, 10).Seed);
+
+        // 不同局（RunId 不同）对同一角色派生不同种子
+        var nextRun = sharedRun with { RunId = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa") };
+        Check.True(seedChar1 != LocalDungeonSettlementExecutor.CardDrawRun(nextRun, 10).Seed,
+            "Different party runs must derive distinct member card-draw seeds");
+
+        // 仅携带 PartyCombatMembers 时同样识别为多人共享局
+        var combatPartyRun = soloRun with
+        {
+            PartyCombatMembers = [10, 20]
+        };
+        Check.Equal(seedChar1, LocalDungeonSettlementExecutor.CardDrawRun(combatPartyRun, 10).Seed);
+        Check.Equal(seedChar2, LocalDungeonSettlementExecutor.CardDrawRun(combatPartyRun, 20).Seed);
+        return Task.CompletedTask;
     }
 
     // -------------------------------------------------------------------------
@@ -403,6 +898,116 @@ internal static partial class Client110PartyDungeonFixesTests
         }
     }
 
+    private static async Task SharedBuffRegistration()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(2, false);
+        for (ushort index = 0; index < 2; index++)
+        {
+            var player = f.Players[index];
+            var pet = SpecialAssetsTests.Asset(LocalSpecialItemKind.Pet, id: 200) with { Slot = (ushort)(index + 2) };
+            var avatar = SpecialAssetsTests.Asset(LocalSpecialItemKind.Avatar, index);
+            var weapon = LocalItemRules.All(f.Core.Store.Accounts[player.Account.Account].Assets).Single();
+            ushort skill = (ushort)(12 + index);
+            await player.Change(c => c with { Gameplay = c.Gameplay with
+            {
+                Skills = [new(skill, 10, 0)],
+                SpecialAssets = new([avatar, pet]),
+                BuffRegistration = new(skill, ImmutableDictionary<byte, Guid>.Empty
+                    .Add(12, weapon.InstanceId).Add(0, avatar.InstanceId).Add(26, pet.InstanceId))
+            }}, f.Core.Store);
+        }
+        await f.EnterAndLoadFirstRoomAsync(keepFrames: true);
+        for (ushort index = 0; index < 2; index++)
+        {
+            var frames = f.Sent[index];
+            int worn = frames.FindLastIndex(p => p is { Class: 0, Opcode: 14 });
+            int buff = frames.FindIndex(p => p is { Class: 0, Opcode: 1361 });
+            int start = frames.FindIndex(p => p is { Class: 0, Opcode: 28 });
+            Check.True(worn >= 0 && worn < buff && buff + 1 < start);
+            Check.Equal(2, frames.Count(p => p.Class == 0 && p.Opcode is 1360 or 1361));
+            var native = new BuffRegistrationTests.NativeView { Skill = (ushort)(12 + index) };
+            native.Apply(frames[buff].Opcode, frames[buff].Body);
+            Check.Equal((ushort)0, native.Skill);
+            native.Apply(frames[buff + 1].Opcode, frames[buff + 1].Body);
+            Check.Equal((ushort)(12 + index), native.Skill);
+            Check.Equal(3, native.Items.Count);
+            Check.Equal(((byte)3, (ushort)12), native.Items[12]);
+            Check.Equal(((byte)1, index), native.Items[0]);
+            Check.Equal(((byte)7, (ushort)(index + 2)), native.Items[26]);
+        }
+        f.ClearFrames();
+        await LocalBuffRegistrationModule.RestoreEntry110Async(f.Contexts[1], 1,
+            f.Players[0].Account, f.Players[0].Session.Snapshot.Get<LocalAssetsSnapshot>(), default);
+        Check.Equal(0, f.Sent[1].Count);
+
+        // A solo entry passes through the route wrapper. It must produce the
+        // same binding as the direct party route and stay quiet on C37.
+        var routes = LocalBuffRegistrationModule.Routes(
+            [new(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 16), new SoloBuffEntry()),
+             new(new(TransportKind.Game, PacketDirection.ClientToServer, 1, 37), new SoloBuffEntry())])
+            .ToDictionary(p => p.Key.Opcode, p => p.Value);
+        foreach (ushort opcode in new ushort[] { 16, 37, 37 })
+            await routes[opcode].HandleAsync(ClientPacket(opcode, [], 87), f.Contexts[0], default);
+        var solo = f.Sent[0];
+        Check.Equal(2, solo.Count(p => p.Class == 0 && p.Opcode is 1360 or 1361));
+        int bound = solo.FindIndex(p => p.Opcode == 1361);
+        Check.True(bound > solo.FindLastIndex(p => p.Opcode == 14)
+            && bound + 1 < solo.FindIndex(p => p.Opcode == 28));
+        Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(solo[bound + 1].Body));
+    }
+
+    private sealed class SoloBuffEntry : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            if (packet.Opcode == 16)
+            {
+                var snapshot = context.Session.Snapshot;
+                var run = snapshot.Get<LocalDungeonState>()! with { SharedPartyGeneration = Guid.Empty, PartyMemberCount = 1 };
+                var entry = new LocalDungeonOutcome(LocalDungeonStatus.EntryStarted, snapshot.Get<LocalAccountSnapshot>()!, run, Apply: true)
+                    { Assets = snapshot.Get<LocalAssetsSnapshot>() };
+                await Client110DungeonModule.SendEntryCoreAsync(entry, context, packet.Sequence, true, token);
+            }
+            return new("BuffProjection");
+        }
+    }
+
+    private static async Task ProjectSharedClearOnce()
+    {
+        await using var f = await MultiPartyDungeonFixture.CreateAsync(playerCount: 2, withGuaranteedDrop: false);
+        await f.EnterAndLoadFirstRoomAsync();
+        var first = LocalDungeonNavigation.ActorBase(f.Coordinator.For(f.Leader)!.Run);
+        Check.True((await f.Coordinator.ExecuteAsync(f.Leader, LocalGuildPartyDungeonTests.Death(first, f.Leader.Character))).Accepted);
+        var move = new byte[Client110DungeonPackets.MoveRoomRequestBytes];
+        move[0] = 1;
+        Check.Equal("LocalPartyDungeonRoomStarted", (await f.SendAsync(0, 45, move, 900)).Outcome);
+        await f.SendAsync(0, 37, new byte[8], 901);
+        await f.SendAsync(1, 37, new byte[8], 902);
+
+        var run = f.Coordinator.For(f.Leader)!.Run;
+        var boss = LocalDungeonNavigation.ActorBase(run);
+        var body = LocalGuildPartyDungeonTests.Death(boss, f.Players[1].Identity.Character).CompleteBody.ToArray();
+        var command = ClientPacket(39, body, 903);
+        Check.True(BuildSharedCombatRoutes110(f).TryGet(command.Key, out var inner));
+        var seen = new System.Collections.Concurrent.ConcurrentBag<(Guid Id, ushort Sequence)>();
+        var handler = new Client110DungeonClearHandler(inner!, (context, sequence, cleared, _, _) =>
+        {
+            Check.True(cleared.DungeonCleared && cleared.RunId == run.RunId);
+            seen.Add((context.Session.Id, sequence));
+            return ValueTask.CompletedTask;
+        });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Task<RouteResult> Send(int member, ushort seq) =>
+            f.Module.HandleAsync(command with { Sequence = seq }, handler, f.Contexts[member], deadline.Token).AsTask();
+        var results = await Task.WhenAll(Send(1, 903), Send(0, 904));
+        Check.True(results.Any(result => result.Outcome == "LocalOrdinaryPartyAccepted"));
+        await Send(0, 905);
+        Check.Equal(2, seen.Count);
+        Check.True(f.Players.All(p => seen.Count(item => item.Id == p.Session.Id) == 1));
+        Check.Equal(1, seen.Count(item => item.Sequence == 0));
+        Check.Equal(1, seen.Count(item => item.Sequence is 903 or 904));
+    }
+
     private sealed class MultiPartyDungeonFixture : IAsyncDisposable
     {
         public LocalPartyDungeonCoordinatorTests.Fixture Core { get; }
@@ -429,7 +1034,7 @@ internal static partial class Client110PartyDungeonFixesTests
         public static async Task<MultiPartyDungeonFixture> CreateAsync(
             int playerCount,
             bool withGuaranteedDrop,
-            Func<ICommandExecutor, ILocalAssetsStore, ICommandExecutor>? wrapPlanner = null)
+            Func<ICommandExecutor, ILocalAssetsStore, ICommandExecutor>? wrapPlanner = null, bool nativeMaterials=false)
         {
             var core = await LocalPartyDungeonCoordinatorTests.Fixture.Create(
                 playerCount,
@@ -453,6 +1058,14 @@ internal static partial class Client110PartyDungeonFixesTests
                 .Select(r => r with { Monsters = r.Monsters.Select(m => m with { BlocksRoom = true }).ToImmutableArray() })
                 .ToImmutableArray();
             core.Catalog.Definition = core.Catalog.Definition with { ResourceHash = HashA, Start = rooms[0], Rooms = rooms };
+            Func<uint,LocalItemTemplate?>? materialItems=null;
+            if(nativeMaterials)
+            {
+                rooms=rooms.Select(r=>r with {LostLandObjectDrops=[new(68001,[0,0],0)]}).ToImmutableArray();
+                core.Catalog.Definition=core.Catalog.Definition with {Start=rooms[0],Rooms=rooms,NativeSpecialObjectMaterials=true,
+                    LostLandItemTables=[new(0,[new(3341,10000)])],LostLandDropHash=new('B',64)};
+                materialItems=id=>id==3341?NativeSpecialMaterialTests.Stone:null;
+            }
 
             var quests = new LocalGuildPartyDungeonTests.Quests();
             ILocalDungeonDropCatalog drops = withGuaranteedDrop
@@ -463,7 +1076,7 @@ internal static partial class Client110PartyDungeonFixesTests
             {
                 ICommandExecutor executor = new LocalDungeonExecutor(
                     core.Store, new LocalPartyDungeonCoordinatorTests.Towns(), core.Catalog,
-                    new FoundationExecutor(), assets, quests, clientDelegatedCombat: true);
+                    new FoundationExecutor(), assets, quests, clientDelegatedCombat: true,itemTemplates:materialItems);
                 executor = new LocalDungeonCombatExecutor(
                     assets, quests,
                     new LocalGuildPartyDungeonTests.Progression(),
@@ -483,7 +1096,7 @@ internal static partial class Client110PartyDungeonFixesTests
                 new LocalPartyDungeonCoordinatorTests.Towns(), core.Catalog, quests,
                 peerReady: _ => true,
                 timeProvider: core.Clock,
-                guildEventPlannerFactory: Planner);
+                guildEventPlannerFactory: Planner,specialMaterialItems:materialItems);
 
             var f = new MultiPartyDungeonFixture(core, coordinator, playerCount);
             for (int i = 0; i < playerCount; i++)
@@ -516,7 +1129,7 @@ internal static partial class Client110PartyDungeonFixesTests
             return f;
         }
 
-        public async Task EnterAndLoadFirstRoomAsync()
+        public async Task EnterAndLoadFirstRoomAsync(bool keepFrames = false)
         {
             Check.Equal("LocalPartyDungeonSelectorOpened", (await SendAsync(0, 15, new byte[4], seq: 10)).Outcome);
             byte[] enterBody = new PacketWriter(21)
@@ -527,7 +1140,7 @@ internal static partial class Client110PartyDungeonFixesTests
             for (int i = 0; i < Players.Count; i++)
                 await SendAsync(i, 37, new byte[8], seq: (ushort)(20 + i));
             Check.True(Players.All(p => p.Session.Snapshot.Get<LocalDungeonState>()!.Phase == LocalDungeonPhase.Ready));
-            ClearFrames();
+            if (!keepFrames) ClearFrames();
         }
 
         public ValueTask<RouteResult> SendAsync(int playerIndex, ushort opcode, byte[] body, ushort seq)
