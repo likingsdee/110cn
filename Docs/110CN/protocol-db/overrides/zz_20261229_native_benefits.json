@@ -1,0 +1,56 @@
+{
+  "domain": "entry_system",
+  "packets": [
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 473,
+      "name_cn": "角色增益新增或更新",
+      "name_en": "ENUM_NOTIPACKET_CHARACTER_ADD_BUFF",
+      "logical_len": "1 + 16 * count",
+      "client_rvas": ["0x3aaf270"],
+      "wire_layout": "U8 count，逐行 U32 index、U32 param0、U32 param1、U32 extra。按 index 更新已有行或插入。后两参数中 extra 另存，不拼成时间戳。",
+      "notes": "常驻网吧 S 1249，公会守护石按等级 1276..1280，训练官选中 1281。上述行的三个参数置零。expire_time 首参数为 0 进入无时限图标分支，非零值会先减客户端当前服务时间，不能写 N66 剩余秒数。不能把该规则用于有余次的药水。",
+      "server_status": "implemented",
+      "server_handler": "Client110CharacterBuffPackets.AddUntimed + Client110CharacterBuffProjection",
+      "verified_source": "110CN DNF.exe 47.0.16.0 SHA256 1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A，ImageBase 0x140000000，Capstone 5.0.7 x64。RVA 0x3aaf2bb 读取 1B，0x3aaf2e5/2ef/2f9/308 四次 Read32，0x3aaf44e/47f 依次放入两参数，0x3aaf5ad e87eaa0000 更新、0x3aaf5c5 e876080000 插入、0x3aaf5d8 e8f3c20000 更新图标。PVF etc/chn_qqpcroompremium.etc、guildreform.etc、variousbufflist.etc。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 474,
+      "name_cn": "移除指定角色增益",
+      "name_en": "ENUM_NOTIPACKET_CHARACTER_DEL_BUFF",
+      "logical_len": "1 + 4 * count",
+      "client_rvas": ["0x3aaf8f0"],
+      "wire_layout": "U8 count，逐行 U32 index。",
+      "server_status": "implemented",
+      "server_handler": "Client110CharacterBuffPackets.Remove + Client110CharacterBuffProjection",
+      "verified_source": "同版 110CN 47.0.16.0 DNF.exe（见 N473）。RVA 0x3aaf922 ba01000000、0x3aaf92f e84c2ef701 读取 1B，0x3aaf95a e8d12ff701 读 U32，0x3aaf96e e85d230000 逐 ID 移除。"
+    },
+    {
+      "transport": "game",
+      "direction": "NOTI",
+      "opcode": 475,
+      "domain": "dungeon_combat",
+      "name_cn": "地下城角色增益激活名单",
+      "name_en": "ENUM_NOTIPACKET_CHARACTER_BUFF_DUNGEON",
+      "logical_len": "2 + 4 * count",
+      "client_rvas": ["0x3aaf780"],
+      "wire_layout": "U16 count，逐行 U32 index。先清除应用类型不为 1/6 的激活位，再将命中列表中的条目标为激活。",
+      "notes": "非单增益开关，按需更新网吧与公会增益时不发送局部 N475。",
+      "verified_source": "同版 110CN 47.0.16.0 DNF.exe（见 N473）。RVA 0x3aaf792 e8393ef701 读 U16，0x3aaf7b4..0x3aaf7c4 按类型清激活位，0x3aaf825 663b7c2440 比较 16 位计数，0x3aaf84d e8de30f701 读 U32，0x3aaf8c6 c6412801 置激活位。"
+    }
+  ],
+  "functions": [
+    {
+      "rva": "0x3abb8d0",
+      "name": "VariousBuff_RefreshIcon",
+      "module": "VariousBuff",
+      "related_opcodes": ["N473"],
+      "summary": "按增益类型与定时参数设置图标时限。普通路径中类型 1 的第一参数为零时传入两个 INT_MAX，非零时以绝对秒数减当前时间再换算毫秒。",
+      "key_offsets": "0x3abbd6c 判断 +0x38，0x3abbd86 取参数，0x3abbd8a 为零跳转，0x3abbd93..0x3abbda1 计算时长，0x3abbdd6 41beffffff7f 默认 INT_MAX。",
+      "verified_source": "同版 110CN 47.0.16.0 DNF.exe（见 N473）0x3aaf5d8 -> 0x3abb8d0，Capstone 5.0.7 x64。"
+    }
+  ]
+}

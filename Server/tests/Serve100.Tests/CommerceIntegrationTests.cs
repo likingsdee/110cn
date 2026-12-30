@@ -38,6 +38,7 @@ internal static partial class CommerceIntegrationTests
     }
     public static IEnumerable<(string,Func<Task>)> MySqlCases()
     {
+        yield return("110CN MonsterCollection Bakal flip rollback, receipt replay and training room upgrade", BakalCollectionStorage);
         yield return("Salvage assistant and 110 NPC allow legacy epic gift weapons only with a valid recipe",SalvageLegacyGifts);
         yield return("Salvage assistant owner preview guards rollback and single receipt",SalvageAssistant);
         yield return("Salvage assistant exchange epics and unidentified gear use validated machine and atomic batch",SalvageSpecial);
@@ -262,6 +263,61 @@ internal static partial class CommerceIntegrationTests
         Check.Equal(LocalCommerceStatus.Replayed,(await Run(owner,new LocalDisassembleCommand(61,0,ushort.MaxValue,1,slots))).Result);
         Check.Equal(LocalCommerceStatus.Rejected,(await Run(owner,new LocalDisassembleCommand(62,0,ushort.MaxValue,1,slots))).Result);
     }
+    private static async Task BakalCollectionStorage()
+    {
+        await using var path = await CommerceTestDatabase.CreateAsync();
+        await Seed(path);
+        var store = await path.OpenStoreAsync();
+        store.InitializeClient110MonsterCollection(Client110AdventureFullTests.BakalPieceFixture());
+        await using var owner = Owner(store);
+        await Enter(owner);
+        var account = Account(owner);
+        ushort uid = account.Selected!.Id;
+        var scope = new LocalCommerceOwnerScope(account.Account, owner.Id, account.Epoch, uid,
+            owner.Snapshot.Get<LocalChannelState>()?.SelectionGeneration ?? 0);
+        var flip = new LocalSystemMailCommand($"weekly-reward:5:123:0:0:{uid}", Draft() with { Gold = 0 }, 1, PreferDirectBag: true)
+            { ExpectedScope = scope, BakalPieces = [731, 731, 731, 731] };
+        Sql(path, "CREATE TRIGGER reject_bakal BEFORE INSERT ON local_item_assets FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='rollback'");
+        Check.Equal(LocalCommerceStatus.PersistenceFailure, (await Run(owner, flip)).Result);
+        Check.True((await store.ReadMonsterCollectionAsync(Account(owner), default)).Monsters.IsEmpty);
+        Sql(path, "DROP TRIGGER reject_bakal");
+        var delivered = await Run(owner, flip);
+        Check.Equal(LocalCommerceStatus.MailDelivered, delivered.Result);
+        Check.Equal(4, delivered.BakalCollection!.PieceDeltas.Single().DeltaCount);
+        Check.True((await Run(owner, flip)).BakalCollection is null);
+        Check.Equal(4, (await store.ReadMonsterCollectionAsync(Account(owner), default)).GetMonster(147).Pieces[731]);
+        Check.Equal(LocalCommerceStatus.MailDelivered,
+            (await Run(owner, flip with { DeliveryKey = $"weekly-reward:5:123:0:1:{uid}", BakalPieces = [731, 736, 736, 736] })).Result);
+
+        var executor = new Client110MonsterCollectionExecutor(store, new FoundationExecutor());
+        var room = new LocalDungeonRoom(0, 0, 36250, []);
+        var training = new LocalDungeonDefinition(5000, 1, 0, 0, 0, room) {
+            Rooms = [room], IsTrainingRoom = true, EntryFatigueCost = 0, RoomFatigueCost = 0,
+            DisableDrops = true, DisableExperience = true, DisableClearReward = true, UsesOrdinaryRewards = false };
+        var run = new LocalDungeonState(owner.Id, account.Epoch, uid, LocalDungeonPhase.Ready, 102, [5000], training)
+            { RunId = Guid.NewGuid() };
+        async Task<Client110MonsterCollectionOutcome> Try(LocalDungeonState state, SessionCommand command)
+        {
+            var modules = owner.Snapshot.Modules!.SetItem(typeof(LocalDungeonState), state)
+                .SetItem(typeof(LocalChannelState), new LocalChannelState(LocalChannelKind.Town, true));
+            var effect = await executor.ExecuteAsync(command, new(owner.Id, owner.Snapshot with { Modules = modules }), default);
+            using var prepared = effect.Prepared;
+            if (prepared is not null) Check.True(prepared.Commit() is null);
+            return (Client110MonsterCollectionOutcome)(prepared?.Success.Outcome ?? effect.Outcome)!;
+        }
+        var upgrade = new Client110MonsterCollectionUpgradeCommand(147);
+        Check.Equal((ushort)19, (await Try(run with { Phase = LocalDungeonPhase.Loading }, upgrade)).Error);
+        Check.Equal((ushort)19, (await Try(run with { Definition = training with { IsTrainingRoom = false } }, upgrade)).Error);
+        Check.Equal((ushort)19, (await Try(run, new Client110MonsterCollectionGroupRewardCommand(13, 1))).Error);
+        Check.Equal((ushort)19, (await Try(run, new Client110MonsterPieceUseItemCommand(65, 321))).Error);
+        Check.Equal(1, (await Try(run with { SharedPartyGeneration = Guid.NewGuid() }, upgrade)).State.GetMonster(147).Grade);
+        Check.Equal((ushort)0x72, (await Try(run, upgrade)).Error);
+        var saved = await store.ReadMonsterCollectionAsync(Account(owner), default);
+        Check.Equal(1, saved.GetMonster(147).Grade);
+        Check.Equal(0, saved.GetMonster(147).Pieces[731]);
+        Check.Equal(3, saved.GetMonster(148).Pieces[736]);
+    }
+
     private static async Task Mail()
     {
         await using var path=await CommerceTestDatabase.CreateAsync();await Seed(path);var store=(await path.OpenStoreAsync());long mailId,claimId;Guid uid;long revision;

@@ -444,6 +444,8 @@ public static partial class Client110MallGiftModule
                 Client110MallGiftPackets.VipServiceNoticeN487(vipTier), token);
         }
 
+        if (isEntry)
+            await Client110CharacterBuffProjection.PcRoomAsync(context, seq, premium, token);
         await ProjectCharacterServicesAsync(context, seq, premium.Services, now, token);
 
         var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();

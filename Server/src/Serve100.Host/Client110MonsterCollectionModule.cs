@@ -206,7 +206,7 @@ internal sealed class Client110MonsterCollectionModule(Client110MonsterCollectio
             Client110MonsterCollectionPackets.GroupRewardInfoNotice(groupEntries)), token);
     }
 
-    private static async ValueTask SendPieceUpdateAndMonsterAsync(
+    internal static async ValueTask SendPieceUpdateAndMonsterAsync(
         RouteContext context,
         ushort sequence,
         Client110MonsterCollectionOutcome outcome,
@@ -230,8 +230,16 @@ internal sealed class Client110MonsterCollectionModule(Client110MonsterCollectio
                 Client110MonsterCollectionPackets.FailedGetPieceNotice(outcome.FailedPieceNo, outcome.FailedPieceCount)), token);
         }
 
+        foreach (var (piece, count) in outcome.OverflowPieces)
+            await context.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient, 0,
+                Client110MonsterCollectionPackets.FailedGetPieceNoticeOpcode, sequence,
+                Client110MonsterCollectionPackets.FailedGetPieceNotice(piece, count)), token);
+
         if (outcome.UpdatedCollectionNo > 0)
             await SendSingleMonsterUpdateAsync(context, sequence, outcome.UpdatedCollectionNo, outcome.State, catalog, token);
+        else if (!outcome.PieceDeltas.IsDefaultOrEmpty)
+            foreach (int collectionNo in outcome.PieceDeltas.Select(d => d.CollectionNo).Distinct())
+                await SendSingleMonsterUpdateAsync(context, sequence, collectionNo, outcome.State, catalog, token);
     }
 
     private static ValueTask SendSingleMonsterUpdateAsync(

@@ -45,6 +45,7 @@ internal static class Client110GuildRuntimeBridge
         WrapIfPresent(builder, Client110GuildHallPackets.HallPopupOpcode, inner => Client110GuildHallModule.WrapHallPopup(inner, extStore, guilds));
         WrapIfPresent(builder, 36, inner => new EnterGuildHallHandler(inner,extStore,guilds));
         WrapIfPresent(builder, 339, inner => Client110GuildHallModule.WrapGuildInfoRefresh(inner, extStore, guilds));
+        WrapIfPresent(builder, 348, inner => new AutoJoinHandler(inner, extStore, guilds));
 
         // 4. 公会仓库存/取历史记账钩子（C247=存入, C248=取出）
         WrapIfPresent(builder, 247, inner => new CargoHistoryWrapHandler(inner, extStore, action: 0));
@@ -59,6 +60,25 @@ internal static class Client110GuildRuntimeBridge
         // 7. 退回选角(C7) / 退出游戏(C3) 向同公会成员广播 N64 下线
         WrapIfPresent(builder, 7, inner => new OfflineBroadcastWrapHandler(inner, extStore));
         WrapIfPresent(builder, 3, inner => new OfflineBroadcastWrapHandler(inner, extStore));
+    }
+
+    // Auto-accepted C348 does not pass through invitation or manual approval.
+    private sealed class AutoJoinHandler(IFrameHandler inner, Client110GuildStateStore store, ILocalGuildStore? guilds) : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            var before = context.Session.Snapshot.Get<LocalAccountSnapshot>();
+            var result = await inner.HandleAsync(packet, context, token);
+            if (context.Client110Bridge && before is { Selected: { Gameplay.Guild: null } actor }
+                && context.Session.Snapshot.Get<LocalAccountSnapshot>() is { Selected: { Gameplay.Guild: { } membership } joined } after
+                && after.Epoch == before.Epoch && actor.Id == joined.Id && LocalEntryRules.Owns(after, context.Session.Id))
+            {
+                var core = guilds is null ? null : await guilds.ReadGuildAsync(after, token);
+                if (guilds is null || core?.Id == membership.Id)
+                    await Client110GuildHallModule.ProjectTownHallAsync(context, core, store, packet.Sequence, token);
+            }
+            return result;
+        }
     }
 
     private sealed class EnterGuildHallHandler(IFrameHandler inner,Client110GuildStateStore store,ILocalGuildStore? guilds) : IFrameHandler

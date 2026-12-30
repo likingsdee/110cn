@@ -6,12 +6,18 @@ param(
     [string]$OutputDirectory = '',
     [string]$NuGetPackages = '',
     [switch]$LauncherOnly,
+    [switch]$ServerOnly,
+    [switch]$CompileOnly,
+    [string]$LauncherProfile = '',
     [switch]$IncludePayloadDnf,
     [string]$ClientAssets = $env:Launcher110AssetsDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if ($CompileOnly) { $ServerOnly = $true }
+if ($LauncherOnly -and $ServerOnly) { throw '请选择一个构建目标。' }
+if ($ServerOnly -and ($LauncherProfile -or $IncludePayloadDnf)) { throw '服务端构建不接受登录器选项。' }
 if (!$ClientProfilePath) {
     $ClientProfilePath = Join-Path $repoRoot 'Server/Data/Client110Profile.json'
 }
@@ -21,24 +27,26 @@ if (!$OutputDirectory) {
 $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($outputRoot) | Out-Null
 
-# 全新检出不带客户端图片。优先使用显式目录或 UI110 已准备的素材。
-$images = 'winbg.png','gamerole.png','aside-bg.png','btn-lg.png','btn-login.png','dnf-logo.png','window-controls.png'
-if (!$ClientAssets) {
-    $ClientAssets = Join-Path $PSScriptRoot 'UI110/ClientAssets'
-    if ($images | Where-Object { !(Test-Path -LiteralPath (Join-Path $ClientAssets $_) -PathType Leaf) }) {
-        $clientRoot = Split-Path -Parent ([IO.Path]::GetFullPath($PvfPath))
-        if (!(Test-Path -LiteralPath (Join-Path $clientRoot 'TCLS/ui/movie/static/media') -PathType Container)) {
-            throw '请用 -PvfPath 指向完整客户端内的 Script.pvf，或用 -ClientAssets 指定七张登录器 PNG 所在目录。'
+if (!$ServerOnly) {
+    # 全新检出不带客户端图片。优先使用显式目录或 UI110 已准备的素材。
+    $images = 'winbg.png','gamerole.png','aside-bg.png','btn-lg.png','btn-login.png','dnf-logo.png','window-controls.png'
+    if (!$ClientAssets) {
+        $ClientAssets = Join-Path $PSScriptRoot 'UI110/ClientAssets'
+        if ($images | Where-Object { !(Test-Path -LiteralPath (Join-Path $ClientAssets $_) -PathType Leaf) }) {
+            $clientRoot = Split-Path -Parent ([IO.Path]::GetFullPath($PvfPath))
+            if (!(Test-Path -LiteralPath (Join-Path $clientRoot 'TCLS/ui/movie/static/media') -PathType Container)) {
+                throw '请用 -PvfPath 指向完整客户端内的 Script.pvf，或用 -ClientAssets 指定七张登录器 PNG 所在目录。'
+            }
+            & (Join-Path $PSScriptRoot 'UI110/Prepare-ClientAssets.ps1') -ClientDirectory $clientRoot -OutputDirectory $ClientAssets | Write-Host
         }
-        & (Join-Path $PSScriptRoot 'UI110/Prepare-ClientAssets.ps1') -ClientDirectory $clientRoot -OutputDirectory $ClientAssets | Write-Host
     }
-}
-foreach ($image in $images) {
-    if (!(Test-Path -LiteralPath (Join-Path $ClientAssets $image) -PathType Leaf)) {
-        throw "登录器素材目录缺少 $image，请检查 -ClientAssets 指定的目录 $ClientAssets"
+    foreach ($image in $images) {
+        if (!(Test-Path -LiteralPath (Join-Path $ClientAssets $image) -PathType Leaf)) {
+            throw "登录器素材目录缺少 $image，请检查 -ClientAssets 指定的目录 $ClientAssets"
+        }
     }
+    $assets = (Resolve-Path -LiteralPath $ClientAssets).ProviderPath
 }
-$assets = (Resolve-Path -LiteralPath $ClientAssets).ProviderPath
 
 $common = @(
     '-c', 'Release',
@@ -58,36 +66,44 @@ function Publish-Project([string]$Project, [string]$Runtime, [string]$Destinatio
     if ($LASTEXITCODE -ne 0) { throw ('Publish failed: ' + $Project) }
 }
 
-# 1. 发布 Windows x64 单文件 110CN 云服登录器
-$launcherRoot = Join-Path $outputRoot 'Launcher110'
-Publish-Project (Join-Path $PSScriptRoot 'UI110/DNF110CloudLauncher.csproj') 'win-x64' $launcherRoot @(
-    "-p:Launcher110AssetsDirectory=$assets",
-    '-p:PublishSingleFile=true',
-    '-p:EnableCompressionInSingleFile=true',
-    '-p:IncludeNativeLibrariesForSelfExtract=true'
-)
+if (!$ServerOnly) {
+    # 1. 发布 Windows x64 单文件 110CN 云服登录器
+    $launcherRoot = Join-Path $outputRoot 'Launcher110'
+    $launcherArgs = @(
+        "-p:Launcher110AssetsDirectory=$assets",
+        '-p:PublishSingleFile=true',
+        '-p:EnableCompressionInSingleFile=true',
+        '-p:IncludeNativeLibrariesForSelfExtract=true'
+    )
 
-if ($IncludePayloadDnf) {
-    if (!(Test-Path -LiteralPath $ReconstructedDnfPath -PathType Leaf)) {
-        throw "未找到 110CN 重建版 DNF.exe：$ReconstructedDnfPath"
+    if ($LauncherProfile) {
+        $profilePath = (Resolve-Path -LiteralPath $LauncherProfile).ProviderPath
+        $launcherArgs += "-p:Launcher110ProfileSource=$profilePath"
     }
-    $expectedHash = 'E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B'
-    $actualHash = (Get-FileHash -LiteralPath $ReconstructedDnfPath -Algorithm SHA256).Hash
-    if ($actualHash -ne $expectedHash) {
-        throw "重建版 DNF.exe SHA256 不匹配：期望 $expectedHash，实际 $actualHash"
+    Publish-Project (Join-Path $PSScriptRoot 'UI110/DNF110CloudLauncher.csproj') 'win-x64' $launcherRoot $launcherArgs
+
+    if ($IncludePayloadDnf) {
+        if (!(Test-Path -LiteralPath $ReconstructedDnfPath -PathType Leaf)) {
+            throw "未找到 110CN 重建版 DNF.exe：$ReconstructedDnfPath"
+        }
+        $expectedHash = 'E33229FD15B3E331AC95D8ADD33F40BD8AAEFA9392C4BFB5173E51DE164DE22B'
+        $actualHash = (Get-FileHash -LiteralPath $ReconstructedDnfPath -Algorithm SHA256).Hash
+        if ($actualHash -ne $expectedHash) {
+            throw "重建版 DNF.exe SHA256 不匹配：期望 $expectedHash，实际 $actualHash"
+        }
+        Copy-Item -LiteralPath $ReconstructedDnfPath -Destination (Join-Path $launcherRoot 'DNF.exe') -Force
     }
-    Copy-Item -LiteralPath $ReconstructedDnfPath -Destination (Join-Path $launcherRoot 'DNF.exe') -Force
-}
 
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Deployment110/README-110CN.md') -Destination (Join-Path $launcherRoot 'README-110CN.md') -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Deployment110/README-110CN.md') -Destination (Join-Path $launcherRoot 'README-110CN.md') -Force
 
-if ($LauncherOnly) {
-    Write-Output $outputRoot
-    return
+    if ($LauncherOnly) {
+        Write-Output $outputRoot
+        return
+    }
 }
 
 # 2. 发布 Linux x64 110CN 服务端与账号网关
-if (!(Test-Path -LiteralPath $PvfPath -PathType Leaf)) {
+if (!$CompileOnly -and !(Test-Path -LiteralPath $PvfPath -PathType Leaf)) {
     throw "未找到 110CN Script.pvf：$PvfPath"
 }
 if (!(Test-Path -LiteralPath $ClientProfilePath -PathType Leaf)) {
@@ -193,21 +209,34 @@ $localJson = $local110 | ConvertTo-Json -Depth 10
 [IO.File]::WriteAllText((Join-Path $gameRoot 'config/local.json'), $localJson, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $gameRoot 'config/local.example.json'), $localJson, [Text.UTF8Encoding]::new($false))
 
-# Data/Pvf 已创建，复制 Data 本身会在目标下多套一层 Data。
-Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Server/Data') -Force | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $gameRoot 'Data') -Recurse -Force
+# 只随构建分发登记的数据文件，避免复制开发机上的私有文件或旧版 sk.dat。
+$baseFiles = @(
+    '110CN/README.md', '110CN/epic_105_110_options.json',
+    '110CN/festival_catalog_110.json', '110CN/independent_drop_110.json',
+    'Pvf/Client100Profile.json', 'README.md', 'channel_info.etc', 'resource-manifest.json'
+)
+foreach ($name in $baseFiles) {
+    $dest = Join-Path $gameRoot "Data/$name"
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $dest)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot "Server/Data/$name") -Destination $dest -Force
 }
-Copy-Item -LiteralPath $PvfPath -Destination (Join-Path $gameRoot 'Data/Pvf/Script.pvf') -Force
-$pvfSkPath = Join-Path (Split-Path -Parent $PvfPath) 'sk.dat'
-if (Test-Path -LiteralPath $pvfSkPath -PathType Leaf) {
-    Copy-Item -LiteralPath $pvfSkPath -Destination (Join-Path $gameRoot 'Data/Pvf/sk.dat') -Force
+if (!$CompileOnly) {
+    Copy-Item -LiteralPath $PvfPath -Destination (Join-Path $gameRoot 'Data/Pvf/Script.pvf') -Force
+    $pvfSkPath = Join-Path (Split-Path -Parent $PvfPath) 'sk.dat'
+    if (Test-Path -LiteralPath $pvfSkPath -PathType Leaf) {
+        Copy-Item -LiteralPath $pvfSkPath -Destination (Join-Path $gameRoot 'Data/Pvf/sk.dat') -Force
+    } elseif (Test-Path -LiteralPath (Join-Path $gameRoot 'Data/Pvf/sk.dat')) {
+        throw '输出目录存在其他版本的 sk.dat，请换用新目录。'
+    }
 } else {
-    Remove-Item -LiteralPath (Join-Path $gameRoot 'Data/Pvf/sk.dat') -Force -ErrorAction SilentlyContinue
+    Write-Warning '已编译服务端、网关与增量工具。仅编译模式没有放入 Script.pvf 与 sk.dat，启动前请配齐。'
 }
 Copy-Item -LiteralPath $ClientProfilePath -Destination (Join-Path $gameRoot 'Data/Client110Profile.json') -Force
 
 # 拷贝 Linux 部署脚本并统一转换为 LF 换行
-$deployFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Deployment110') -File
+$deployFiles = foreach ($item in 'configure-tls.sh','initialize-database.sh','start-cloud.sh','publish-client-update.sh','README-110CN.md') {
+    Get-Item -LiteralPath (Join-Path $PSScriptRoot "Deployment110/$item")
+}
 foreach ($file in $deployFiles) {
     $dest = Join-Path $cloudRoot $file.Name
     if ($file.Extension -eq '.sh') {

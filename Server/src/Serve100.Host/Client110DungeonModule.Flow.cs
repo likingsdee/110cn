@@ -496,6 +496,7 @@ public static partial class Client110DungeonModule
         await Client110AssetsSkillsModule.ProjectAllWorn188Async(
             context, sequence, selected, wornAssets, token);
         await LocalBuffRegistrationModule.RestoreEntry110Async(context, sequence, outcome.Account, wornAssets, token);
+        await Client110CharacterBuffProjection.RestoreDungeonAsync(context, sequence, outcome.Account, token);
         if (definition.Tournament is not null)
         {
             await SendNoticeAsync(context, 372, sequence, LocalTournamentModule.Information(outcome.Run), token);

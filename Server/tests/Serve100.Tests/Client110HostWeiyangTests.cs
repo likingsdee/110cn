@@ -2202,6 +2202,37 @@ public static class Client110HostWeiyangTests
             boxCatalog, boxCatalog, boxCatalog, boxCatalog, Guid.NewGuid(), 777u, now, _ => 0, entrance, relaxedClient110Admission: true);
         Check.Equal((ushort)0, zeroPlan.Character.Gameplay.Progression.Fatigue);
         LocalWeiyangEntryRules.Validate(zeroAcc, zeroAssets, zeroPlan, boxCatalog, boxCatalog, boxCatalog, boxCatalog);
+        // Go through the same post-write proof as Prepared, including replays. Planning alone
+        // never checked the old positive-cost path at zero fatigue.
+        var frozen = zeroPlan.Entry.RunPlan;
+        var nextRevision = zeroAssets.Revision + 1;
+        var saved = zeroPlan.Assets with
+        {
+            Revision = nextRevision,
+            AccountRevision = zeroAssets.AccountRevision + 1,
+            Receipts = zeroPlan.Assets.Receipts.SetItem(zeroPlan.Receipt.Key, zeroPlan.Receipt with { Revision = nextRevision })
+        };
+        var committed = LocalAssetsRules.ProposedGameplayAccount(zeroAcc, zeroAssets, zeroPlan.Character, saved);
+        var loaded = new LocalDungeonState(zeroAcc.OwnerGuid, zeroAcc.Epoch, zeroChar.Id,
+            LocalDungeonPhase.Loading, 246, [frozen.Definition.Id], frozen.Definition, frozen.Seed)
+            { RunId = frozen.RunId, WeiyangEntry = zeroPlan.Entry, Room = frozen.Definition.Start };
+        Check.Equal((ushort)4, frozen.Resources.Dungeon.EntryFatigue);
+        var proof = LocalWeiyangEntryRules.RequireCommitted(committed, saved, loaded);
+        Check.Equal((ushort)0, proof.AfterProgress.Fatigue);
+        Check.True(saved.Items.IsEmpty);
+        Check.Equal(entryCompass.InstanceId, LocalWeiyangEntryRules.RequireCommitted(committed, saved, loaded).Compass.InstanceId);
+
+        LocalAssetsSnapshot WithReceipt(LocalWeiyangAdmissionReceipt input) => saved with
+        {
+            Receipts = saved.Receipts.SetItem(zeroPlan.Receipt.Key, saved.Receipts[zeroPlan.Receipt.Key] with
+                { Input = System.Text.Json.JsonSerializer.Serialize(input) })
+        };
+        var legacy = proof with { BeforeProgress = proof.BeforeProgress with { Fatigue = 4 } };
+        Check.Equal((ushort)4, LocalWeiyangEntryRules.RequireCommitted(committed, WithReceipt(legacy), loaded).BeforeProgress.Fatigue);
+        Check.Throws<InvalidDataException>(() => LocalWeiyangEntryRules.RequireCommitted(committed,
+            WithReceipt(legacy with { AfterProgress = proof.AfterProgress with { Fatigue = 2 } }), loaded));
+        Check.Throws<InvalidDataException>(() => LocalWeiyangEntryRules.RequireCommitted(committed,
+            WithReceipt(proof with { Body = Convert.ToHexString(BuildDungeonBody(op: 2, slot: 1)) }), loaded));
     }
 
     private sealed class ZeroCombatExperienceCatalog : ILocalDungeonExperienceCatalog

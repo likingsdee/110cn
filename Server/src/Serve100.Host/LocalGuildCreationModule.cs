@@ -197,6 +197,9 @@ public sealed class LocalGuildCreationModule(ILocalGuildStore guilds,ILocalSocia
         frames.Add(Frame(0,127,sequence,[grade]));frames.Add(Frame(0,2,sequence,LocalActorProjection.Mode0(context,LocalEntryModule.View(person.Account.Selected))));
         if(creator)frames.Add(Frame(0,13,sequence,context.Client110Bridge?Client110AssetsSkillsModule.OrdinaryBagPacket110(person.Assets!):LocalAssetsModule.BagPacket(person.Assets!)));
         if(hall is not null)frames.Add(LocalGuildModule.HallFrame(hall,sequence));
+        if(context.Client110Bridge && !LocalSkillBuilds.IsDuel(context.Session.Snapshot.Get<LocalChannelState>()))
+            frames.Add(Frame(0,Client110CharacterBuffPackets.AddOpcode,sequence,
+                Client110CharacterBuffPackets.AddUntimed([Client110CharacterBenefits.Guardian(1)])));
         return frames.ToArray();
     }
     private async Task<LocalSocialParticipant> ReadReady(RouteContext context,SessionSnapshot snapshot,CancellationToken token,bool invitedWitness=false)

@@ -1,5 +1,18 @@
-> **[110CN 参考包 · 2026 年 12 月 29 日](https://github.com/likingsdee/110cn/releases/tag/110cn-20261229-58bab80)**
-> 下载 [完整 ZIP](https://github.com/likingsdee/110cn/releases/download/110cn-20261229-58bab80/110CN-20261229-58bab80-full.zip) 获取服务端、网关、PVF、登录器和构建素材。请先读 [参考包说明](REFERENCE-110CN.md)，了解部署条件和编译方法。
+# 110CN 源码构建版 · efe7e68
+
+[从源码搭服和制作玩家补丁](REFERENCE-110CN.md) · [本版构建素材与 SHA-256](https://github.com/likingsdee/110cn/releases/tag/110cn-build-20261230-efe7e68) · [Linux 部署](CloudLauncher/Deployment110/README-110CN.md)
+
+在装有 .NET 10 SDK 和 PowerShell 7.2+ 的 Windows x64 上运行以下命令。服务端、网关、登录器和打包工具均从本仓库源码构建。
+
+```powershell
+git clone --single-branch --branch share/110cn-build https://github.com/likingsdee/110cn.git
+cd 110cn
+pwsh -File ./Build-110CN.ps1 -Target Server -Download
+```
+
+仅编译服务端可用 `-Target Compile` 并省略 `-Download`。同时制作玩家补丁用 `-Target All -Download -DnfPath 'D:\110CN\DNF.exe'`，请先核对[基线版本和摘要](REFERENCE-110CN.md)。斗萝重做特效、音效和程序差分在同仓库 Release。公开源码沿用[原许可说明](LICENSE_STATUS.md)。
+
+---
 
 # DNF 110 级服务端（幽暗岛版本）
 

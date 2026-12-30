@@ -1,6 +1,6 @@
 # 110CN 协议与函数知识库 (`dnf110_knowledge.db`)
 
-> 生成时间：`2026-12-22T03:49:45Z` | 构建耗时：`2.59s` | 目标二进制：`DNF.exe` (ImageBase `0x140000000`)
+> 生成时间：`2026-12-29T12:00:28Z` | 构建耗时：`0.12s` | 目标二进制：`DNF.exe` (ImageBase `0x140000000`)
 
 > 本次仅重放精标覆盖层；二进制、索引资产与源码自动扫描事实沿用当前导出，未重新验证其外部输入。
 
@@ -9,11 +9,11 @@
 | 维度 | 数量 | 说明 |
 | :--- | ---: | :--- |
 | **协议总记录 (`packets`)** | **4177** | C2S: 1317 / ACK: 1149 / NOTI: 1711 |
-| **客户端函数 (`functions`)** | **497** | 含 Ghidra 符号、精标函数及关键反序列化原语 |
-| **关键流程/避坑 (`flows`)** | **203** | 跨包顺序、13B基类头、dl_flag 极性等核心规则 |
+| **客户端函数 (`functions`)** | **921** | 含 Ghidra 符号、精标函数及关键反序列化原语 |
+| **关键流程/避坑 (`flows`)** | **267** | 跨包顺序、13B基类头、dl_flag 极性等核心规则 |
 | **DNF.exe 二进制直扫** | C2S 1297 / ACK 1147 / NOTI 1708 | 附官方枚举名表 CMD 2163 + NOTI 2475 |
-| **C2S 服务端对接状态** | implemented 341 / silent 25 / missing 951 | 自动解析 `GameplayRoutes.CreateClient110BridgeRoutes` 与 `Client110BridgeModule` |
-| **协议验证层级** | curated 839 / index_asset 0 / auto_binary 3332 / auto_server 6 | 合并优先级：`overrides/*.json` > `index-110cn` > 二进制/源码自动扫描 |
+| **C2S 服务端对接状态** | implemented 417 / silent 24 / missing 876 | 自动解析 `GameplayRoutes.CreateClient110BridgeRoutes` 与 `Client110BridgeModule` |
+| **协议验证层级** | curated 864 / index_asset 0 / auto_binary 3307 / auto_server 6 | 合并优先级：`overrides/*.json` > `index-110cn` > 二进制/源码自动扫描 |
 
 ## 2. 常用秒查与增量回写命令
 
@@ -48,19 +48,19 @@ python build_knowledge_db.py --overrides-only
 
 | 业务域 (`domain`) | 总协议数 | C2S | ACK | NOTI | C2S 已实现 | C2S 静默 | 精标 (`curated`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `uncategorized` | 1130 | 333 | 323 | 474 | 1 | 4 | 1 |
-| `dungeon_combat` | 733 | 224 | 160 | 349 | 38 | 5 | 102 |
-| `events_misc` | 360 | 70 | 75 | 215 | 10 | 2 | 23 |
-| `inventory_assets` | 280 | 99 | 100 | 81 | 23 | 0 | 53 |
-| `quest_adventure` | 275 | 110 | 99 | 66 | 29 | 2 | 65 |
+| `uncategorized` | 1123 | 331 | 321 | 471 | 31 | 3 | 2 |
+| `dungeon_combat` | 733 | 224 | 160 | 349 | 40 | 5 | 105 |
+| `events_misc` | 361 | 70 | 75 | 216 | 11 | 2 | 25 |
+| `inventory_assets` | 280 | 99 | 100 | 81 | 45 | 0 | 54 |
+| `quest_adventure` | 275 | 110 | 99 | 66 | 31 | 2 | 65 |
 | `social_guild` | 182 | 60 | 78 | 44 | 19 | 0 | 30 |
 | `entry_assets` | 153 | 80 | 32 | 41 | 74 | 6 | 153 |
-| `entry_system` | 150 | 48 | 42 | 60 | 3 | 1 | 9 |
+| `entry_system` | 150 | 48 | 42 | 60 | 3 | 1 | 11 |
 | `commerce_mall` | 146 | 40 | 45 | 61 | 4 | 4 | 9 |
-| `bakal_legion` | 128 | 44 | 29 | 55 | 40 | 1 | 121 |
+| `bakal_legion` | 129 | 44 | 29 | 56 | 40 | 1 | 122 |
 | `party_coop` | 119 | 34 | 24 | 61 | 4 | 0 | 8 |
 | `advanced_dungeon` | 103 | 36 | 30 | 37 | 36 | 0 | 103 |
-| `raid_shared` | 97 | 23 | 17 | 57 | 0 | 0 | 0 |
+| `raid_shared` | 96 | 23 | 17 | 56 | 0 | 0 | 0 |
 | `social_chat` | 80 | 29 | 23 | 28 | 14 | 0 | 23 |
 | `equipment_growth` | 68 | 23 | 25 | 20 | 7 | 0 | 7 |
 | `skills_prefs` | 35 | 14 | 10 | 11 | 7 | 0 | 3 |
@@ -79,7 +79,6 @@ python build_knowledge_db.py --overrides-only
 | `mall_premium` | 3 | 0 | 0 | 3 | 0 | 0 | 3 |
 | `pet` | 3 | 0 | 0 | 3 | 0 | 0 | 3 |
 | `weiyang` | 3 | 1 | 1 | 1 | 1 | 0 | 3 |
-| `mall_premium` | 2 | 0 | 0 | 2 | 0 | 0 | 2 |
 | `manual_updates` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
 | `quests_npc` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
 | `town` | 2 | 1 | 1 | 0 | 1 | 0 | 2 |
@@ -207,7 +206,3 @@ python build_knowledge_db.py --overrides-only
   - 流程：1) 小队长发 C2061(45B，跳13B)；2) 服务端校验小队长、1500ms 切营地冷却、正殿再入场冷却、[PARTY MAX]=1 互斥及 8 张核心图 (0,0) 死房覆盖，并按当前三条走廊活跃攻城怪(12->109014471 brute / 13->109014479 steel dragon)构造 ExtraMonstersByMapId(NativeSpawnIndex=10000, Level=140, Type=3, team=100)；3) 若分队
   - 避坑：1) DNF.exe 0x49fbda0 -> 0x49f2b40(0x49f3493) 多人过门硬铁律：门框人数阈值 threshold = floor(N*0.5 + 1.0)（2人队必须2人都进门框，3人至少2人，4人至少3人，不足返回3永不发C45）；仅 Host([g_Party+0x120]==MySlot, 0x4a5abd0) 发 C45；任意成员 g_Party+0x1e0(0x4a57930) 或 +0x1d8(0x4a579a0) 非0均拦截 C45；N
   - 关联包：`C2061, ACK2061, N2, N3, N9, N11, N26, N27, N28, N29, C37, C39, C45, C72, C2072, N570, N571, N572, N2293, N2294, N2298`
-- **`bakal_multiplayer_n38_n3_c2072_sync`** (`bakal_legion`) — **巴卡尔多人走廊清怪 N38 同房广播与进图 N3/C2072 对称同步**
-  - 流程：1) C2061进图时，DirectMoveFollowerIntoDungeonAsync须在N29建房后与队长侧对称补发一轮全员N3 State；2) 队长发C2072(非Host客户端0x58e9770不发C2072)后须将N2293/N2294同步推送给同小队在图队友；3) 任意队员击杀怪物发C39后，MirrorMonsterDeathToPartyPeersAsync须对齐100级团本LocalRaidRecruitDelivery.Shared.cs:383-3
-  - 避坑：1) DNF.exe 0x43fc0463/0x46c0294中CDungeon+0xcec实际为[individual map movement]标签(0x60ed0c5)，并非[check stuck in immovable](0x60ed0f3)，巴卡尔走廊100003160..3162的+0xcec为0，N29尾字节传物理槽位0..3与100团本Scene110完全一致；2) 仅修改队友内存DeadActors而不下发N38会导致非击杀方客户端缺少服务端死亡回执；3
-  - 关联包：`C2061, C2072, C37, C39, N38, N3, N29, N2293, N2294`

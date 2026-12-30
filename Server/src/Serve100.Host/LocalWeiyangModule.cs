@@ -88,7 +88,7 @@ public static class LocalWeiyangModule
     {
         if(outcome.Result==LocalWeiyangDungeonStatus.LeaseLost)throw new ProtocolException("Weiyang entry owner is retired");
         if(outcome.Result is LocalWeiyangDungeonStatus.Rejected or LocalWeiyangDungeonStatus.PersistenceFailure)
-            return await Reject(packet,context,outcome.Reason??outcome.Result.ToString(),token);
+            return await Reject(packet,context,outcome.Reason??outcome.Result.ToString(),token,command,outcome.Result);
         await context.RecordResultAsync("LocalWeiyang"+outcome.Result,System.Text.Json.JsonSerializer.Serialize(new
             {command.Operation,command.CompassSlot,outcome.Run.RunId,outcome.Reason,UI="NOT_OBSERVED"}));
         switch(outcome.Result)
@@ -326,11 +326,26 @@ public static class LocalWeiyangModule
         }
         return new("LocalWeiyangCompassFunding");
     }
-    private static async ValueTask<RouteResult> Reject(WirePacket packet,RouteContext context,string reason,CancellationToken token)
+    private static async ValueTask<RouteResult> Reject(WirePacket packet,RouteContext context,string reason,CancellationToken token,
+        LocalWeiyangDungeonCommand? entry=null,LocalWeiyangDungeonStatus? status=null)
     {
-        await context.RecordResultAsync("LocalWeiyangRejected",System.Text.Json.JsonSerializer.Serialize(new {packet.Opcode,Reason=reason,UI="NOT_OBSERVED"}));
+        await context.RecordResultAsync("LocalWeiyangRejected",System.Text.Json.JsonSerializer.Serialize(new
+            {packet.Opcode,Operation=entry?.Operation,CompassSlot=entry?.CompassSlot,Status=status?.ToString(),Reason=reason,UI="NOT_OBSERVED"}));
+        // Keep storage and validation details in the server log only.
+        string message=packet.Opcode!=LocalWeiyangPackets.DungeonCommand?"未央操作未完成，请检查角色、材料和玩法开放状态。"
+            :status==LocalWeiyangDungeonStatus.PersistenceFailure?"未央入场记录保存失败，请稍后重试。"
+            :reason switch
+            {
+                "Selected compass is absent" or "Compass inventory slot is invalid" => "所选位置没有司南，请重新选择。",
+                "Selected compass lacks its supported complete source or is locked" => "所选司南已锁定或状态异常，请检查后重新选择。",
+                "Compass instance and frozen dungeon differ" => "司南属性与地下城不符，请重新选择司南。",
+                "A Weiyang run is already active" => "当前未央幻境尚未结束。",
+                "Equipped virtual odd power is below the compass floor requirement" => "当前穿戴的玉荣力不足。",
+                "Weiyang channel requires its confirmed native126/2 entrance without an active run or recovery" => "请先结束当前副本或恢复流程，回到未央幻境入口后重试。",
+                _ => "未央入场失败，请重新选择司南。若仍失败，请记录时间和司南阶数。"
+            };
         await Ack(context,packet,LocalWeiyangPackets.Rejected(),token);
-        await Notice(context,packet.Sequence,488,LocalServerNoticePackets.Announcement("未央操作未完成，请检查角色、材料和玩法开放状态。"),token);
+        await Notice(context,packet.Sequence,488,LocalServerNoticePackets.Announcement(message),token);
         return new("LocalWeiyangRejected",reason);
     }
     private static ValueTask Ack(RouteContext c,WirePacket p,byte[] body,CancellationToken t)=>c.SendAsync(PacketCodec.EncodeGame(PacketDirection.ServerToClient,1,p.Opcode,p.Sequence,body),t);

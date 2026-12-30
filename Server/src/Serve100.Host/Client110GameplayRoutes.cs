@@ -65,6 +65,8 @@ internal static class Client110GameplayRoutes
         var expertJobs110 = services.GetService<ILocalExpertJobCatalog>();
         if (quests110 is not null)
         {
+            builder.WrapIfPresent(RouteTableBuilder.GameKey(LocalEntryPackets.PingOpcode),
+                inner => new Client110QuestsCommerceModule.WeeklyProofProjectionHandler(inner, quests110, unlockSpecialChannelQuests110));
             foreach (var kvp in Client110QuestsCommerceModule.BuildCommandHandlers(quests110, unlockSpecialChannelQuests110, expertJobs110, daphne, seria, commerce110))
             {
                 var key = RouteTableBuilder.GameKey(kvp.Key);
@@ -314,6 +316,7 @@ internal static class Client110GameplayRoutes
         var restaurantStore = festival110.GetActiveEventIds().Contains(Client110DumplingHouseState.EventId)
             ? services.GetService<IClient110DumplingHouseStore>() : null;
         bakalCoordinator110.DumplingHouse = restaurantStore;
+        bakalCoordinator110.MonsterCollection = monsterCollectionStore110 is not null ? monsterCollectionCatalog110 : null;
         if (onGrowthContentCleared110 is not null)
             bakalCoordinator110.OnRaidClearedMember = onGrowthContentCleared110;
         builder.ApplyAdapter(

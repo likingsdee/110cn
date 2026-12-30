@@ -68,6 +68,7 @@ public sealed record LocalMailChangeCommand(ushort Seq,ImmutableArray<long> Ids,
 public sealed record LocalSystemMailCommand(string DeliveryKey,LocalSystemMailDraft Draft,uint Created,bool PreferDirectBag=false) : LocalCommerceCommand(0)
 {
     public LocalCommerceOwnerScope? ExpectedScope { get; init; }
+    public ImmutableArray<int> BakalPieces { get; init; } = [];
 }
 public sealed record LocalGoldDebitCommand(string DeliveryKey,uint Amount,string Reason="") : LocalCommerceCommand(0)
 {
@@ -149,6 +150,8 @@ public sealed record LocalCommerceOutcome(LocalCommerceStatus Result,LocalAccoun
     public ushort? FailureError => Result is LocalCommerceStatus.Rejected or LocalCommerceStatus.PersistenceFailure or LocalCommerceStatus.LeaseLost ? Error : null;
     // A repeated claim needs the original asset changes even after the session published its new inventory.
     public LocalAssetsSnapshot? MailClaimBeforeAssets { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Client110MonsterCollectionOutcome? BakalCollection { get; init; }
     public LocalGiftFailure GiftFailure {get;init;}
     public LocalNpcPurchaseStage? NpcPurchaseStage { get; init; }
     public LocalDisassemblySource? DisassemblySource {get;init;}
@@ -1020,7 +1023,16 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                 LocalCommerceStatus.Disassembled=>LocalInventoryAction.Disassemble,
                 _=>null
             };
-            var write=commerce is LocalAccountCargoGoldCommand goldTransferCommand
+            Client110MonsterCollectionOutcome? bakalCollection = null;
+            IPreparedLocalAssetsWrite write;
+            if (commerce is LocalSystemMailCommand { BakalPieces.IsDefaultOrEmpty: false } flip)
+            {
+                if (!flip.PreferDirectBag || flip.ExpectedScope is null || store is not IClient110BakalRewardStore rewards)
+                    throw new InvalidDataException("Bakal collection requires a scoped direct reward");
+                (write, bakalCollection) = await rewards.PrepareBakalRewardAsync(account, before, nextCharacter, next,
+                    flip.BakalPieces, contractGrant, townScene, token);
+            }
+            else write=commerce is LocalAccountCargoGoldCommand goldTransferCommand
                 ?await store.PrepareAccountCargoGoldAsync(account,before,next,goldTransferCommand,catalog,token,townScene)
                 :commerce is LocalAccountCargoUpgradeCommand cargoUpgrade
                 ?await store.PrepareAccountCargoUpgradeAsync(account,before,next,cargoUpgrade.Open,catalog,token,townScene)
@@ -1046,7 +1058,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                 :await store.PrepareGameplayChangeAsync(account,before,nextCharacter,next,token);
             try{return new("LocalCommerce",Prepared:new Prepared(write,account,before,nextCharacter,next,status,claims,mailId,
                 commerce is LocalSystemMailCommand or LocalGoldDebitCommand or LocalEndgameAdmissionCommand?null:request,scene,refreshPets,openedBoxTemplate,giftAttachments,giftRewards,giftDebits,seriaPurchase,
-                cashWindow is null&&returnedItem is null?clock:clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem));}catch{write.Dispose();throw;}
+                cashWindow is null&&returnedItem is null?clock:clock??_time.GetUtcNow,catalog,consumedTicketId,chargedFatigue,cashWindow,repurchase,returnedItem,bakalCollection));}catch{write.Dispose();throw;}
         }
         catch(LocalEntryLeaseException){return Failure(LocalCommerceStatus.LeaseLost);}
         catch(LocalEntryPersistenceException ex){return Failure(LocalCommerceStatus.PersistenceFailure,ex.Phase);}
@@ -1118,7 +1130,8 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
         public Prepared(IPreparedLocalAssetsWrite write,LocalAccountSnapshot beforeAccount,LocalAssetsSnapshot before,LocalCharacter plannedCharacter,
             LocalAssetsSnapshot planned,LocalCommerceStatus status,ImmutableArray<(long Mail,long Claim)> claims,long mailId,string? request,string scene,bool refreshPets,
             uint openedBoxTemplate,ImmutableDictionary<uint,byte> giftAttachments,ImmutableArray<LocalGiftBoxReward> giftRewards,ImmutableArray<LocalAssetDebit> giftDebits,LocalSeriaExchangeProof? seria,Func<DateTimeOffset>? clock,ILocalCommerceCatalog catalog,uint consumedTicketId=0,ushort chargedFatigue=0,
-            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null)
+            (long Start,long End)? cashWindow=null,Client110RepurchaseLedger? repurchase=null,Client110RepurchaseEntry? returnedItem=null,
+            Client110MonsterCollectionOutcome? bakalCollection=null)
         {
             _seria=seria;_clock=clock;_cashWindow=cashWindow;
             _repurchaseDeadline=returnedItem is null?null:LocalFixedExpirationPolicy.EffectiveDeadline(returnedItem.Sold);
@@ -1135,7 +1148,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
             if(status==LocalCommerceStatus.Disassembled)LocalEpicBookRules.RequireDisassemblyRewardCapacity(grants.Length,assets.EpicPieces.Count(x=>x.Value>before.EpicPieces.GetValueOrDefault(x.Key)));
             if(returnedItem is not null)Client110RepurchaseLedger.ValidateReturn(before,assets,grants,returnedItem);
             var result=new LocalCommerceOutcome(status,account,assets,grants,claims,mailId,true)
-                {Repurchase=repurchase,MailClaimBeforeAssets=status==LocalCommerceStatus.MailClaimed?before:null,
+                {BakalCollection=bakalCollection,Repurchase=repurchase,MailClaimBeforeAssets=status==LocalCommerceStatus.MailClaimed?before:null,
                     EpicPieceGrants=status==LocalCommerceStatus.Disassembled?assets.EpicPieces.Where(x=>x.Value>before.EpicPieces.GetValueOrDefault(x.Key))
                         .ToImmutableDictionary(x=>x.Key,x=>checked(x.Value-before.EpicPieces.GetValueOrDefault(x.Key))):ImmutableDictionary<uint,int>.Empty,
                     RefreshSkillStyles=beforeAccount.Selected!.Gameplay.SkillStyles is null&&account.Selected!.Gameplay.SkillStyles is not null,

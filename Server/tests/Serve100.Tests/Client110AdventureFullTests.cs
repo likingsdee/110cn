@@ -21,6 +21,10 @@ internal static class Client110AdventureFullTests
         yield return ("110CN Arad Gabriel N1884/C1803/C1804 wire layout, state transitions & PVF parser", AradGabrielWireStateAndParser);
         yield return ("110CN MonsterCollection C2021-2023/N2208-2213 wire layout & padding trim", MonsterCollectionWireAndPadding);
         yield return ("110CN MonsterCollection refine/decompose/upgrade/group-reward/drop/grant rules", MonsterCollectionRulesAndFullLoop);
+        yield return ("110CN MonsterCollection Bakal clear merges repeated draws, refreshes each boss and caps overflow", BakalMonsterPieces);
+        if (Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is { } pvf && File.Exists(pvf)
+            && Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH") is { } profile && File.Exists(profile))
+            yield return ("110CN MonsterCollection native Bakal raid reward resolves every linked piece", () => BakalPiecePvf(pvf, profile));
         yield return ("110CN ItemDictionaryBookmark C2032/N2224 wire layout & state transitions", ItemDictionaryBookmarkWireAndState);
         yield return ("110CN WeeklyDungeonInfo C782/ACK782/N706 & C783/N708 config persistence", WeeklyDungeonInfoAndConfig);
         yield return ("110CN history packing preserves JSON, copy, equality, Unicode and receipt proofs", PackedLoginReceipts);
@@ -508,6 +512,77 @@ internal static class Client110AdventureFullTests
         Check.Equal(7, r2213.I32());
         Check.Equal(2, r2213.I32());
         r2213.End();
+        return Task.CompletedTask;
+    }
+
+    internal static Client110MonsterCollectionCatalog BakalPieceFixture()
+    {
+        const string monsters = """
+            [collection] [no] 147 [group no] 13 [grades]
+            0 731 5
+            1 732 5
+            [/grades] [/collection]
+            [collection] [no] 148 [group no] 13 [/collection]
+            """;
+        const string pieces = """
+            [piece] [no] 731 [grades] 1 [linked stackable item index] 10336362 10336363 [collection no] 147 [/piece]
+            [piece] [no] 732 [grades] 2 [linked stackable item index] 10336364 [collection no] 147 [/piece]
+            [piece] [no] 736 [grades] 1 [linked stackable item index] 10336372 [collection no] 148 [/piece]
+            """;
+        var catalog = Client110MonsterCollectionResources.Parse(monsters, pieces, "", "", "", null);
+        const string rules = "[MONSTER PIECE REWARD]\n4 10337627\n[/MONSTER PIECE REWARD]";
+        const string booster = "[booster info][etc]1 10336362 2 1 10336363 1 1 10336364 1 1[/etc][etc]1 10336372 1 1[/etc][/booster info]";
+        return catalog with { BakalReward = Client110MonsterCollectionResources.ParseBakalReward(
+            rules, catalog, id => id == 10337627u ? booster : null) };
+    }
+
+    private static async Task BakalMonsterPieces()
+    {
+        var catalog = BakalPieceFixture();
+        int[] picks = [0, 2, 3, 4];
+        int draw = 0;
+        var result = Client110MonsterCollectionRules.ApplyBakalReward(catalog, Client110MonsterCollectionState.Empty,
+            catalog.BakalReward!.Draw(bound => { Check.Equal(5, bound); return picks[draw++]; }));
+        Check.Equal(4, draw);
+        Check.Equal(2, result.State.GetMonster(147).Pieces[731]);
+        Check.Equal(1, result.State.GetMonster(147).Pieces[732]);
+        Check.Equal(1, result.State.GetMonster(148).Pieces[736]);
+        Check.Throws<InvalidDataException>(() => Client110MonsterCollectionRules.ApplyBakalReward(catalog, result.State, [731]));
+        Check.Throws<InvalidDataException>(() => Client110MonsterCollectionRules.ApplyBakalReward(catalog, result.State, [731, 732, 736, 1]));
+
+        await using var session = new GameSession(8, new FoundationExecutor());
+        var sent = new List<WirePacket>();
+        var context = new RouteContext(session, (raw, _) =>
+        {
+            sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask);
+        await Client110MonsterCollectionModule.SendPieceUpdateAndMonsterAsync(context, 9, result, catalog, default);
+        Check.True(sent.Select(p => p.Opcode).SequenceEqual(new ushort[] { 2212, 2209, 2209 }));
+        Check.Bytes(Client110MonsterCollectionPackets.UpdatePieceDataNotice(
+            [new(147, 731, 2, 3), new(147, 732, 1, 3), new(148, 736, 1, 3)]), sent[0].Body);
+        Check.Bytes(Client110MonsterCollectionPackets.UpdateInfoNotice(new(147, 0, [(731, 2), (732, 1)])), sent[1].Body);
+        var full = Client110MonsterCollectionRules.ApplyGrantPiece(catalog, result.State, 731, 99999).Next;
+        sent.Clear();
+        var overflow = Client110MonsterCollectionRules.ApplyBakalReward(catalog, full, [731, 731, 731, 731]);
+        await Client110MonsterCollectionModule.SendPieceUpdateAndMonsterAsync(context, 9, overflow, catalog, default);
+        Check.Equal((ushort)2213, sent.Single().Opcode);
+        Check.Bytes(Client110MonsterCollectionPackets.FailedGetPieceNotice(731, 4), sent.Single().Body);
+    }
+
+    private static Task BakalPiecePvf(string path, string profile)
+    {
+        using var provider = new PvfResourceProvider(path, profile, Path.Combine(Path.GetTempPath(), "pvf_probe_cache"),
+            budgetPolicy: ResourceBudgetPolicy.Client110);
+        var catalog = Client110MonsterCollectionResources.Load(provider).Catalog;
+        var reward = catalog.BakalReward!;
+        Check.Equal(4, reward.DrawCount);
+        Check.Equal(10337627u, reward.Pool.BoosterId);
+        Check.Equal(19, reward.Pool.Candidates.Select(c => c.CollectionNo).Distinct().Count());
+        Check.Equal(95, reward.Pool.Candidates.Select(c => c.PieceNo).Distinct().Count());
+        Check.Equal(731, reward.Draw(_ => 0)[0]);
+        Check.Equal(731, catalog.Monsters[147].RequirementForGrade(0)!.PieceNo);
+        Check.Equal(5, catalog.Monsters[147].RequirementForGrade(0)!.RequiredCount);
         return Task.CompletedTask;
     }
 

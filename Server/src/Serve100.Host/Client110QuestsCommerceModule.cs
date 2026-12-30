@@ -36,6 +36,10 @@ public static class Client110QuestsCommerceModule
             {
                 yield return new(route.Key, new EntryProjectionHandler(route.Value, quests));
             }
+            else if (route.Key is { Transport: TransportKind.Game, Direction: PacketDirection.ClientToServer, Class: 1, Opcode: LocalEntryPackets.PingOpcode })
+            {
+                yield return new(route.Key, new WeeklyProofProjectionHandler(route.Value, quests));
+            }
             else if (route.Key is { Transport: TransportKind.Game, Direction: PacketDirection.ClientToServer, Class: 1 }
                 && overrides.Remove(route.Key.Opcode, out var replacement))
             {
@@ -513,6 +517,7 @@ public static class Client110QuestsCommerceModule
 
         if (account.Phase == LocalEntryPhase.TownReady
             && (LocalAccountQuestRules.NeedsSync(account, quests)
+                || LocalDailyQuestRules.DuskyRefreshDue(character.Gameplay.Quests, quests, DateTimeOffset.UtcNow)
                 || LocalQuestsRules.NeedsCrossVersionRebind(character, quests)
                 || LocalQuestsRules.NeedsGrowthGuideSync(character, quests)))
         {
@@ -531,6 +536,30 @@ public static class Client110QuestsCommerceModule
             triggerGrowthGuideScan: account.Phase == LocalEntryPhase.TownReady);
         var repurchaseEntries = RepurchaseRows(context, account);
         await SendRepurchaseListAsync(context, packet.Sequence, repurchaseEntries, token);
+    }
+
+    internal sealed class WeeklyProofProjectionHandler(IFrameHandler inner, ILocalQuestCatalog quests, bool unlockSpecialChannelQuests = false) : IFrameHandler
+    {
+        public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
+        {
+            var result = await inner.HandleAsync(packet, context, token);
+            var snapshot = context.Session.Snapshot;
+            var account = snapshot.Get<LocalAccountSnapshot>();
+            if (result.Outcome != "LocalPing" || account?.Selected is not { Gameplay.Initialized: true } character
+                || !LocalDailyQuestRules.DuskyRefreshDue(character.Gameplay.Quests, quests, DateTimeOffset.UtcNow)
+                || !LocalAssetsRules.CanMove(account, snapshot.Get<LocalDungeonState>(), snapshot.Get<LocalTownRecovery>()))
+                return result;
+
+            var refresh = await context.Session.SubmitAsync(new LocalDailyQuestRefreshCommand(), token);
+            if (refresh.Outcome is not LocalGameplayOutcome outcome || outcome.Result == LocalGameplayStatus.LeaseLost)
+                throw new ProtocolException("Weekly proof refresh lost its account owner");
+            if (outcome.Result is LocalGameplayStatus.Rejected or LocalGameplayStatus.PersistenceFailure)
+                await context.RecordResultAsync("DuskyWeekly" + outcome.Result, outcome.Reason ?? "Weekly proof refresh failed");
+            if (outcome is { Result: LocalGameplayStatus.Initialized, Account.Selected: { } updated }
+                && updated.Gameplay.Quests.Cleared.Count != character.Gameplay.Quests.Cleared.Count)
+                await ProjectQuestsInternalAsync(context, packet.Sequence, updated, quests, outcome.Assets, token, unlockSpecialChannelQuests);
+            return result;
+        }
     }
 
     private sealed class EntryProjectionHandler(IFrameHandler inner, ILocalQuestCatalog quests, bool unlockSpecialChannelQuests = false) : IFrameHandler

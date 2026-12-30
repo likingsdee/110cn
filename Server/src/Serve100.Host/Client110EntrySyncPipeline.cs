@@ -100,6 +100,9 @@ internal static class Client110EntrySyncPipeline
                 if (guildLifecycle is not null)
                     await guildLifecycle.RestoreTownGuildAsync(context, packet.Sequence, token);
 
+                if (guildExtStore is not null && context.Client110Bridge)
+                    await Client110CharacterBuffProjection.ReconcileLobbyAsync(context, packet.Sequence, result.Outcome, guildExtStore, token);
+
                 if (guildExtStore is not null
                     && context.Client110Bridge
                     && context.Session.Snapshot.Get<LocalAccountSnapshot>() is { Phase: LocalEntryPhase.TownReady, Selected.Gameplay.Guild: not null } acct)

@@ -1,48 +1,64 @@
-# 110CN 群友参考包 · 2026 年 12 月 29 日
+# 110CN 从源码搭服和制作玩家补丁
 
-[下载完整 ZIP](https://github.com/likingsdee/110cn/releases/download/110cn-20261229-58bab80/110CN-20261229-58bab80-full.zip) · [发布页和 SHA-256](https://github.com/likingsdee/110cn/releases/tag/110cn-20261229-58bab80) · [本版源码](https://github.com/likingsdee/110cn/tree/share/110cn-20261229-58bab80)
-
-只看实现可以直接浏览分享分支。需要搭建测试服或重新编译时，请下载 Release 附件 **110CN-20261229-58bab80-full.zip**。GitHub 自动生成的 Source code 压缩包缺少运行程序、完整 PVF、配套的 110 版 sk.dat 和七张登录器界面素材。
-
-## 本版变化
-
-服务端基于 `58bab80`。本版覆盖 12 月 18 日参考包之后的更新，以下几处可作为阅读入口。
-
-| 内容 | 变化 | 源码说明 |
-| --- | --- | --- |
-| 技能 | 普通、物理、魔法转换按两套技能栏保存，重新进图时同步 | [技能](Docs/Modules/Skills.md) |
-| 军团和攻坚战 | 伊斯大陆、次元回廊、幽暗岛按有奖励资格的阶段补足光迹，调整希洛克和奥兹玛的结算与同步 | [军团和攻坚](Docs/Modules/Raids.md) |
-| 组队 | 同频道的普通队伍可由队长从风振处带 2～4 人进入修炼道场 | [队伍](Docs/Modules/Party.md) |
-| 交易 | 符合模板和实例状态限制的换装装备可以限次上架，仍保留绑定、锁定和交易渠道限制 | [拍卖行](Docs/Modules/Auction.md) |
-| 存储 | 优化选角和战斗记录读取，分批归档较早的战斗明细 | [服务端](Server/src) |
-
-## 完整包目录
-
-| 路径 | 用途 |
-| --- | --- |
-| `CloudServer110/game` | Linux x64 游戏服务、.NET 运行时、GM 网页、数据和配置模板 |
-| `CloudServer110/game/Data/Pvf` | 同一套 Script.pvf 和 110 版 sk.dat，资源版本为 2026.12.24-live.1 |
-| `CloudServer110/gateway` | 账号、登录和更新服务 |
-| `CloudServer110/tools/delta-builder` | Linux 客户端资源增量包制作工具 |
-| `Launcher110/DNF110CloudLauncher.exe` | Windows x64 登录器 1.2.11 参考构建，含运行时 |
-| `Source` | 源码、测试、文档、资源制作工具和登录器构建素材 |
-
-## 第一次使用
-
-1. 下载 ZIP 和同页的 SHA256SUMS.txt。Linux 下在下载目录运行 `sha256sum -c SHA256SUMS.txt`。Windows 下用 `Get-FileHash .\110CN-20261229-58bab80-full.zip` 对照摘要。解压到新目录后可在包根目录运行 `sha256sum -c SHA256SUMS` 逐文件校验。
-2. 将 CloudServer110 目录放在独立的 Linux x64 测试主机上。按目录内的 README-110CN.md 准备自己的空 MySQL 8.4 数据库和新证书。若解压时丢失执行权限，在该目录运行 `chmod +x game/Serve100.Host gateway/HF100.CloudGateway tools/delta-builder/DeltaBuilder`。使用 Bash 执行部署脚本。
-3. 自备匹配的 110CN 64 位客户端。先备份客户端资源，再同步完整包里的 Script.pvf。服务端应保持本包 110 版的 Script.pvf 与 sk.dat 配套。已有完整 PVF 时无需再次运行修改脚本。
-4. 登录器使用独立的 DNF110ReferenceLauncher 配置目录。默认网关为 `https://127.0.0.1:7443`，全零指纹为占位值。请在服务器设置里填入自己的 HTTPS 地址和新证书的 SHA-256 指纹。
-5. 如需客户端自动更新，按部署说明用 `publish-client-update.sh` 从专用目录生成清单。只放入你准备分发的客户端文件。请将数据库、生产配置和证书留在更新目录之外。
-
-## 从完整包重新编译
-
-在 Windows 安装 PowerShell 7 和 .NET 10 SDK。在解压根目录执行下列命令，选择一个全新的输出目录。
+先在 Windows x64 安装 Git、PowerShell 7.2 或更新版、.NET 10 SDK。用 PowerShell 7 的 pwsh 执行下列命令。首次发布需要从 NuGet 获取依赖和 Windows、Linux 运行时包。建议在短路径下预留 10 GB 空间。服务端运行环境为 Linux x64 和 MySQL 8.4。
 
 ```powershell
-./Source/CloudLauncher/Build-110CN.ps1 -PvfPath ./CloudServer110/game/Data/Pvf/Script.pvf -ClientAssets ./Source/CloudLauncher/UI110/ClientAssets -OutputDirectory ./Rebuilt
+git clone --single-branch --branch share/110cn-build https://github.com/likingsdee/110cn.git
+cd 110cn
+pwsh -File ./Build-110CN.ps1 -Target Server -Download
 ```
 
-参考版从同一份工程重新编译，按 1.2.11 标记登录器版本，隔离默认连接设置，并替换示例中的公网地址。包内不含完整游戏客户端、客户端补丁集、生产环境配置、SSH 凭据、服务器证书、玩家数据或数据库备份。依赖特定客户端版本及外部素材的功能需要自行配套验证。
+这一步从 [本版 Release](https://github.com/likingsdee/110cn/releases/tag/110cn-build-20261230-efe7e68) 获取素材，编译游戏服、网关和增量工具，将配套 Script.pvf 和 sk.dat 一起放进 `artifacts/110cn/Server-2026.12.29-efe7e68/CloudServer110`。只需要服务端时，到这里即可转到[部署指南](CloudLauncher/Deployment110/README-110CN.md)。如果只想检查源码能否编译，用 `-Target Compile`，无需 Release 或客户端，输出缺少运行素材。
 
-原工程的署名、许可和第三方说明见 [LICENSE_STATUS.md](LICENSE_STATUS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [Licenses](Licenses)。
+## 同时构建服务器、登录器、更新目录和玩家 ZIP
+
+服主先用 `Get-FileHash 'D:\110CN\DNF.exe' -Algorithm SHA256` 核对**自己已有**的程序，将下面示例的路径换成实际位置。指定文件只读，脚本不会启动游戏或覆盖输入。
+
+| Release 模式接受的程序 | SHA-256 |
+| --- | --- |
+| 2026.12.16-live.6 基线，47.0.16.0，232853504 字节 | `1027c97e80aa5e7bd46554e9d097be67a35d8975bee3db7b48e7d61e18a6813a` |
+| 已配套的目标版本，232943616 字节 | `f5828a232e47b22adde2d50eeda7f6429555e92ea6a6407c77d5c9f23128806f` |
+
+仅看版本号不能确认兼容。素材 ZIP 含程序差分，基线匹配时在临时目录生成目标程序并复验，已有目标程序时直接使用。拿到其他版本的原版程序会停止，不能保证任意原版客户端都能当构建基线。只使用自己有权使用和分发的文件。
+
+```powershell
+pwsh -File ./Build-110CN.ps1 -Target All -Download -DnfPath 'D:\110CN\DNF.exe' -OutputDirectory ./artifacts/first
+```
+
+也可以手动下载 [110CN-BuildInputs-efe7e68.zip](https://github.com/likingsdee/110cn/releases/download/110cn-build-20261230-efe7e68/110CN-BuildInputs-efe7e68.zip)，保持 ZIP 原样放在仓库根目录，省略 `-Download`。存放在别处时用 `-Inputs 'D:\Downloads\110CN-BuildInputs-efe7e68.zip'`。自动下载只保留本次构建所需的临时副本。[清单](CloudLauncher/ClientPack110/inputs.json) 固定了版本、附件及各文件的摘要。Release 的 Source code 压缩包只有源码。已有完整 NuGet 离线缓存可加 `-NuGetPackages 'D:\nuget\packages'`。
+
+| 输出内容 | 用途 |
+| --- | --- |
+| `CloudServer110` | 整个目录上传到自己的新服务器。按其中 README 建库、生成独立 TLS 证书并配置服务。 |
+| `CloudServer110/client-updates` | 网关读取 manifest.json 和 files 里的 9 项更新。只构建 Server 不生成这部分。 |
+| `Launcher110/DNF110CloudLauncher.exe` | 用仓库中的 WPF 源码和 7 张 PNG 编译的 Windows x64 登录器。 |
+| `110CN-Client-2026.12.29-efe7e68.zip`、`SHA256SUMS.txt` | 发给玩家的补丁及摘要。玩家自备匹配的完整 110CN 客户端，备份后解压到根目录。 |
+
+玩家 ZIP 内含新编译的登录器、说明、DNF.exe、Script.pvf、sk.dat、dstr.dat，以及斗萝重做的 audio.xml、两个女法师特效 NPK 和两个音效 NPK。服务端与玩家包共用同一份 PVF 和 sk.dat。不会打入账号、数据库、服务器配置、证书私钥或整套游戏目录。
+
+## 给自己的服预设地址
+
+默认登录器使用回环地址和占位指纹。玩家可在「设置」中填写服主公布的 HTTPS 网关地址和证书 SHA-256 指纹。也可以先按部署指南生成证书，随后执行以下命令，换成自己的地址和指纹。只提供公开指纹，切勿填入证书密码或私钥。
+
+```powershell
+$pin = Read-Host '输入 configure-tls.sh 显示的证书 SHA-256 指纹值'
+pwsh -File ./Build-110CN.ps1 -Target Client -Download -DnfPath 'D:\110CN\DNF.exe' -GatewayUrl 'https://example.org:7443' -CertificateSha256 $pin -Version 'group.1' -OutputDirectory ./artifacts/group1
+```
+
+`Client` 只编译登录器并制作补丁与更新目录。将 `artifacts/group1/client-updates` 部署在服务器的 `CloudServer110` 下，发给玩家 `110CN-Client-group.1.zip` 和校验文件。若已部署旧版，先备份原更新目录，先传齐 files 再切换 manifest.json。服务器端也要同步同版本的 PVF 与 sk.dat，并在维护窗口重启游戏服。不要用构建输出覆盖已配置的 cloud.env、tls、游戏存档或数据库。
+
+## 修改自己的素材再打包
+
+```powershell
+pwsh -File ./Build-110CN.ps1 -Target Prepare -Download -DnfPath 'D:\110CN\DNF.exe' -OutputDirectory ./artifacts/materials
+# 在 artifacts/materials 副本中调整对应文件，保留目录结构
+pwsh -File ./Build-110CN.ps1 -Target All -Inputs ./artifacts/materials -Version 'group.2' -OutputDirectory ./artifacts/group2
+```
+
+`Prepare` 产生 16 项独立输入。传入目录时视为服主自备的可信素材，仅读取[固定文件列表](CloudLauncher/ClientPack110/Program.cs)中的文件，允许自定义内容，不再强制比对 Release 的摘要。请自行核实版本兼容性。构建完成前会逐项校验更新资源和 ZIP。所有构建都要求使用新输出目录。默认位置为 `artifacts/110cn/<目标>-<版本>`。自备素材、密钥及产物请放在 Git 之外或被忽略的 artifacts 下。
+
+## 版本和授权
+
+本分支在上一份分享快照的基础上同步服务端至 `efe7e68`，含巴卡尔图鉴碎片、未央入场、幽暗岛周常及网吧和公会增益的更新。配套 PVF 已包含幽暗岛周常改动。源码入口为 [Server](Server)、[CloudLauncher](CloudLauncher) 和[根目录构建脚本](Build-110CN.ps1)。
+
+本分支公开源码，沿用原项目署名与授权说明。顶层许可尚未确定，客户端资源与第三方依赖各自适用原有条款。参见 [LICENSE_STATUS.md](LICENSE_STATUS.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [Licenses](Licenses)。

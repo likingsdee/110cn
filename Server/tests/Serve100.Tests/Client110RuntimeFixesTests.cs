@@ -7828,6 +7828,15 @@ public static class Client110RuntimeFixesTests
             Check.Equal(1080, sentMaster.Single(p => p.Class == 0 && p.Opcode == 1821).Body.Length);
             Check.Equal(16, sentMaster.Single(p => p.Class == 0 && p.Opcode == 1822).Body.Length);
             Check.Equal(4, sentMaster.Single(p => p.Class == 0 && p.Opcode == 1823).Body.Length);
+            // 守护石一级仅授予 1276，清理不属于本角色的旧等级和未激活的训练官。
+            Check.Bytes(Convert.FromHexString("01FC040000000000000000000000000000"), sentMaster.Single(p => p.Opcode == 473).Body);
+            Check.Bytes(Convert.FromHexString("05FD040000FE040000FF0400000005000001050000"), sentMaster.Single(p => p.Opcode == 474).Body);
+            Check.True(sentMaster.All(p => p.Opcode != 475));
+            Check.Equal(1280u, Client110CharacterBenefits.Guardian(5));
+            Check.Throws<ArgumentOutOfRangeException>(() => Client110CharacterBenefits.Guardian(0));
+            Check.Throws<ArgumentOutOfRangeException>(() => Client110CharacterBenefits.Guardian(6));
+            await Client110GuildHallModule.ProjectTownHallAsync(ctxSolo, coreGuild, extStore, 3, default, fixedNow);
+            Check.True(sentSolo.All(p => p.Opcode is not (473 or 474)));
             Check.True(sentMaster.All(p => !(p.Class == 0 && p.Opcode == 1714)), "进城与公会大厅同步严禁误发 N1714 周贡献换算弹窗");
             uint accumulatedCoin = extStore.Mutate(1001u, fixedNow, rec => rec.Members[chMaster.Id].GuildCoin, coreGuild, persist: false);
             Check.True(accumulatedCoin >= 1080u, "通关(30)+捐献(1000)+自动出勤(50) 后端应累计 >= 1080 硬币");
@@ -7883,6 +7892,7 @@ public static class Client110RuntimeFixesTests
             Check.True(sentMember.Count==0);
             var n1822Bought = sentMaster.Single(p => p.Class == 0 && p.Opcode == 1822);
             Check.Equal((byte)2, n1822Bought.Body[0]);
+            Check.True(sentMaster.All(p => p.Opcode != 473));
             Check.True(sentMaster.All(p => !(p.Class == 0 && p.Opcode == 1714)), "购买训练官 Buff 严禁误发 N1714 周贡献换算弹窗");
 
             // Action 6 (npcId == 0!): 激活训练官 Buff 5001
@@ -7890,6 +7900,26 @@ public static class Client110RuntimeFixesTests
             await hallHandler.HandleAsync(MakeC1762(13, 6, 0u, slots: [5001u]), ctxMaster, CancellationToken.None);
             var n1822Active = sentMaster.Single(p => p.Class == 0 && p.Opcode == 1822);
             Check.Equal((byte)3, n1822Active.Body[0]);
+            var effects = sentMaster.Single(p => p.Opcode == 473);
+            Check.Equal(33, effects.Body.Length);
+            Check.Equal((byte)2, effects.Body[0]);
+            Check.Equal(1276u, BinaryPrimitives.ReadUInt32LittleEndian(effects.Body.AsSpan(1)));
+            Check.Equal(1281u, BinaryPrimitives.ReadUInt32LittleEndian(effects.Body.AsSpan(17)));
+            Check.True(sentMaster.IndexOf(n1822Active) < sentMaster.IndexOf(effects));
+            sentMaster.Clear();
+            var activeOwner = sMaster.Snapshot.Get<LocalAccountSnapshot>()!;
+            await Client110CharacterBuffProjection.RestoreDungeonAsync(ctxMaster, 13, activeOwner, default);
+            Check.Bytes(effects.Body, sentMaster.Single().Body);
+            sentMaster.Clear();
+            await Client110CharacterBuffProjection.RestoreDungeonAsync(ctxMaster, 13, activeOwner with { Epoch = activeOwner.Epoch + 1 }, default);
+            await Client110CharacterBuffProjection.RestoreDungeonAsync(ctxMaster, 13, activeOwner with { Selected = chSolo }, default);
+            Check.Equal(0, sentMaster.Count);
+            await hallHandler.HandleAsync(MakeC1762(13, 6, 0u, slots: []), ctxMaster, default);
+            Check.Bytes(Convert.FromHexString("01FC040000000000000000000000000000"), sentMaster.Single(p => p.Opcode == 473).Body);
+            Check.Bytes(Convert.FromHexString("05FD040000FE040000FF0400000005000001050000"), sentMaster.Single(p => p.Opcode == 474).Body);
+            sentMaster.Clear();
+            await hallHandler.HandleAsync(MakeC1762(13, 6, 0u, slots: [5001u]), ctxMaster, default);
+            Check.Bytes(effects.Body, sentMaster.Single(p => p.Opcode == 473).Body);
 
             // Action 4 & 5 (npcId == 0!): 守护石制作纯粹结晶体 1004 与取消制作
             sentMaster.Clear();

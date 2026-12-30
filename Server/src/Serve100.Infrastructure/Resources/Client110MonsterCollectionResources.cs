@@ -79,7 +79,27 @@ public static class Client110MonsterCollectionResources
         }
 
         var catalog = Parse(monsterText, piecesText, groupText, rewardsText, dropsText, ReadBooster, preloadDropBoosters: false);
+        string? raid;
+        try { raid = pvf.ReadText("contents/2022/bakalraid/etc/bakal.etc", maxBytes); }
+        catch (FileNotFoundException) { raid = null; }
+        if (raid is not null)
+            catalog = catalog with { BakalReward = ParseBakalReward(raid, catalog, ReadBooster) };
         return new Client110MonsterCollectionResourceLoader(catalog, pvf, stackableIndex);
+    }
+
+    // Machine Revolution has no per-kill drops.cos entries. Its raid draws from a single weighted piece booster.
+    internal static Client110BakalPieceReward? ParseBakalReward(string raid, Client110MonsterCollectionCatalog catalog,
+        Func<uint, string?> readBooster)
+    {
+        var values = LocalGameplayResourceText.Integers(LocalGameplayResourceText.Section(raid, "MONSTER PIECE REWARD"));
+        if (values.IsEmpty) return null;
+        if (values.Length != 2 || values[0] is < 1 or > 255 || values[1] <= 0
+            || readBooster((uint)values[1]) is not { } text
+            || ParseDropBoosterTable((uint)values[1], 0, text, catalog.Pieces, catalog.StackableToPieceNo) is not { } pool
+            || pool.Candidates.Sum(c => c.Weight) != pool.TotalWeight
+            || pool.Candidates.Any(c => !catalog.Monsters.TryGetValue(c.CollectionNo, out var monster) || monster.GroupNo != 13))
+            throw new InvalidDataException("Invalid Bakal MONSTER PIECE REWARD pool");
+        return new(values[0], pool);
     }
 
     public static Client110MonsterCollectionCatalog Parse(

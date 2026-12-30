@@ -11,6 +11,7 @@ public static partial class Client110BakalRaidModule
 {
     public sealed partial class Client110BakalRaidCoordinator
     {
+        internal Client110MonsterCollectionCatalog? MonsterCollection { get; set; }
         private const byte CardPresentationCompleteKind = 0xFE;
         private const int MaxPendingAuctionDebits = 1024;
         private readonly Dictionary<(string Account, ushort CharacterId), List<BakalPendingAuctionDebit>> _pendingAuctionDebits = [];
@@ -1730,12 +1731,20 @@ public static partial class Client110BakalRaidModule
                     attachments.ToImmutable());
                 uint createdUnix = checked((uint)Math.Clamp(_clock.GetUtcNow().ToUnixTimeSeconds(), 1, uint.MaxValue));
                 bool preferDirectBag = grant.Gold == 0 && !string.Equals(grant.MailSender, "巴卡尔攻坚战竞拍", StringComparison.Ordinal);
+                // Use an independent draw stream. A retried flip keeps its original rolls and its original receipt.
+                int draw = 0;
+                ImmutableArray<int> pieces = grant.ContentCode == "bakal_raid_flip" && MonsterCollection?.BakalReward is { } reward
+                    ? reward.Draw(bound => (int)Client110LegionPreBakalModule.DeterministicDraw(
+                        $"{grant.DeliveryKey}:monster-pieces", draw++, (uint)bound))
+                    : [];
                 var result = await context.Session.SubmitAsync(
                     new LocalSystemMailCommand(grant.DeliveryKey, draft, createdUnix, PreferDirectBag: preferDirectBag)
-                    { ExpectedScope = recipientScope },
+                    { ExpectedScope = recipientScope, BakalPieces = pieces },
                     token);
                 if (result.Outcome is LocalCommerceOutcome { Result: LocalCommerceStatus.MailDelivered } deliveredOutcome)
                 {
+                    if (deliveredOutcome.BakalCollection is { } collection)
+                        await Client110MonsterCollectionModule.SendPieceUpdateAndMonsterAsync(context, sequence, collection, MonsterCollection, token);
                     await Client110LegionPreBakalModule.ProjectDirectRewardDeliveryAsync(context, sequence, priorAssets, deliveredOutcome, token);
                     return true;
                 }

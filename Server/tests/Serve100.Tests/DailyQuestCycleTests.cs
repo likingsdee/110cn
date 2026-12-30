@@ -21,6 +21,8 @@ internal static partial class DailyQuestCycleTests
         yield return ("Regional daily accepted combat deaths cross dungeons and claim once before the six oclock refresh",()=>RegionalCycle(false));
         yield return ("Daily quest character lifecycle with SQLite",()=>Cycle(false));
         yield return ("Daily quest legacy receipt migration and active event save",LegacyMigration);
+        yield return ("Dusky Island proof 22544 turns in once per Thursday week across reconnect and legacy migration",DuskyWeekly);
+        yield return ("110 town ping projects Dusky Island proof reset without an active daily quest",DuskyOnline);
         yield return ("Daily quest online heartbeat projects a committed new game day over TCP",OnlineProjection);
     }
 
@@ -242,6 +244,140 @@ internal static partial class DailyQuestCycleTests
         await Run(new LocalQuestTriggerCommand(Daily,0,0),LocalGameplayStatus.Progressed,true);
         await Run(command,LocalGameplayStatus.Completed,true);
         Check.True(f.Assets.Receipts.ContainsKey("quest:"+Daily)&&f.Assets.Receipts.ContainsKey($"quest-daily:{Daily}:20261117"));
+    }
+
+    private static LocalQuestDefinition DuskyProof()=>LocalQuestCatalog.Parse(22544,"""
+            [grade]
+            `[proof]`
+            [level]
+            110 10000
+            [attribute]
+            `reset monthly`
+            [/attribute]
+            [type]
+            `[legion operation clear]`
+            [int data]
+            103 17 1
+            [/int data]
+            [reward type]
+            `[item]`
+            [reward int data]
+            10352021 1 10343400 45
+            [/reward int data]
+            [pre required quest]
+            21284
+            [/pre required quest]
+            """,retainUnsupportedEligibility:true,isClient110:true);
+
+    private static async Task DuskyWeekly()
+    {
+        const ushort id=22544,prerequisite=21284;
+        var quest=DuskyProof();
+        Check.True(!LocalDailyQuestRules.Supported(quest));
+        var catalog=new LocalGameplayRulesTests.QuestCatalog(quest,
+            LocalQuestCatalog.Parse(prerequisite,LocalGameplayRulesTests.MeetNpc),quest with {Id=22545}){Award=0};
+        await using var f=await QuestCinematicTests.Fixture.Create("dusky-weekly",catalog:catalog);
+        var now=new DateTimeOffset(2026,12,31,5,59,59,TimeSpan.FromHours(8));
+        var executor=new LocalQuestsExecutor(f.AssetsStore,catalog,new LocalGameplayRulesTests.ProgressionCatalog(110),
+            item=>item is 10352021 or 10343400?Item(item):null,new FoundationExecutor(),clock:()=>now);
+        var refresh=new LocalDailyQuestRefreshCommand();
+        var accept=new LocalQuestAcceptCommand(id);
+        var claim=new LocalQuestCompleteCommand(id);
+        LocalQuestState State()=>f.Account.Selected!.Gameplay.Quests;
+        async Task Run(SessionCommand command,LocalGameplayStatus expected,bool writes)
+        {
+            var effect=await executor.ExecuteAsync(command,f.Context(),default);
+            using var prepared=effect.Prepared;
+            var outcome=(LocalGameplayOutcome)(prepared?.Success??effect).Outcome!;
+            Check.True(expected==outcome.Result,$"{command}: expected {expected}, got {outcome.Result}: {outcome.Reason}");
+            Check.Equal(writes,prepared is not null);
+            Check.True(prepared?.Commit() is null);
+            if(outcome.Apply){f.Account=outcome.Account;f.Assets=outcome.Assets!;f.Replay=outcome.QuestReplay??f.Replay;}
+        }
+        async Task ClearLargo(string evidence)
+        {
+            var clear=new LocalQuestDungeonEvent(evidence,100003433,LocalQuestDungeonEventKind.DungeonCleared){DuskyOperation=17};
+            await f.Save(LocalQuestsRules.AdvanceDungeon(f.Account.Selected!,f.Assets,clear,catalog));
+        }
+
+        var c=f.Account.Selected!;
+        await f.Save(c with {Level=110});
+        await Run(accept,LocalGameplayStatus.Rejected,false);
+        c=f.Account.Selected!;
+        await f.Save(c with {Gameplay=c.Gameplay with {Quests=State() with
+            {Cleared=State().Cleared.Add(prerequisite,1).Add(id,1).Add(22545,1)}}});
+        await Run(refresh,LocalGameplayStatus.Initialized,true);
+        Check.True(State().Cleared.ContainsKey(id)&&State().DailyDay==0);
+        await Run(accept,LocalGameplayStatus.Rejected,false);
+        now=now.AddSeconds(1);
+        Check.True(LocalDailyQuestRules.DuskyRefreshDue(State(),catalog,now));
+        await Run(refresh,LocalGameplayStatus.Initialized,true);
+        Check.True(!State().Cleared.ContainsKey(id)&&State().Cleared.ContainsKey(prerequisite)&&State().Cleared.ContainsKey(22545));
+        await Run(accept,LocalGameplayStatus.Accepted,true);
+        await Run(claim,LocalGameplayStatus.Rejected,false);
+        await ClearLargo("dusky-first");
+        await Run(claim,LocalGameplayStatus.Completed,true);
+        string first=LocalDailyQuestRules.CompletionKey(f.Account.Selected!.Gameplay,quest);
+        Check.True(f.Assets.Receipts.ContainsKey(first)&&first!="quest:22544");
+        await f.Reconnect(Guid.NewGuid());
+        now=now.AddDays(1); // A Friday, but a new calendar year and month.
+        Check.True(!LocalDailyQuestRules.DuskyRefreshDue(State(),catalog,now));
+        await Run(refresh,LocalGameplayStatus.Unchanged,false);
+        await Run(accept,LocalGameplayStatus.Rejected,false);
+        await Run(claim,LocalGameplayStatus.Completed,false);
+        now=now.AddDays(6);
+        await Run(accept,LocalGameplayStatus.Accepted,true);
+        await Run(claim,LocalGameplayStatus.Rejected,false);
+        await ClearLargo("dusky-second");
+        now=now.AddDays(7); // Completed but unclaimed proof carries over.
+        await Run(claim,LocalGameplayStatus.Completed,true);
+        string second=LocalDailyQuestRules.CompletionKey(f.Account.Selected!.Gameplay,quest);
+        Check.True(second!=first&&f.Assets.Receipts.ContainsKey(first)&&f.Assets.Receipts.ContainsKey(second));
+        Check.Equal(Client110WeeklyLimits.Week(now),State().DuskyProofWeek);
+        now=now.AddDays(-7);
+        await Run(accept,LocalGameplayStatus.Rejected,false);
+        await Run(claim,LocalGameplayStatus.Completed,false);
+        Check.Equal(2u,f.Assets.Items.Single(i=>i.Template.TemplateId==10352021).Count);
+        Check.Equal(90u,f.Assets.Items.Single(i=>i.Template.TemplateId==10343400).Count);
+    }
+
+    private static async Task DuskyOnline()
+    {
+        var quest=DuskyProof();
+        var catalog=new LocalGameplayRulesTests.QuestCatalog(quest);
+        var bootstrap=new OnlineBootstrap();
+        await using var session=new GameSession(8,bootstrap);
+        await using var f=await QuestCinematicTests.Fixture.Create("dusky-ping",session.Id,catalog);
+        var now=DateTimeOffset.UtcNow;
+        var c=f.Account.Selected!;
+        await f.Save(c with {Level=110,Gameplay=c.Gameplay with {Quests=c.Gameplay.Quests with
+            {DuskyProofWeek=Client110WeeklyLimits.Week(now.AddDays(-7)),Cleared=c.Gameplay.Quests.Cleared.Add(21284,1).Add(quest.Id,1)}}});
+        bootstrap.State=new OnlineState(f.Account,f.Assets);
+        var progression=new LocalGameplayRulesTests.ProgressionCatalog(110);
+        bootstrap.Inner=new LocalQuestsExecutor(f.AssetsStore,catalog,progression,_=>null,
+            new LocalEntryExecutor(f.EntryStore,new LocalEntryTests.SyntheticTemplates(),progression:progression),clock:()=>now);
+        await session.SubmitAsync(new ObserveFrameCommand("SyntheticDailyBootstrap"));
+        using var entry=new LocalEntryModule(f.EntryStore,[],()=>0);
+        var handler=Client110QuestsCommerceModule.Routes(entry.Routes(),catalog).Single(x=>x.Key.Opcode==LocalEntryPackets.PingOpcode).Value;
+        var sent=new List<WirePacket>();
+        var context=new RouteContext(session,(raw,_)=>
+        {
+            sent.Add(PacketCodec.Decode(raw,TransportKind.Game,PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        },(_,_)=>ValueTask.CompletedTask){Client110Bridge=true};
+        var body=new byte[17];
+        var ping=new WirePacket(TransportKind.Game,PacketDirection.ClientToServer,1,LocalEntryPackets.PingOpcode,10,false,body,body);
+        await handler.HandleAsync(ping,context,default);
+        var durable=(await f.EntryStore.ReadLocalEntryAsync(f.Account.OwnerGuid,f.Account.Epoch,default)).Selected!;
+        Check.True(!durable.Gameplay.Quests.Cleared.ContainsKey(quest.Id));
+        Check.Equal(Client110WeeklyLimits.Week(now),durable.Gameplay.Quests.DuskyProofWeek);
+        Check.Bytes(Client110QuestPackets.AvailableQuests(110,[quest.Id]),sent.Single(p=>p.Opcode==Client110QuestPackets.AvailableQuestsOpcode).Body);
+        var expected=Client110QuestsCommerceModule.BuildClearedQuestIds(durable,quests:catalog);
+        Check.True(!expected.Contains((uint)quest.Id));
+        Check.Bytes(Client110QuestPackets.ClearedQuests(expected),sent.Single(p=>p.Opcode==Client110QuestPackets.ClearedQuestsOpcode).Body);
+        sent.Clear();
+        await handler.HandleAsync(ping,context,default);
+        Check.Equal(LocalEntryPackets.PingOpcode,sent.Single().Opcode);
     }
 
     private static async Task OnlineProjection()

@@ -57,7 +57,7 @@ public static class LocalBattlePassGameplayEvents
             else if(pair.Key.StartsWith("quest:",StringComparison.Ordinal)||pair.Key.StartsWith("quest-daily:",StringComparison.Ordinal))
             {
                 var result=Read<LocalQuestCompletionReceipt>(receipt.Result);
-                if(result is not null&&(result.DailyDay==0?pair.Key=="quest:"+result.QuestId
+                if(result is not null&&(result.DailyDay==0?pair.Key==LocalDailyQuestRules.StandardCompletionKey(nextCharacter.Gameplay.Quests,result.QuestId)
                     :result.DailyDay==nextCharacter.Gameplay.Quests.DailyDay
                         &&pair.Key==LocalDailyQuestRules.DatedCompletionKey(result.QuestId,result.DailyDay))
                     &&previous.Gameplay.Quests.Cleared.GetValueOrDefault(result.QuestId)==0

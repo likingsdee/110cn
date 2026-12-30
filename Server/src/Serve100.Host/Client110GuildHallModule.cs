@@ -17,6 +17,7 @@ public static class Client110GuildHallModule
         byte[] NpcInfoAll,
         byte[] BenefitInfoAll,
         byte[] TrainerBuff,
+        Client110GuildBenefits Benefits,
         byte[] WaitContrib);
 
     private sealed record HallActionOutcome(
@@ -25,7 +26,8 @@ public static class Client110GuildHallModule
         uint ErrorCode,
         string? NoticeText,
         string Reason,
-        List<(ushort Opcode, byte[] Body)> Notices);
+        List<(ushort Opcode, byte[] Body)> Notices,
+        Client110GuildBenefits? Benefits = null);
 
     /// <summary>
     /// 构造融合 110CN 扩展字段的完整 N70 负载：
@@ -362,6 +364,8 @@ public static class Client110GuildHallModule
 
             foreach (var (opcode, body) in outcome.Notices)
                 await context.SendAsync(NoticeFrame(opcode, body, packet.Sequence), token);
+            if (outcome.Accepted && outcome.Benefits is { } benefits)
+                await Client110CharacterBuffProjection.GuildAsync(context, packet.Sequence, benefits, token);
 
             if (outcome.Accepted && outcome.Action==3 &&
                 Client110GuildRules.BenefitSpecs.TryGetValue(req.Arg0,out var benefit) && benefit.IsCommon)
@@ -468,7 +472,7 @@ public static class Client110GuildHallModule
             3 => ExecutePurchaseBenefitLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             4 => ExecuteCraftStartLocked(rec, member, coreGuild, actor, membership, grade, req.NpcId, req.Arg0, unix),
             5 => ExecuteCraftCancelLocked(rec, member, grade, req.Arg0),
-            6 => ExecuteTrainerSaveSlotsLocked(member, req.TrainerActiveIds, unix),
+            6 => ExecuteTrainerSaveSlotsLocked(rec, member, req.TrainerActiveIds, unix),
             _ => RejectAction(req.Action, 14, "不支持的公会大厅操作。", "unsupported_action")
         };
     }
@@ -775,6 +779,7 @@ public static class Client110GuildHallModule
     }
 
     private static HallActionOutcome ExecuteTrainerSaveSlotsLocked(
+        Client110GuildRecord rec,
         Client110GuildMemberExtState member,
         uint[] requestedActiveIds,
         long unix)
@@ -811,7 +816,7 @@ public static class Client110GuildHallModule
         {
             (Client110GuildHallPackets.TrainerBuffNoticeOpcode, Client110GuildHallPackets.TrainerBuffInfo(member.TrainerBuffStates))
         };
-        return new(true, 6, 0, null, $"trainer_slots_saved_{activeSet.Count}", notices);
+        return new(true, 6, 0, null, $"trainer_slots_saved_{activeSet.Count}", notices, Client110GuildBenefits.From(rec, member));
     }
 
     private static HallSyncPayloads BuildFullHallSyncLocked(
@@ -831,6 +836,7 @@ public static class Client110GuildHallModule
             NpcInfoAll: BuildNpcInfoAll(rec),
             BenefitInfoAll: BuildBenefitInfoAll(rec, member),
             TrainerBuff: Client110GuildHallPackets.TrainerBuffInfo(member.TrainerBuffStates),
+            Benefits: Client110GuildBenefits.From(rec, member),
             WaitContrib: Client110GuildHallPackets.WaitContribInfo(member.WaitContribution));
     }
 
@@ -849,6 +855,7 @@ public static class Client110GuildHallModule
         await context.SendAsync(NoticeFrame(Client110GuildHallPackets.NpcBenefitAllNoticeOpcode, payloads.BenefitInfoAll, sequence), token);
         await context.SendAsync(NoticeFrame(Client110GuildHallPackets.TrainerBuffNoticeOpcode, payloads.TrainerBuff, sequence), token);
         await context.SendAsync(NoticeFrame(Client110GuildHallPackets.WaitContribNoticeOpcode, payloads.WaitContrib, sequence), token);
+        await Client110CharacterBuffProjection.GuildAsync(context, sequence, payloads.Benefits, token);
     }
 
     private static byte[] BuildNpcInfoAll(Client110GuildRecord rec)

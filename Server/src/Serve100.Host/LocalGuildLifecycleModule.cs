@@ -283,7 +283,13 @@ public sealed class LocalGuildLifecycleModule(ILocalGuildLifecycleStore guilds,I
             {
                 if(changes.TryGetValue(selected.Id,out var membership))
                 {
-                    if(membership is null)frames.Add(Frame(0,151,packet.Sequence,[]));
+                    if(membership is null)
+                    {
+                        frames.Add(Frame(0,151,packet.Sequence,[]));
+                        if(peer.Client110Bridge)
+                            frames.Add(Frame(0,Client110CharacterBuffPackets.RemoveOpcode,packet.Sequence,
+                                Client110CharacterBuffPackets.Remove(Client110CharacterBenefits.GuildIds)));
+                    }
                     else if(plan.Operation is LocalGuildLifecycleOperation.Grade or LocalGuildLifecycleOperation.Delegate)
                         frames.Add(Frame(0,140,packet.Sequence,[membership.Grade]));
                     frames.Add(Frame(0,2,packet.Sequence,LocalActorProjection.Mode0(peer,LocalEntryModule.View(selected))));

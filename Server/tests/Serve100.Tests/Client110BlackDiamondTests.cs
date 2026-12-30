@@ -25,6 +25,8 @@ internal static class Client110BlackDiamondTests
             ClearExpAndFreePaidCardAsync);
         yield return ("BlackDiamond real-time projection (N66/N1755/N487), duel suppression & online expiry",
             OnlineProjectionDuelAndExpiryAsync);
+        yield return ("BlackDiamond real-time projection: PC room and guild buffs across special lobby, character switch and duel",
+            CharacterBenefitsAcrossChannelsAsync);
     }
 
     public static IEnumerable<(string, Func<Task>)> FullCases()
@@ -265,6 +267,50 @@ internal static class Client110BlackDiamondTests
         return Task.CompletedTask;
     }
 
+    private static async Task CharacterBenefitsAcrossChannelsAsync()
+    {
+        await using var session = new GameSession(16, new NoopExecutor());
+        var premium = LocalAccountPremium.Empty with { Complimentary110Benefits = true };
+        var (town, _) = BuildReadyTownState(FixedNow, premium, fatigue: 188, limit: 188, ownerOverride: session.Id);
+        var character = town.Selected! with { Gameplay = town.Selected!.Gameplay with { Guild = new(1001u, "星辰公会", 4, 1u) } };
+        var account = town with { Phase = LocalEntryPhase.Selected, Selected = character, Characters = [character] };
+        var lobby = new LocalChannelState(LocalChannelKind.SpecialLobby, true, new(146, 1, 300, 200, 0))
+            { SpecialChannelId = 81, SelectionGeneration = 1 };
+        var store = new Client110GuildStateStore();
+        store.Mutate(1001u, FixedNow, guild =>
+        {
+            guild.Npcs[Client110GuildRules.GuardianStoneNpcId].Level = 5;
+            Client110GuildStateStore.EnsureMember(guild, character.Id, character.Name, FixedNow).TrainerBuffStates[0] = 3;
+            return true;
+        });
+        var sent = new List<WirePacket>();
+        var ctx = new RouteContext(session, (raw, _) =>
+        {
+            sent.Add(PacketCodec.Decode(raw, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        await session.SubmitAsync(new SeedSnapshotCommand(account, lobby), default);
+        await Client110CharacterBuffProjection.ReconcileLobbyAsync(ctx, 1, "LocalEntrySpecialLobbyLoading", store, default);
+        Check.Equal((byte)3, sent.Single(p => p.Opcode == 1822).Body[0]);
+        Check.Equal(1280u, BinaryPrimitives.ReadUInt32LittleEndian(sent.Single(p => p.Opcode == 473).Body.AsSpan(1)));
+        sent.Clear();
+        await Client110CharacterBuffProjection.RestoreDungeonAsync(ctx, 2, account, default);
+        var rows = sent.Single().Body;
+        Check.Equal((byte)3, rows[0]);
+        Check.Equal(1249u, BinaryPrimitives.ReadUInt32LittleEndian(rows.AsSpan(1)));
+        Check.Equal(1280u, BinaryPrimitives.ReadUInt32LittleEndian(rows.AsSpan(17)));
+        Check.Equal(1281u, BinaryPrimitives.ReadUInt32LittleEndian(rows.AsSpan(33)));
+        sent.Clear();
+        await session.SubmitAsync(new SeedSnapshotCommand(town, new(LocalChannelKind.Town, true)), default);
+        await Client110CharacterBuffProjection.ReconcileLobbyAsync(ctx, 3, "LocalEntryTownEntered", store, default);
+        Check.Equal((byte)6, sent.Single(p => p.Opcode == 474).Body[0]);
+        sent.Clear();
+        await session.SubmitAsync(new SeedSnapshotCommand(account, new(LocalChannelKind.RankedDuel, true)), default);
+        await Client110CharacterBuffProjection.ReconcileLobbyAsync(ctx, 4, "LocalEntryDuelLoading", store, default);
+        Check.Equal((byte)7, sent.Single(p => p.Opcode == 474).Body[0]);
+        Check.True(sent.All(p => p.Opcode != 473));
+    }
+
     private static async Task OnlineProjectionDuelAndExpiryAsync()
     {
         var activeBd = LocalPremiumRules.Grant(LocalAccountPremium.Empty, LocalPremiumRules.BlackDiamond, 30 * 86400, FixedNow);
@@ -285,6 +331,9 @@ internal static class Client110BlackDiamondTests
 
         var complimentary = LocalAccountPremium.Empty with { Complimentary110Benefits = true };
         await Client110MallGiftModule.ProjectPremiumContractsAsync(ctx, 9, complimentary, FixedNow, false, default, null, isEntry: true);
+        Check.Bytes(Convert.FromHexString("01E1040000000000000000000000000000"),
+            sent.Single(p => p.Class == 0 && p.Opcode == 473).Body);
+        Check.True(sent.All(p => p.Opcode != 475));
         foreach (byte type in new byte[] { 56, 128, 131 })
         {
             var packet = sent.Single(p => p.Opcode == 66 && p.Body.Length == 11 && p.Body[2] == type);
@@ -306,9 +355,23 @@ internal static class Client110BlackDiamondTests
         Check.Equal(120u, LocalDungeonClearExperienceRules.Award([100,0,0,0], new(SampleHash,1m), 0, null, 20));
         Check.Throws<InvalidDataException>(() => LocalDungeonClearExperienceRules.Award([100,0,0,0], new(SampleHash,1m), 0, null, 21));
         sent.Clear();
+        await Client110CharacterBuffProjection.RestoreDungeonAsync(ctx, 9, account with { Premium = complimentary }, default);
+        Check.Bytes(Convert.FromHexString("01E1040000000000000000000000000000"), sent.Single().Body);
+        foreach (var excluded in new[] { duelChannel, new LocalChannelState(LocalChannelKind.SpecialLobby, true) { SpecialChannelId = 82 } })
+        {
+            sent.Clear();
+            await session.SubmitAsync(new SeedSnapshotCommand(account, excluded), default);
+            await Client110MallGiftModule.ProjectPremiumContractsAsync(ctx, 9, complimentary, FixedNow, false, default, null, isEntry: true);
+            await Client110CharacterBuffProjection.RestoreDungeonAsync(ctx, 9, account with { Premium = complimentary }, default);
+            Check.True(sent.All(p => p.Opcode != 473));
+            Check.Bytes(Convert.FromHexString("01E1040000"), sent.Single(p => p.Opcode == 474).Body);
+        }
+        await session.SubmitAsync(new SeedSnapshotCommand(account, channel), default);
+        sent.Clear();
 
         // 1) 普通频道投影：推送 N66(56, rem) + N1755(含56) + N487(3)
         await Client110MallGiftModule.ProjectPremiumContractsAsync(ctx, 10, activeBd, FixedNow, false, default, null, isEntry: true);
+        Check.True(sent.All(p => p.Opcode is not (473 or 474)));
         var n66 = sent.Single(p => p.Class == 0 && p.Opcode == 66 && p.Body.Length == 11 && p.Body[2] == 56);
         Check.Equal(30UL * 86400UL, BinaryPrimitives.ReadUInt64LittleEndian(n66.Body.AsSpan(3, 8)));
         Check.True(sent.Any(p => p.Class == 0 && p.Opcode == Client110MallGiftPackets.PremiumBatchNoticeOpcode), "N1755 must be emitted");

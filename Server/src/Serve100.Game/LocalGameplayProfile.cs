@@ -41,6 +41,8 @@ public sealed record LocalQuestState(ImmutableDictionary<ushort,LocalActiveQuest
     public long DailyDay {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long DailyCycleExpandedSince {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long DuskyProofWeek {get;init;}
     public static LocalQuestState Empty { get; }=new(ImmutableDictionary<ushort,LocalActiveQuest>.Empty,
         ImmutableDictionary<ushort,byte>.Empty);
 }

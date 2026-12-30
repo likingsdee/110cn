@@ -12,7 +12,7 @@ public static class LocalExpertJobRules
     public static string QuestCompletionKey(LocalGameplayProfile profile,ushort id)
         =>profile.ExpertJobGiveUpCount!=0&&IsProfessionQuest(id)
             ?FormattableString.Invariant($"quest:{id}:expert:{profile.ExpertJobGiveUpCount}")
-            :FormattableString.Invariant($"quest:{id}");
+            :LocalDailyQuestRules.StandardCompletionKey(profile.Quests,id);
     public static bool Same(LocalExpertJobState? left,LocalExpertJobState? right)
         =>ReferenceEquals(left,right)||left is not null&&right is not null&&left.Job==right.Job&&left.Level==right.Level
             &&left.Experience==right.Experience&&left.Durability==right.Durability&&left.MachineLevel==right.MachineLevel&&left.Recipes is not null&&right.Recipes is not null&&left.Recipes.SetEquals(right.Recipes);

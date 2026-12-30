@@ -6,6 +6,33 @@ namespace Serve100.Game;
 // and uses the existing game-day calculation. Legacy-save migration is separate.
 public static class LocalDailyQuestRules
 {
+    // Only the 110 Dusky Island proof changes cadence. Leave the PVF objective,
+    // prerequisites, reward rows and every other proof / legion quest alone.
+    private const ushort DuskyProof=22544;
+    private static bool IsDuskyProof(LocalQuestDefinition q)=>q.Id==DuskyProof&&q.Client110Verified
+        &&q.Kind==LocalQuestKind.LegionContentClear&&q.ObjectiveType=="legion operation clear"
+        &&q.Data is [103,17,1]&&!q.AccountShared&&q.UnsupportedReason is null&&!q.HasUnsupportedEligibility;
+
+    public static bool DuskyRefreshDue(LocalQuestState state,ILocalQuestCatalog quests,DateTimeOffset now)=>
+        state.Cleared.ContainsKey(DuskyProof)&&state.DuskyProofWeek<Client110WeeklyLimits.Week(now)
+        &&quests.Get(DuskyProof) is {} quest&&IsDuskyProof(quest);
+
+    private static LocalGameplayProfile RefreshDuskyProof(LocalGameplayProfile profile,ILocalQuestCatalog quests,DateTimeOffset now)
+    {
+        var state=profile.Quests;
+        if(!state.Cleared.ContainsKey(DuskyProof)&&!state.Active.ContainsKey(DuskyProof))return profile;
+        if(quests.Get(DuskyProof) is not {} quest||!IsDuskyProof(quest))return profile;
+        long week=Client110WeeklyLimits.Week(now),prior=state.DuskyProofWeek;
+        if(prior!=0&&(prior<0||prior>DateTime.MaxValue.Ticks||prior%TimeSpan.TicksPerDay!=0
+            ||new DateTime(prior).DayOfWeek!=DayOfWeek.Thursday))
+            throw new InvalidDataException("Saved Dusky Island quest week is invalid");
+        if(prior>=week)return profile;
+        // Undated claims remain spent for their first observed week. Keep any
+        // unclaimed proof across reset and charge it to the week of turn-in.
+        return profile with {Quests=state with {DuskyProofWeek=week,
+            Cleared=prior==0?state.Cleared:state.Cleared.Remove(DuskyProof)}};
+    }
+
     // These quests already had dated receipts before the cycle was expanded.
     private static bool WasDaily(ushort id)=>id is 2683 or 2901 or 2902 or 4099 or 4100 or 8714 or 10019;
     public static bool Supported(LocalQuestDefinition q)=>q.UnsupportedReason is null&&!q.HasUnsupportedEligibility
@@ -16,6 +43,7 @@ public static class LocalDailyQuestRules
 
     public static LocalGameplayProfile Refresh(LocalGameplayProfile profile,ILocalQuestCatalog quests,DateTimeOffset now,bool force=false)
     {
+        profile=RefreshDuskyProof(profile,quests,now);
         var state=profile.Quests;long prior=state.DailyDay;
         long expandedSince=state.DailyCycleExpandedSince;
         if(prior!=0&&!ValidDay(prior)||expandedSince!=0&&(!ValidDay(expandedSince)||expandedSince>prior))
@@ -36,8 +64,13 @@ public static class LocalDailyQuestRules
         "yyyyMMdd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _);
 
     public static bool CanReplayUndatedClaim(LocalQuestState state,LocalQuestDefinition quest)
-        =>Supported(quest)&&!WasDaily(quest.Id)&&state.DailyDay!=0&&state.DailyDay==state.DailyCycleExpandedSince
-            &&state.Cleared.GetValueOrDefault(quest.Id)!=0;
+        =>state.Cleared.GetValueOrDefault(quest.Id)!=0&&(IsDuskyProof(quest)&&state.DuskyProofWeek!=0
+            ||Supported(quest)&&!WasDaily(quest.Id)&&state.DailyDay!=0&&state.DailyDay==state.DailyCycleExpandedSince);
+
+    internal static string StandardCompletionKey(LocalQuestState state,ushort id)
+        =>id==DuskyProof&&state.DuskyProofWeek!=0
+            ?FormattableString.Invariant($"quest:{id}:week:{state.DuskyProofWeek}")
+            :FormattableString.Invariant($"quest:{id}");
 
     public static string CompletionKey(LocalGameplayProfile profile,LocalQuestDefinition q)
     {

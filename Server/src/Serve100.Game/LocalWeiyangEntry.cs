@@ -188,10 +188,12 @@ public static class LocalWeiyangEntryRules
         // Admission receipts frozen before the fatigue-free policy carry a charged
         // AfterProgress; both the legacy charge and the current zero cost are
         // accepted so an in-flight run can still settle after the policy change.
-        var charged=LocalProgressionRules.ChargeFatigue(input.BeforeProgress,input.PlannedAt,true,cost:entry.RunPlan.Resources.Dungeon.EntryFatigue);
+        // The old charge throws when fatigue is zero. Only evaluate it for a
+        // receipt that differs from the current, fatigue-free progression.
         var waived=LocalProgressionRules.ChargeFatigue(input.BeforeProgress,input.PlannedAt,true,cost:0);
         if(body[13]!=2||BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(14,4))!=input.Compass.Slot
-            ||(input.AfterProgress!=waived&&input.AfterProgress!=charged))
+            ||(input.AfterProgress!=waived&&input.AfterProgress!=LocalProgressionRules.ChargeFatigue(
+                input.BeforeProgress,input.PlannedAt,true,cost:entry.RunPlan.Resources.Dungeon.EntryFatigue)))
             throw new InvalidDataException("Weiyang committed admission has a conflicting request or fatigue proof");
         return input;
     }

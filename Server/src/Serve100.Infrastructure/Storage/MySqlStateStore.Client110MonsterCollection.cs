@@ -5,7 +5,7 @@ using Serve100.Game;
 
 namespace Serve100.Infrastructure.Storage;
 
-internal sealed partial class MySqlStateStore : IClient110MonsterCollectionStore, IClient110ItemDictionaryBookmarkStore
+internal sealed partial class MySqlStateStore : IClient110MonsterCollectionStore, IClient110ItemDictionaryBookmarkStore, IClient110BakalRewardStore
 {
     private Client110MonsterCollectionCatalog? _client110MonsterCollection;
     private Func<uint, LocalItemTemplate?>? _client110MonsterCollectionItems;
@@ -37,6 +37,36 @@ internal sealed partial class MySqlStateStore : IClient110MonsterCollectionStore
             return state;
         }
         catch (MySqlException error) { throw new LocalEntryPersistenceException("Client110MonsterCollectionRead", error); }
+    }
+
+    // Commit the collection and character flip receipt together, including the full-bag overflow mail path.
+    public async ValueTask<(IPreparedLocalAssetsWrite Write, Client110MonsterCollectionOutcome Pieces)> PrepareBakalRewardAsync(
+        LocalAccountSnapshot expected, LocalAssetsSnapshot before, LocalCharacter character, LocalAssetsSnapshot next,
+        ImmutableArray<int> pieces, LocalContractGrantProof? contract, LocalChannelTownScene? scene, CancellationToken token)
+    {
+        var catalog = _client110MonsterCollection ?? throw new InvalidDataException("Monster collection catalog unavailable");
+        MySqlWriteTransaction? write = null;
+        try
+        {
+            write = await BeginLocalAccountWriteAsync(token, expected.Account);
+            await LockAssetCharactersAsync(write, character.Id, null, token);
+            var key = MonsterCollectionKey(expected.Account);
+            var previous = await ReadReturnValueAsync<Client110MonsterCollectionState>(write.Connection, write.Transaction, key, token)
+                ?? Client110MonsterCollectionState.Empty;
+            var result = Client110MonsterCollectionRules.ApplyBakalReward(catalog, previous, pieces);
+            if (!ReferenceEquals(previous, result.State))
+                await SaveReturnValueAsync(write, key, result.State, token);
+            var assets = await PrepareGameplayChangeCore(expected, before, character, next, null, token,
+                sharedWrite: write, contractGrant: contract, townScene: scene);
+            return (assets, result);
+        }
+        catch (Exception error)
+        {
+            DisposeFailedLocalWrite(write, error);
+            if (error is MySqlException)
+                throw new LocalEntryPersistenceException("BakalMonsterCollection", error);
+            throw;
+        }
     }
 
     public ValueTask<IPreparedCommandEffect> PrepareMonsterCollectionConvertAsync(

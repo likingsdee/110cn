@@ -311,7 +311,9 @@ internal static class WeiyangHostTests
             context.Snapshot.Get<LocalAccountSnapshot>()!,context.Snapshot.Get<LocalAssetsSnapshot>(),LocalDungeonState.Empty,Reason:"synthetic rollback");
         foreach(var (opcode,body) in new (ushort,byte[])[]{(1782,Dungeon(2,3)),(1783,new byte[33]),(1822,new byte[44]),(1823,new byte[24])})
         {
-            await f.Send(opcode,body,40);Check.Bytes([0,0,0],(await f.Read(1,opcode,40)).Body);await f.Read(0,488,40);await f.Barrier(41);
+            await f.Send(opcode,body,40);Check.Bytes([0,0,0],(await f.Read(1,opcode,40)).Body);var notice=await f.Read(0,488,40);
+            if(opcode==1782)Check.Bytes(LocalServerNoticePackets.Announcement("未央入场记录保存失败，请稍后重试。"),notice.Body);
+            await f.Barrier(41);
         }
         Check.Equal(1,f.Executor.Commands.Count);Check.Equal(1,f.Server.ActiveConnections);Check.Equal(0,f.Sink.Count("ConnectionFailure"));
     }

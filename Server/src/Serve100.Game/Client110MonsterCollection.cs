@@ -62,6 +62,21 @@ public sealed record Client110MonsterDropTable(
 
 public sealed record Client110MonsterDropEntry(uint BoosterId, uint FailDummyId);
 
+public sealed record Client110BakalPieceReward(int DrawCount, Client110MonsterDropTable Pool)
+{
+    public ImmutableArray<int> Draw(Func<int, int> roll)
+    {
+        var pieces = ImmutableArray.CreateBuilder<int>(DrawCount);
+        for (int i = 0; i < DrawCount; i++)
+        {
+            var hit = Client110MonsterCollectionRules.RollDungeonDrop(Pool, roll)
+                ?? throw new InvalidDataException("Invalid Bakal monster piece pool");
+            pieces.Add(hit.PieceNo);
+        }
+        return pieces.MoveToImmutable();
+    }
+}
+
 public sealed record Client110MonsterCollectionCatalog(
     ImmutableDictionary<int, Client110MonsterDefinition> Monsters,
     ImmutableDictionary<int, Client110MonsterPieceDefinition> Pieces,
@@ -73,6 +88,7 @@ public sealed record Client110MonsterCollectionCatalog(
     ImmutableDictionary<(int DropDataNo, uint DungeonId, byte Difficulty), Client110MonsterDropTable> DropTables)
 {
     public const int MaxPieceQuantity = 99999;
+    public Client110BakalPieceReward? BakalReward { get; init; }
 
     public static Client110MonsterCollectionCatalog Empty { get; } = new(
         ImmutableDictionary<int, Client110MonsterDefinition>.Empty,
@@ -173,6 +189,7 @@ public sealed record Client110MonsterCollectionOutcome(
     bool SentByMail = false,
     string? Reason = null) : IModuleOutcome
 {
+    public ImmutableArray<(int PieceNo, int Count)> OverflowPieces { get; init; } = [];
     public string Status => Error == 0 ? "Applied" : "Rejected";
     public ImmutableArray<IModuleState> StateChanges => Account is not null && Assets is not null ? [Account, Assets] : [];
 }
@@ -318,6 +335,28 @@ public static class Client110MonsterCollectionRules
         throw new LocalMonsterCollectionRefusal(3, $"Unsupported conversion mode {mode}");
     }
 
+    public static Client110MonsterCollectionOutcome ApplyBakalReward(
+        Client110MonsterCollectionCatalog catalog,
+        Client110MonsterCollectionState state,
+        ImmutableArray<int> pieces)
+    {
+        if (catalog.BakalReward is not { } reward || pieces.IsDefaultOrEmpty || pieces.Length != reward.DrawCount)
+            throw new InvalidDataException("Invalid Bakal monster piece count");
+        var deltas = ImmutableArray.CreateBuilder<Client110MonsterPieceDelta>();
+        var failures = ImmutableArray.CreateBuilder<(int PieceNo, int Count)>();
+        foreach (var group in pieces.GroupBy(p => p))
+        {
+            if (!reward.Pool.Candidates.Any(c => c.PieceNo == group.Key))
+                throw new InvalidDataException("Invalid Bakal monster piece");
+            var (next, added, overflow, colNo) = ApplyGrantPiece(catalog, state, group.Key, group.Count());
+            state = next;
+            if (added > 0) deltas.Add(new(colNo, group.Key, added, 3));
+            if (overflow > 0) failures.Add((group.Key, overflow));
+        }
+        return new Client110MonsterCollectionOutcome(0, state, PieceDeltas: deltas.ToImmutable())
+            { OverflowPieces = failures.ToImmutable() };
+    }
+
     public static Client110MonsterCollectionState ApplyUpgrade(
         Client110MonsterCollectionCatalog catalog,
         Client110MonsterCollectionState state,
@@ -385,6 +424,13 @@ public static class Client110MonsterCollectionRules
     }
 }
 
+public interface IClient110BakalRewardStore
+{
+    ValueTask<(IPreparedLocalAssetsWrite Write, Client110MonsterCollectionOutcome Pieces)> PrepareBakalRewardAsync(
+        LocalAccountSnapshot expected, LocalAssetsSnapshot before, LocalCharacter character, LocalAssetsSnapshot next,
+        ImmutableArray<int> pieces, LocalContractGrantProof? contract, LocalChannelTownScene? scene, CancellationToken token);
+}
+
 public interface IClient110MonsterCollectionStore
 {
     Task<Client110MonsterCollectionState> ReadMonsterCollectionAsync(LocalAccountSnapshot expected, CancellationToken token);
@@ -425,10 +471,15 @@ public sealed class Client110MonsterCollectionExecutor(
         if (current.Selected is null)
             return new("Client110MonsterCollection", new Client110MonsterCollectionOutcome(3, Client110MonsterCollectionState.Empty, Reason: "No character selected"));
 
-        // Dungeon drop piece grants are allowed during active dungeon runs; town UI mutations require TownReady.
+        // Only account collection data is mutable in a loaded practice room. Inventory and mail stay town-only.
+        var run = context.Snapshot.Get<LocalDungeonState>();
+        bool practice = command is Client110MonsterCollectionConvertCommand or Client110MonsterCollectionUpgradeCommand
+            && run is { Phase: LocalDungeonPhase.Ready, Gate: LocalTrainingRoomRules.Gate }
+            && LocalTrainingRoomRules.PartyPractice(run.Definition)
+            && (run.SharedPartyGeneration == Guid.Empty || LocalPartyDungeonGuardExecutor.CurrentSharedScene(context.Snapshot, current, run));
         if (command is not Client110MonsterPieceGrantCommand
             && (current.Phase != LocalEntryPhase.TownReady
-                || context.Snapshot.Get<LocalDungeonState>()?.Current(current) == true
+                || run?.Current(current) == true && !practice
                 || context.Snapshot.Get<LocalTownRecovery>()?.Current(current) == true))
         {
             return new("Client110MonsterCollection", new Client110MonsterCollectionOutcome(19, Client110MonsterCollectionState.Empty, Reason: "Town ready required"));

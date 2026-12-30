@@ -1,0 +1,35 @@
+{
+  "version": "2026.12.29-efe7e68",
+  "archive": "110CN-BuildInputs-efe7e68.zip",
+  "sha256": "46bce62163c7bde80d71fddb865135320992091f58d34df196b1616a61043a45",
+  "files": {
+    "Script.pvf": "1791b12339bad3896cb19c8d31495462692975923eac0b2b59865da5818a0d0c",
+    "dstr.dat": "2dd9ee006d275b7ab6da782417dca1a111c11edfcdfa0ffc9b254fcf36c9f7d5",
+    "ImagePacks2/sprite_character_mage_effect_exticion.NPK": "09be0eb41d35affe4e10eb008b73bb1eedcbdb64a15e0b4e56e4a0cb896d5fdc",
+    "ImagePacks2/sprite_character_mage_effect_dragonspearadvent.NPK": "30b8e36641448ca17a6b71193bda0c37432c2cdd67eeab420f8377039b77fa40",
+    "audio.xml": "e3073073c77ec638c6a1850ff45925268b883929980b610523a4ca70c69fa741",
+    "SoundPacks/sounds_char_wizard.npk": "f34652187f0abd6f15ee8232d53b6102f4acf6e61b656e38e2ef3f7212c649a2",
+    "SoundPacks/sounds_char_wizard_effect.npk": "c66e12747d05c61aaa0199283c9597648459628cb2167e610d3cd57fdc4668c6",
+    "sk.dat": "bba291f6c68e759599c6d0b07d7a31c2cc72694ae1188c7d33a61eac7e70ff40",
+    "DNF.exe.patch": "e1f21fe353cf00b4a00560dd4a686c7d63d361d32ccc52a60efd2c757eb64607",
+    "ClientAssets/aside-bg.png": "1725f40a7482be92bc8fcd56a9d48d2d01242f4ba3cf2273b506e01b13e2259a",
+    "ClientAssets/btn-lg.png": "65cbe3c054e9214d32192029ddf72f7ef1436358632bac7e2bd731cd3ea68245",
+    "ClientAssets/btn-login.png": "262ef2803b9f1797546677a44d2233b3088b1ecbeb139dc43ac74cb10164bc10",
+    "ClientAssets/dnf-logo.png": "e3062c679ae289c48e25eda26049f785eb511cb88dee13d2a669f5bddc599cbd",
+    "ClientAssets/gamerole.png": "425df31bab7a0cbc0d7281fb088677be0d0805f41722a598c86a9f2cde5bcde4",
+    "ClientAssets/winbg.png": "17c48eb976cd51814ac6b2f8ab9c73961d9f03ff11e5980922bce610db8064bd",
+    "ClientAssets/window-controls.png": "a043778f128ccbb4fe4a9dc806f632c5b88fa12130bd83b73443145b88d46cea"
+  },
+  "dnf": {
+    "size": 232943616,
+    "sha256": "f5828a232e47b22adde2d50eeda7f6429555e92ea6a6407c77d5c9f23128806f",
+    "delta": {
+      "algorithm": "dnf-copy-v1",
+      "baseSize": 232853504,
+      "baseSha256": "1027C97E80AA5E7BD46554E9D097BE67A35D8975BEE3DB7B48E7D61E18A6813A",
+      "size": 1239052,
+      "sha256": "E1F21FE353CF00B4A00560DD4A686C7D63D361D32CCC52A60EFD2C757EB64607"
+    }
+  },
+  "release": "110cn-build-20261230-efe7e68"
+}

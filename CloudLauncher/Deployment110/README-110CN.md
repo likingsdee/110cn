@@ -76,20 +76,24 @@ bash start-cloud.sh
 
 ---
 
-## 第六步：分发登录器给玩家
+## 第六步：分发玩家补丁
 
-将打包输出的 `Launcher110` 文件夹发给玩家（包含 `DNF110CloudLauncher.exe` 与随包重建版 `Payload/DNF.exe`）：
-1. 玩家打开 `DNF110CloudLauncher.exe`，点击 **服务器设置**，填入 `https://<公网IP>:7443` 和第二步生成的 **SHA-256 指纹**；
-2. 点击 **选择目录** 指向本地 110CN 客户端目录；
-3. 若提示未就绪，点击 **一键准备客户端**（会自动备份原版 `DNF.exe` 与 ACE 到 `.dnf110-backup`）；
-4. 注册账号 → 点击 **开始游戏** 即可原生直连云服务器，游戏启动后可随时关闭登录器。
+使用源码根目录的 Build-110CN.ps1，选择 All 或 Client 生成玩家补丁。只发 `110CN-Client-<版本>.zip`、SHA256SUMS.txt、公开网关地址和证书 SHA-256 指纹。请将 cloud.env、tls 和服务端目录保存在自己的服务器上。
+
+1. 玩家备份匹配版本的完整客户端，解压补丁到游戏根目录。
+2. 打开 DNF110CloudLauncher.exe，选择游戏目录。未预设网关时，到「设置」填写 HTTPS 网关地址与证书指纹，保存设置。
+3. 点击「检查更新」，注册账号后点击「登录游戏」。使用伤害统计时保持登录器运行。
 
 ---
 
-## 附录：发布客户端热更新（如更新 Script.pvf）
+## 附录：发布客户端更新
 
-将更新后的 `Script.pvf`（或 `ImagePacks2/*.npk`、`DNF.exe`）放入服务器的临时目录（如 `/tmp/patch-1.0.1`），执行：
+All 目标已生成 client-updates 目录。使用 Client 目标时，将输出的 client-updates 放进服务端根目录。更新已部署的目录时，先上传 files，最后切换 manifest.json。
+
+也可将全部需要维护的客户端资源放入临时目录后执行下列命令。它会按本次输入重建清单，请保留仍需要分发的文件。输入仅放游戏资源，登录器单独随玩家 ZIP 分发。
+
 ```bash
 bash publish-client-update.sh 1.0.1 /tmp/patch-1.0.1
 ```
-无需重启网关，玩家下次打开登录器或点击“检查资源更新”时即自动校验并下载更新。
+
+网关会重新读取清单。涉及 Script.pvf 或 sk.dat 时，需同步 game/Data/Pvf 中的配套文件并重启游戏服务。
