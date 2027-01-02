@@ -295,3 +295,20 @@ python Plugins/BattleMage110/test_chaser.py "$out\Bm110Rules.dll" -v
 - 单一宿主负责角色、时间和对象快照。对象列表只包含已识别的炫纹实例及其所属角色和过期时间。对象实例编号与资源编号分离。调用时保持数组不变，不向库传客户端内存结构。
 - 对一次命中只提交一个事件。同一命中的额外供球已由旧 40 处理时传 `BM_ALREADY_GENERATED`。每次生成与输入走同一串行顺序。命中和丢失事件更新目标，生成事件保留目标，施放成功后消耗发射机会。
 - 返回非零时没有动作。成功也只返回计划，宿主须在同一时刻及场景复核 owner、epoch、revision、目标和对象后一次应用。放弃计划不扣球。`supplemental` 只供本次消耗，不留库存。对端真实效果、技能伤害与施放后状态必须由配套客户端实现，不能把回放结果作为结算依据。
+
+## 炫纹强压动画同步与柔化待修复
+
+仅针对战法客户端基线 52041B26。使用 PowerShell 7.2+、本地 Pvf110.Cli 和自备的 110US 动画文本。输入目录需包含原客户端的 Script.pvf、sk.dat 和 DNF.exe。动画应从 character/mage/animation/precencia/chasersexplosion.ani 导出，保留原始编码和换行。在本目录运行下面的命令，参数依次为 CLI 路径、客户端副本目录、动画文本及新输出目录。
+
+~~~powershell
+./Sync-ChasersExplosion.ps1 ./Pvf110.Cli.dll ./baseline ./chasersexplosion.ani ./candidate
+~~~
+
+脚本校验输入和输出的完整 SHA256，仅生成独立候选包。预期输出 78735115，sk.dat 不变。只同步 Precencia 的 21 帧人物动画，保留第 006 帧等待值，未改 ALS、技能数值或取消表。命令失败时不要部署输出。回退使用原始基线。
+
+联合基线已有强袭流星打和一骑当千碎霸的配套资源。验证时保留原文件名，分别检查蓄力突进与旋转跟手。
+
+- sprite_character_mage_effect_bm68meteor.NPK（SHA256 前八位 839FFB1A）
+- sprite_character_mage_effect_bm406r4.NPK（SHA256 前八位 7A3F21FA）
+
+强压实际速度待在相同攻速下对照普通和变身形态，记录按键至命中、命中至可行动的时间。技能柔化待修复。请分别记录碎霸命中与落空后能否衔接下一技能，以及其他技能最后一击后能否接闪击碎霸。尚未确定取消窗口与被动技能列表的作用，暂不扩展白名单。
